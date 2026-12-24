@@ -84,13 +84,14 @@ class RepoTopBarTest {
     }
 
     @Test
-    fun `强制刷新两个页面都接_分支切换只有仓库页有`() {
+    fun `强制刷新只有仓库页接_文件页不再接侧栏`() {
         val repo = source(repoPage)
-        val file = source(filePage)
         assertTrue("仓库页接上强制刷新", repo.contains("onForceRefresh = forceRefresh"))
         assertTrue("仓库页的强制刷新要清分支与 README 缓存", repo.contains("cacheManager.delete(\"\$owner/\$repo\")"))
         assertTrue("仓库页接上分支切换（开既有的分支切换弹层）", repo.contains("onOpenBranchSwitch = { showBranchDialog = true }"))
-        assertTrue("文件页也要接上强制刷新", file.contains("onForceRefresh ="))
-        assertFalse("文件页没有分支切换弹层：不声明这一枚", file.contains("onOpenBranchSwitch ="))
+        // 739：文件页的 Git 侧栏不保留、不出现 —— 两个回调都不再声明
+        val file = source(filePage)
+        assertFalse("文件页不再接强制刷新", file.contains("onForceRefresh ="))
+        assertFalse("文件页不再声明分支切换", file.contains("onOpenBranchSwitch ="))
     }
 }

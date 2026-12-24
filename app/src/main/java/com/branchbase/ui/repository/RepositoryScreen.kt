@@ -1544,13 +1544,8 @@ fun RepositoryScreen(
                             visit = fileVisit,
                             defaultBranch = branch ?: "main",
                             branches = branches.map { it.name },
-                            // 关系态只用于「写动作给不给提示」（§5.3），不再决定侧栏出不出现
-                            gitBallRelation = gitBallRelation,
-                            onOpenBranchManage = { showBranchManage = true },
-                            onOpenLocalSync = { showLocalSync = true },
-                            // 无写权限提示的两个补全出口：导航到自己的复刻 / 打开既有的复刻弹窗
+                            // Markdown 预览里点了另一个仓库：跳到那个仓库页
                             onOpenRepo = onOpenRepo,
-                            onForkToMyAccount = { onForkClick() },
                             // 路径条零命中时点「创建」进来的：这条路径还不存在，文件页直接进编辑态
                             newFile = newFilePath == file.first,
                             // 新文件真正落定（提交成功）之后才刷新代码页：列表要看到多出来的这一条
@@ -1860,8 +1855,8 @@ fun RepositoryScreen(
     // ── Git 侧栏宿主上报（§6.2.1 ⑦）：页面 → 根层 ────────────────────────────────
     //
     // 侧栏挂在根层：这里把「我是哪一页、现在什么状态、这些出口往哪走」报给宿主对象，
-    // 根层的 `GitRailContribution` 按它算声明。文件页（`RepoRoute.File`）自己报 ——
-    // 它有 `filePath` 与自己的编辑 / diff 状态，这一层不重复报。
+    // 根层的 `GitRailContribution` 按它算声明。文件页（`RepoRoute.File`）不报 —— 739 起它按
+    // 「不在场」处理（用户裁决：打开即编辑之后侧栏不保留、不出现）。
     val gitRailHost = LocalGitRailHost.current
     // 加深历史的长任务运行器：动作段「推送」的二级展开里那枚出口（与 clone 同一套进度弹窗）
     val deepen = rememberLocalDeepenRunner(
@@ -1974,7 +1969,6 @@ fun RepositoryScreen(
             }
             // 决策 / 登录类路由：这一层自己不再报任何东西，按上次上报的身份退场
             GitRailPresence.Absent -> host.absent(lastReported.value)
-            GitRailPresence.Delegated -> Unit
         }
     }
     // 宿主只在「在场」时才武装（本地仓库模式 + 页面活跃）：第一次在场上报之后就不许再武装。
@@ -2701,7 +2695,7 @@ private fun RepoCredentialBanner(login: String?, onUseAccount: () -> Unit, modif
  * `when` 穷尽（`RepoRoute` 是 sealed）⇒ 新增路由时编译器会强制在这里表态 ——
  * 与 `leavePage` 同一条规矩，漏表态的表现是「进了新页面侧栏还挂着上一页的状态」。
  */
-private enum class GitRailPresence { Present, Absent, Delegated }
+private enum class GitRailPresence { Present, Absent }
 
 /** 记住「这一页上一次上报的身份」（非 state：只在 `SideEffect` / `onDispose` 里读写）。 */
 private class RailTokenHolder {
@@ -2726,12 +2720,11 @@ private fun RepoRoute.gitRailPresence(): GitRailPresence = when (this) {
     is RepoRoute.JobDetail,
     -> GitRailPresence.Present
 
-    // 文件页自己报（它有 filePath 与自己的编辑 / diff 状态）
-    is RepoRoute.File -> GitRailPresence.Delegated
-
     // 决策 / 登录类全屏页：不是仓库页，侧栏不在场（页面切换时整体收起，§4.13）。
     // 分支同步 / 分支管理 / 本地分支同步 / 分叉决策 / 上游引导都属于这一类 —— 进全屏决策页时
     // 侧栏整体退场（否则动作段的「推送」在分叉决策页上仍可点，确认弹窗会压在决策页上）。
+    // 文件页（739 起）也归这一类：用户裁决「打开即编辑之后侧栏不保留、不出现」，页面不再上报上下文。
+    is RepoRoute.File,
     RepoRoute.BranchSync,
     RepoRoute.BranchManage,
     RepoRoute.RepoSettings,

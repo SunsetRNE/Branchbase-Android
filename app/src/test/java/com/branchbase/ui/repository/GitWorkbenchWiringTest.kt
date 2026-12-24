@@ -16,8 +16,8 @@ import org.junit.Test
  * 1. **侧栏里不许执行任何写操作**：面板 / 侧栏只「读 + 给出口」，有后果的动作走决策页或既有的
  *    运行器；推送那条链路（确认弹窗 / 改名弹窗 / 建 fork / `gitPushToFork`）是**宿主侧的流程**，
  *    只在用户确认之后才动仓库；
- * 2. **两个页面（仓库页 / 文件页）的出口不能只接一边**：只接一边的表现是
- *    「代码页有分支管理、文件页没有」—— 用户报过同类不一致；
+ * 2. **仓库页的出口要接全**；文件页 739 起不再上报上下文（用户裁决：打开即编辑之后侧栏不保留、
+ *    不出现），所以这一页不许再出现 `GitRailPage(` / `report(` / `filePath =`；
  * 3. **日志锚点是契约**：`LOG_ANCHORS` 那张表会被打进导出的 `report.md`，收到日志的人照着 grep；
  * 4. **不静默 fork / 不静默改名 / 判定失败不弹框**（§5.3.3）：这三条写错都不会编译报错，
  *    只会让用户「什么都没点就多了一个仓库」或者「明明没权限却被要求建复刻」。
@@ -260,25 +260,24 @@ class GitWorkbenchWiringTest {
     private fun flowContains(path: String, token: String): Boolean = source(path).contains(token)
 
     @Test
-    fun `两个页面都必须把出口接上侧栏`() {
+    fun `仓库页必须把出口接上侧栏，文件页不再上报`() {
         val outlets = listOf(
             "onOpenBranchManage =", "onOpenLocalSync =", "onOpenDiff =", "onOpenCommitDiff =",
             "onMerge =", "onResumeMerge =", "onAbortMerge =", "onCommit =", "onUndo =", "onUpstream =",
             "onDeepen =", "onRefresh =", "onPickMode =", "onOpenForkDecision =", "onOpenUpstreamSetup =",
             "onOpenRepo =", "onForkToMyAccount =",
         )
-        val missing = outlets.flatMap { outlet ->
-            listOf(repoPage to "仓库页", filePage to "文件页")
-                .filter { (path, _) -> !source(path).contains(outlet) }
-                .map { (path, label) -> "$label 缺 $outlet（$path）" }
-        }
-        assertEquals("这两个页面都必须把出口接上：$missing", emptyList<String>(), missing)
-        for (path in listOf(repoPage, filePage)) {
-            assertTrue("$path 必须向根层宿主上报上下文", source(path).contains("GitRailPage("))
-            assertTrue("$path 必须真的上报（report）", Regex("""\.report\(""").containsMatchIn(source(path)))
-        }
-        assertTrue("文件页必须把当前文件传进去", source(filePage).contains("filePath = path,"))
-        assertFalse("其它页面没有文件上下文：不能声明文件历史", source(repoPage).contains("filePath ="))
+        val repo = source(repoPage)
+        val missing = outlets.filterNot { repo.contains(it) }.map { "仓库页缺 $it（$repoPage）" }
+        assertEquals("仓库页必须把出口接上：$missing", emptyList<String>(), missing)
+        assertTrue("仓库页必须向根层宿主上报上下文", repo.contains("GitRailPage("))
+        assertTrue("仓库页必须真的上报（report）", Regex("""\.report\(""").containsMatchIn(repo))
+        assertFalse("其它页面没有文件上下文：不能声明文件历史", repo.contains("filePath ="))
+        // 739：文件页的 Git 侧栏不保留、不出现（用户裁决「打开就能改之后，侧栏不出现」）
+        val file = source(filePage)
+        assertFalse("文件页不许再向根层宿主上报上下文", file.contains("GitRailPage("))
+        assertFalse("文件页不许再上报（report）", Regex("""\.report\(""").containsMatchIn(file))
+        assertFalse("文件页不许再声明文件上下文", file.contains("filePath ="))
     }
 
     @Test
@@ -318,22 +317,18 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `加深历史的出口两个页面都要接，且侧栏自己不许调引擎`() {
-        for (path in listOf(repoPage, filePage)) {
-            assertTrue("$path 必须接上加深出口", source(path).contains("onDeepen = deepen::start"))
-        }
+    fun `加深历史的出口仓库页要接，且侧栏自己不许调引擎`() {
+        assertTrue("仓库页必须接上加深出口", source(repoPage).contains("onDeepen = deepen::start"))
         for (path in panelSources + containerSources) {
             assertFalse("$path 不许自己调加深", source(path).contains("gitFetchDeepen("))
         }
     }
 
     @Test
-    fun `diff 出口两个页面都要接`() {
-        for (path in listOf(repoPage, filePage)) {
-            val text = source(path)
-            assertTrue("$path 必须接上工作区 diff 出口", text.contains("onOpenDiff ="))
-            assertTrue("$path 必须接上提交 diff 出口", text.contains("onOpenCommitDiff ="))
-        }
+    fun `diff 出口仓库页要接`() {
+        val text = source(repoPage)
+        assertTrue("仓库页必须接上工作区 diff 出口", text.contains("onOpenDiff ="))
+        assertTrue("仓库页必须接上提交 diff 出口", text.contains("onOpenCommitDiff ="))
         for (path in panelSources + containerSources) {
             val text = source(path)
             assertFalse("$path 不许自己取工作区 diff", text.contains("gitDiffWorktree("))
@@ -360,15 +355,13 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `合并：两个页面都要接三个出口，且弹窗渲染在外层`() {
-        for (path in listOf(repoPage, filePage)) {
-            val text = source(path)
-            for (outlet in listOf("onMerge =", "onResumeMerge =", "onAbortMerge =")) {
-                assertTrue("$path 必须接上 $outlet", text.contains(outlet))
-            }
-            assertTrue("$path 的冲突弹窗必须在页面外层", text.contains("MergeConflictDialog(") && text.contains("mergeFlow.conflict?.let"))
-            assertTrue("$path 必须能进冲突详情页", text.contains("MergeConflict"))
+    fun `合并：仓库页要接三个出口，且弹窗渲染在外层`() {
+        val text = source(repoPage)
+        for (outlet in listOf("onMerge =", "onResumeMerge =", "onAbortMerge =")) {
+            assertTrue("仓库页必须接上 $outlet", text.contains(outlet))
         }
+        assertTrue("仓库页的冲突弹窗必须在页面外层", text.contains("MergeConflictDialog(") && text.contains("mergeFlow.conflict?.let"))
+        assertTrue("仓库页必须能进冲突详情页", text.contains("MergeConflict"))
     }
 
     @Test
@@ -394,8 +387,11 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `文件历史档：只在文件页声明，且文件页真的把文件传进去`() {
-        assertTrue("文件页必须把当前文件传进去", source(filePage).contains("filePath = path,"))
+    fun `文件历史档：739 起没有页面声明它，宿主仍然渲染`() {
+        // 文件页的 Git 侧栏不保留、不出现 —— 唯一带文件上下文的那一页不再上报，所以没有任何页面
+        // 会声明「文件历史」。面板本体留着（将来别的页面要带文件上下文时还在）。
+        assertFalse("文件页不再传文件上下文", source(filePage).contains("filePath ="))
+        assertFalse("仓库页本来就没有文件上下文", source(repoPage).contains("filePath ="))
         assertTrue(
             "四档内容宿主必须渲染文件历史",
             source("src/main/java/com/branchbase/ui/repository/GitWorkspacePanel.kt")
@@ -473,18 +469,14 @@ class GitWorkbenchWiringTest {
     }
 
     @Test
-    fun `四个写出口：两个页面都接、弹窗在外层、动作只在宿主侧`() {
+    fun `四个写出口：仓库页接、弹窗在外层、动作只在宿主侧`() {
+        val text = source(repoPage)
         for (outlet in listOf("onCommit =", "onUndo =", "onUpstream =")) {
-            for (path in listOf(repoPage, filePage)) {
-                assertTrue("$path 必须接上 $outlet", source(path).contains(outlet))
-            }
+            assertTrue("仓库页必须接上 $outlet", text.contains(outlet))
         }
-        for (path in listOf(repoPage, filePage)) {
-            val text = source(path)
-            assertTrue("$path 的后果弹窗必须渲染在外层", text.contains("GitOutletDialog(") && text.contains("outletFlow.pending?.let"))
-            for (destination in listOf("StageCommitScreen(", "UndoCommitScreen(", "UpstreamSetupScreen(")) {
-                assertTrue("$path 必须有 $destination 这个目的地", text.contains(destination))
-            }
+        assertTrue("仓库页的后果弹窗必须渲染在外层", text.contains("GitOutletDialog(") && text.contains("outletFlow.pending?.let"))
+        for (destination in listOf("StageCommitScreen(", "UndoCommitScreen(", "UpstreamSetupScreen(")) {
+            assertTrue("仓库页必须有 $destination 这个目的地", text.contains(destination))
         }
         val all = panelSources + containerSources
         assertFalse("侧栏那一族不许有后果弹窗", all.any { source(it).contains("GitOutletDialog(") })
@@ -523,9 +515,8 @@ class GitWorkbenchWiringTest {
         // A 仓库代码页 → B 仓库代码页：token 相同 ⇒ 根层不收起、组件页带着 A 的选中态留在 B 上，
         // 换页过渡期旧页的 onDispose 还会把新页刚报上来的上下文清成 null
         val repo = source(repoPage)
-        val file = source(filePage)
         assertTrue("仓库页的 token 要带 owner/repo", repo.contains("val railToken = \"\$owner/\$repo|\""))
-        assertTrue("文件页的 token 要带 owner/repo", file.contains("val railToken = \"\$owner/\$repo|file:\$path\""))
+        assertFalse("文件页不再有侧栏身份（739 起不报上下文）", source(filePage).contains("railToken"))
         assertTrue(
             "仓库页 Absent 时按**上次上报的身份**退场（不比身份会把新页刚报上来的上下文清成 null）",
             repo.contains("host.absent(lastReported.value)"),
@@ -547,15 +538,16 @@ class GitWorkbenchWiringTest {
         val at = repo.indexOf("private fun RepoRoute.gitRailPresence(")
         assertTrue("找不到 gitRailPresence", at >= 0)
         val body = repo.substring(at)
-        // Present 组以 `-> GitRailPresence.Present` 收尾；Absent 组在 `Delegated`（文件页自己报）之后。
+        assertFalse("Delegated 已随文件页退场删掉", repo.contains("GitRailPresence.Delegated"))
+        // Present 组以 `-> GitRailPresence.Present` 收尾，Absent 组紧跟其后、以 `-> GitRailPresence.Absent` 收尾。
         // 不能用 `substringBefore("-> GitRailPresence.Absent")` 当 Present 侧 —— 那个箭头在 Absent 组**末尾**，
         // 它之前会把 Absent 组的路由标签一起算进来。
         val present = body.substringBefore("-> GitRailPresence.Present")
-        val absent = body.substringAfter("-> GitRailPresence.Delegated").substringBefore("-> GitRailPresence.Absent")
+        val absent = body.substringAfter("-> GitRailPresence.Present").substringBefore("-> GitRailPresence.Absent")
         // 按**行**匹配（不靠尾逗号 —— 哪一项被写成组内最后一项就漏检）
         val presentLines = present.lines().map { it.trim() }
         val absentLines = absent.lines().map { it.trim() }
-        for (route in listOf("BranchSync", "BranchManage", "LocalSync", "ForkDecision", "UpstreamSetup")) {
+        for (route in listOf("File", "BranchSync", "BranchManage", "LocalSync", "ForkDecision", "UpstreamSetup")) {
             val pattern = Regex("^(is )?RepoRoute\\.$route\\b")
             assertFalse(
                 "$route 是决策页：不在场那一组里，不能出现在 Present 侧",
@@ -666,13 +658,14 @@ class GitWorkbenchWiringTest {
             hostFile.contains("internal var latestPage: GitRailPage? = null") && hostFile.contains("@Volatile"),
         )
         assertTrue("页面模型要有摘要", hostFile.contains("internal fun digest(): String"))
-        // 569：可空回调的存在性要进摘要 —— 文件页加载完成后才接上「编辑」出口，否则那一行永远不出现
+        // 569：可空回调的存在性要进摘要 —— 页面加载完成后才接上的出口，摘要里没有它那一行永远不出现
         val digestAt = hostFile.indexOf("internal fun digest(): String")
         val digestBody = hostFile.substring(digestAt, hostFile.indexOf("\n    }", digestAt))
         assertTrue(
             "摘要要纳入可空回调的存在性",
-            digestBody.contains("onEditFile != null") && digestBody.contains("onOpenBranchSwitch != null"),
+            digestBody.contains("onDeepen != null") && digestBody.contains("onOpenBranchSwitch != null"),
         )
+        assertFalse("侧栏里已无用的「编辑」出口随文件页一起删掉", hostFile.contains("onEditFile"))
         val contrib = source("src/main/java/com/branchbase/ui/repository/GitRailContribution.kt")
         assertTrue("回调在调用时从最新上下文取", contrib.contains("host.latestPage?.let(block)"))
         assertFalse(

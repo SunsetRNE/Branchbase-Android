@@ -88,9 +88,10 @@ class FileViewerReadOnlyShellWiringTest {
         val missing = required.filterNot { src.contains(it) }
         assertTrue("壳漏接了这些（或写链路不再在壳里）：$missing", missing.isEmpty())
         // 全部反馈写入仍然只在壳里（结果条是唯一的读取点）
+        // 739 起侧栏退场，只喂侧栏的那批写入跟着删了，剩下提交 / 草稿 / 冲突这几条路
         assertTrue(
             "本页应仍有大量 feedback 写入",
-            Regex("feedback\\s*=\\s*Feedback\\(").findAll(src).count() >= 20,
+            Regex("feedback\\s*=\\s*Feedback\\(").findAll(src).count() >= 12,
         )
         assertTrue("feedback 必须被渲染出来", src.contains("feedback?.let { fb ->"))
         // 模块里一行写入都不该有

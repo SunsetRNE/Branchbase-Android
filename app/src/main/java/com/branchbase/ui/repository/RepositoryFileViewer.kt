@@ -26,7 +26,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,24 +62,17 @@ import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.LineOp
 import com.branchbase.editor.rememberEditorController
 import com.branchbase.ui.decision.AuthorIdentityScreen
-import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
 import com.branchbase.ui.decision.DraftRecoverScreen
-import com.branchbase.ui.decision.ForkDecisionScreen
 import com.branchbase.ui.decision.OfflineConflictScreen
 import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
-import com.branchbase.ui.decision.UndoCommitScreen
-import com.branchbase.ui.decision.UnpushedCommit
-import com.branchbase.ui.decision.UpstreamSetupScreen
-import com.branchbase.ui.decision.parseGitStatus
 import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
-import com.branchbase.ui.navigation.LocalPageActive
 import com.branchbase.ui.navigation.PageBackHandler
 import com.branchbase.ui.navigation.barAwareBottomPadding
 import com.branchbase.ui.profile.CommitMode
@@ -117,18 +109,8 @@ fun FileViewerScreen(
     highlightLines: String? = null,
     defaultBranch: String = "main",
     branches: List<String> = emptyList(),
-    /**
-     * 当前账号与这个仓库的关系 —— 侧栏「写动作给不给提示」的输入（判定见 [showGitRail]）。
-     * **不再决定侧栏出不出现**（§5.3）；**没有默认值**：宿主忘了传就编不过，
-     * 不会出现「代码页有门控、文件页没有」这种一半生效。
-     */
-    gitBallRelation: RepoRelation,
-    onOpenBranchManage: () -> Unit = {},
-    onOpenLocalSync: () -> Unit = {},
-    /** 无写权限提示里的「打开我的复刻」：跳到自己的复刻仓库页（导航出口，不改远端）。 */
+    /** Markdown 预览里点了另一个仓库：跳到那个仓库页（导航出口，不改远端）。 */
     onOpenRepo: (String, String) -> Unit,
-    /** 无写权限提示里的「复刻到自己的仓库」：打开宿主既有的复刻弹窗（它自己会判重名与改名）。 */
-    onForkToMyAccount: () -> Unit,
     /**
      * 这条路径**还不存在**（代码页路径条零命中后点「创建」）：直接进编辑态，不去远端取。
      *
@@ -308,9 +290,7 @@ fun FileViewerScreen(
     var showModePicker by remember { mutableStateOf(false) }
     // 返回守卫：编辑态有改动时先问「保存草稿？」（D-v）
     var showDraftGuard by remember { mutableStateOf(false) }
-    // true = 选完模式后继续提交（未配置时）；false = 只切换模式（面板就地改）
-    var modePickerForCommit by remember { mutableStateOf(true) }
-    // 本次编辑的提交模式覆盖（气泡面板就地切换，不必再进设置）
+    // 本次编辑的提交模式覆盖（模式弹窗里就地切换，不必再进设置）
     var modeOverride by remember { mutableStateOf<CommitMode?>(null) }
     // 567：别处改了模式（设置页 / 提交准备页）→ 作废本页的就地覆盖，回落到落盘的那一份
     LaunchedEffect(CommitModeStore.revision) {
@@ -332,28 +312,6 @@ fun FileViewerScreen(
 
     // ── 决策页状态机 ──
     var page by remember { mutableStateOf<FilePage>(FilePage.None) }
-    // 合并（阶段 5 的 UI 那半）：这一页与代码页各持一份流程状态（页面作用域）
-    val mergeFlow = rememberMergeFlowState()
-
-    /**
-     * 本地 git 状态的刷新计数器。
-     *
-     * 两个来源：① 本页**本地提交成功后**自增（工作区刚变，徽标必须立刻反映）；
-     * ② 从子页（分支同步 / 决策页）回来时重读 —— 那些页面会改分支与领先落后
-     *    （由 [rememberLocalRepoGitState] 在 effect 里观察页面可见性触发）。
-     * 此前 `rememberLocalRepoGitState(owner, repo)` 的 tick 恒为 0：提交完徽标还是「待推送 0」，
-     * 用户看到的是「点了没反应」。
-     */
-    var gitTick by remember { mutableIntStateOf(0) }
-
-    // 「加深历史」（提交图档底部的出口）：与代码页**同一份运行器**，长任务走任务中心 + 进度弹窗。
-    // 成功后 gitTick++ → 提交图重读一遍（含重新判定浅克隆）→ 换回本地来源
-    val deepen = rememberLocalDeepenRunner(
-        repo = repo,
-        repoDir = localRepoDir(context, owner, repo),
-        token = token,
-        onDone = { gitTick++ },
-    )
 
     // 草稿（D3 隔离目录 files/edit/single/{owner}/{repo}/{path}）
     fun draftFile() = draftFileOf(context, owner, repo, path)
@@ -730,8 +688,6 @@ fun FileViewerScreen(
                 // 本地提交后文件已变：失效内容缓存。本地提交的两条入口（doLocalCommit 直接提交 /
                 // Identity 页补完身份后提交）最终都汇入这里，所以落点放在这个成功分支。
                 cacheManager().delete(fileCacheKey())
-                // 本地提交改了工作区与领先数：让气泡徽标/标题立刻重读一次状态
-                gitTick++
                 if (isNew) {
                     isNew = false
                     onCreated(path)
@@ -785,93 +741,30 @@ fun FileViewerScreen(
         val mode = modeOverride ?: commitMode(context)
         fun openStage() {
             when (mode) {
-                null -> { modePickerForCommit = true; showModePicker = true }
+                null -> showModePicker = true
                 CommitMode.SINGLE_FILE -> page = FilePage.Stage(
                     files = emptyList(),
                     mode = CommitMode.SINGLE_FILE,
-                    fromEditor = true,
                 )
                 // 419：多文件 / 本地仓库要先遍历草稿目录，放到 IO 上做完再切页
                 CommitMode.MULTI_FILE, CommitMode.LOCAL_REPO -> scope.launch {
                     val files = collectStagedFiles()
-                    page = FilePage.Stage(files = files, mode = mode, fromEditor = true)
+                    page = FilePage.Stage(files = files, mode = mode)
                 }
             }
         }
         // 未设置模式时先问模式，再扫描（扫描要按当前模式判敏感）
         if (mode == null) {
-            modePickerForCommit = true
             showModePicker = true
         } else {
             proceedWithScan { openStage() }
         }
     }
 
-    // tick 的两个来源见 gitTick 的注释：本地提交（本页自增）+ 从子页回来。
-    // 后者的可见性由 [rememberLocalRepoGitState] 自己在 effect 里观察（不在组合期读），
-    // 所以这里不再有 resumeTick —— 从子页回来时整页不会重组一次。
-    val localGit = rememberLocalRepoGitState(owner, repo, gitTick)
-
-    // ── 四个写出口：后果弹窗 + 目的地（`git-mode-design.md` §3.6） ──
-    // 与代码页同一套：面板只画胶囊，**宿主**负责「先说清后果，再送进决策页」。
-    // 两页各接一次是有意的 —— 面板不知道自己在谁里面，弹窗与动作都得由宿主收口。
-    val outletFlow = rememberGitOutletFlowState()
-
-    /**
-     * 上游关系（1.1.5，与代码页同一套判定）。
-     *
-     * 文件页手里没有仓库详情，所以这一次由 [RepoActions.loadUpstream] 自己读一遍
-     * `/repos/{owner}/{repo}` —— 一次请求换掉一枚「点进去只能说没有上游」的胶囊，值。
-     *
-     * 读不到时结论文案是「未知」，那枚出口照旧画着：**探测不到不等于没有上游** ——
-     * 藏掉功能比多说一句话坏得多。
-     */
-    var upstreamRel by remember(owner, repo) { mutableStateOf<UpstreamRelation?>(null) }
-    LaunchedEffect(owner, repo, gitTick, token) {
-        upstreamRel = RepoActions.loadUpstream(
-            host = host,
-            token = token,
-            owner = owner,
-            repo = repo,
-        )
-    }
-
-    /** 送进目的地（与代码页同形；这里只有一条 `page` 状态机，所以直接改它）。 */
-    fun openOutletDestination(outlet: GitOutlet) {
-        when (outlet) {
-            GitOutlet.Commit -> scope.launch {
-                val dir = localRepoDir(context, owner, repo)
-                val status = withContext(Dispatchers.IO) {
-                    RustBridge.gitStatus(dir)?.let { parseGitStatus(it) }
-                }
-                val files = status?.dirty.orEmpty().map { StageFile(it.path, it.status) }
-                if (files.isEmpty()) {
-                    // 只建了空文件夹时工作区是「干净」的：说清为什么什么都没有（与代码页同一条口径）
-                    val empties = withContext(Dispatchers.IO) { emptyFoldersIn(dir) }
-                    feedback = Feedback(
-                        if (empties.isEmpty()) {
-                            context.getString(R.string.error_nothing_to_commit)
-                        } else {
-                            emptyFoldersNote(context, empties)
-                        },
-                        false,
-                    )
-                } else {
-                    // 清单只作展示（本地仓库档不勾选）：真正提交的是整个工作区
-                    page = FilePage.Stage(files, CommitMode.LOCAL_REPO)
-                }
-            }
-            GitOutlet.Undo -> page = FilePage.OutletUndo
-            GitOutlet.Upstream -> page = FilePage.OutletUpstream
-        }
-    }
-
-    // 返回键先消费本页自己的三层覆盖（从内到外）：
+    // 返回键先消费本页自己的两层覆盖（从内到外）：
     // 1. 决策页（敏感内容 / 暂存提交 / 身份 / 草稿恢复 / 离线冲突）—— 叠在正文之上的全屏层，
     //    它们的返回箭头都是「回编辑态」；
-    // 2. Git 悬浮球（工作台）—— 铺了全屏透明遮罩；面板本身还有两档（动作列表 ⇄ 视图），
-    //    （侧栏那一层由根层宿主按 railBack 逐档退：子页 → 组件页 → 展开 → 收起。）
-    // 3. 编辑态 —— 底部有「取消」，返回键同样应该是取消编辑。
+    // 2. 编辑态 —— 底部有「取消」，返回键同样应该是取消编辑。
     // 以前这一页没有 handler：决策页按系统返回会把**整个文件页**一起关掉，
     // 与页面内的返回箭头不是同一条路径（用户刚做的选择随页面一起消失）。
     // 退出编辑：有改动才拦一次，没改动直接退（取消 = 返回，D-v）
@@ -888,7 +781,6 @@ fun FileViewerScreen(
         }
     }
 
-    // 侧栏的返回键由**根层宿主**消费（`railBack`：子页 → 组件页 → 展开 → 收起）；
     // 本页只消费自己的两层：决策页（覆盖在正文之上）与编辑态。
     if (showOutline) {
         FileViewerOutlineSheet(
@@ -1148,137 +1040,6 @@ fun FileViewerScreen(
         }
     }
 
-    // 加深的进度弹窗：与 clone 同一只（同一套进度与终态），标题是「加深历史」
-    LocalDeepenDialog(runner = deepen, repoFullName = "$owner/$repo")
-
-    // 合并冲突弹窗（D-h：合并一返回冲突就出现）—— 渲染在外层的原因同代码页：
-    // 发起合并在全屏决策页上，那时面板并没有被组合
-    mergeFlow.conflict?.let { notice ->
-        MergeConflictDialog(
-            notice = notice,
-            onOpenDetail = {
-                mergeFlow.conflict = null
-                page = FilePage.MergeConflict
-            },
-            onLater = { mergeFlow.conflict = null },
-        )
-    }
-
-    // 四个写出口的「后果弹窗」（§3.6）：与代码页同一个位置、同一个理由 ——
-    // 它是在工作台里点出来的，而那一档随时可能因为换页而不在组合里；
-    // 弹窗只负责说清后果，真正的动作交给 openOutletDestination 送去的决策页
-    // ── Git 侧栏宿主上报（§6.2.1 ⑦）：页面 → 根层 ────────────────────────────────
-    //
-    // 文件页是唯一有**文件上下文**的页面（「文件历史」组件只在有 `filePath` 时声明），
-    // 所以它自己向根层报上下文。编辑态与决策页覆盖时**不在场**（侧栏会盖住编辑面 / 决策页）。
-    val gitRailHost = LocalGitRailHost.current
-    // 身份**必须含仓库**：否则换仓库时新旧两页的 token 相同，旧页的 `onDispose` 会把新页清掉
-    val railToken = "$owner/$repo|file:$path"
-    val railPresent = page == FilePage.None && !editing
-    val railActive = LocalPageActive.current
-    val railPage = if (railPresent) {
-        GitRailPage(
-            pageToken = railToken,
-            owner = owner,
-            repo = repo,
-            host = host,
-            token = token,
-            login = com.branchbase.core.AccountStore.currentLogin(context),
-            mode = effectiveMode,
-            relation = gitBallRelation,
-            filePath = path,
-            active = railActive,
-            refreshTick = gitTick,
-            upstream = upstreamRel,
-            defaultBranch = defaultBranch,
-            onRefresh = { gitTick++ },
-            // 动作段「刷新」：文件页没有顶栏那颗按钮，强制刷新就是重载一次
-            onForceRefresh = { gitTick++ },
-            onPickMode = {
-                modePickerForCommit = false
-                showModePicker = true
-            },
-            onOpenBranchManage = onOpenBranchManage,
-            // 文件页没有分支对比的落点（不给这一枚：`otherBranch` 留空，「更多」里就不画）
-            onOpenCompare = { _, _ -> },
-            onOpenLocalSync = onOpenLocalSync,
-            onCommit = { outletFlow.pending = GitOutlet.Commit },
-            onOpenForkDecision = { page = FilePage.ForkDecision },
-            onOpenUpstreamSetup = { page = FilePage.OutletUpstream },
-            onOpenRepo = onOpenRepo,
-            onForkToMyAccount = onForkToMyAccount,
-            onOpenDiff = { p -> page = FilePage.LocalDiff(path = p) },
-            onOpenCommitDiff = { sha -> page = FilePage.LocalDiff(sha = sha) },
-            onMerge = { page = FilePage.Merge },
-            onResumeMerge = { page = FilePage.MergeConflict },
-            onAbortMerge = {
-                scope.launch {
-                    runMergeAbort(
-                        context = context,
-                        flow = mergeFlow,
-                        repoDir = localRepoDir(context, owner, repo),
-                        repoName = repo,
-                        onFeedback = { text, ok -> feedback = Feedback(text, ok) },
-                        onChanged = { gitTick++ },
-                    )
-                }
-            },
-            onUndo = { outletFlow.pending = GitOutlet.Undo },
-            // 自持仓库没有「上游」这件事：传 null 整枚不画（判定见 upstreamRel）
-            onUpstream = if (upstreamRel?.showsEntry == false) {
-                null
-            } else {
-                ({ outletFlow.pending = GitOutlet.Upstream })
-            },
-            onDeepen = deepen::start,
-            // 「编辑」出口（原动作条第一枚）：草稿恢复检测与原来一字不差
-            onEditFile = if (!loading && error == null) {
-                {
-                    editing = true
-                    draft = content
-                    val saved = loadDraft()
-                    if (saved != null && saved != content) {
-                        page = FilePage.Draft(
-                            listOf(
-                                DraftInfo(
-                                    path,
-                                    context.getString(R.string.label_local_draft),
-                                    saved.lines().size,
-                                    draftRemoteChanged(),
-                                ),
-                            ),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-        )
-    } else {
-        null
-    }
-    // 每次重组都重报（回调闭包保持最新）；决策页 / 编辑态时按这一页的身份退场
-    SideEffect {
-        val railHost = gitRailHost ?: return@SideEffect
-        if (railPage != null) railHost.report(railPage) else railHost.absent(railToken)
-    }
-    // 文件页的 token 在这一页里不变：离开组合时连深链接武装状态 / 提示 / 在途流程一起清
-    DisposableEffect(gitRailHost) {
-        onDispose { gitRailHost?.clear(railToken) }
-    }
-
-    outletFlow.pending?.let { outlet ->
-        GitOutletDialog(
-            outlet = outlet,
-            onConfirm = {
-                openOutletDestination(outlet)
-                outletFlow.settle()
-            },
-            onDismiss = { outletFlow.settle() },
-            upstream = upstreamRel,
-        )
-    }
-
     // 返回守卫：有改动 → 问「保存草稿？」（文案随提交模式变）
     if (showDraftGuard) {
         val body = when (effectiveMode) {
@@ -1340,75 +1101,6 @@ fun FileViewerScreen(
 
     // ── 决策页分发（覆盖主界面，处理完回主流程） ──
     when (val p = page) {
-        // 分叉决策页（动作段「拉取 / 推送」的 `nff` 出路）：与代码页 / 设置那条路同一屏
-        FilePage.ForkDecision -> {
-            ForkDecisionScreen(
-                repoName = repo,
-                repoDir = localRepoDir(context, owner, repo),
-                token = token,
-                onBack = { page = FilePage.None },
-                onResolved = { msg ->
-                    msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, true) }
-                    gitTick++
-                    page = FilePage.None
-                },
-                onMergeRemote = { target ->
-                    scope.runMerge(
-                        context = context,
-                        flow = mergeFlow,
-                        repoDir = localRepoDir(context, owner, repo),
-                        repoName = repo,
-                        target = target,
-                        token = token,
-                        onFeedback = { text, ok -> feedback = Feedback(text, ok) },
-                        onChanged = { gitTick++ },
-                    )
-                },
-                mergeRunning = mergeFlow.running,
-                reloadKey = gitTick,
-            )
-            return
-        }
-        // 本地 diff 页（只读）：与本页的编辑 / 草稿 / 提交完全无关，看完就回
-        is FilePage.LocalDiff -> {
-            LocalDiffScreen(
-                repoDir = localRepoDir(context, owner, repo),
-                path = p.path,
-                commitSha = p.sha,
-                // 本地读不出来时换远端提交详情（1.1.7）：浅克隆里这次提交的父对象不在本地
-                sessionJson = sessionJson,
-                owner = owner,
-                repo = repo,
-                onBack = { page = FilePage.None },
-            )
-            return
-        }
-        FilePage.Merge -> {
-            val git = rememberLocalRepoGitState(owner, repo, gitTick)
-            MergeDecisionScreen(
-                repoDir = localRepoDir(context, owner, repo),
-                repoName = repo,
-                git = git,
-                token = token,
-                flow = mergeFlow,
-                onBack = { page = FilePage.None },
-                onFeedback = { text, ok -> feedback = Feedback(text, ok) },
-                onChanged = { gitTick++ },
-            )
-            return
-        }
-        FilePage.MergeConflict -> {
-            MergeConflictScreen(
-                repoDir = localRepoDir(context, owner, repo),
-                repoName = repo,
-                startedWith = mergeFlow.startedWith,
-                flow = mergeFlow,
-                onBack = { page = FilePage.None },
-                onFeedback = { text, ok -> feedback = Feedback(text, ok) },
-                onChanged = { gitTick++ },
-            )
-            return
-        }
         is FilePage.Sensitive -> {
             SensitiveWarningScreen(
                 hits = p.hits,
@@ -1417,10 +1109,10 @@ fun FileViewerScreen(
                     // 已确认内容可公开：跳过扫描，直接进提交页（提交信息在那一页填）
                     val mode = modeOverride ?: commitMode(context)
                     when (mode) {
-                        CommitMode.SINGLE_FILE -> page = FilePage.Stage(emptyList(), CommitMode.SINGLE_FILE, fromEditor = true)
+                        CommitMode.SINGLE_FILE -> page = FilePage.Stage(emptyList(), CommitMode.SINGLE_FILE)
                         // 419：草稿目录遍历在 IO 上做，完成后再切页
                         CommitMode.MULTI_FILE, CommitMode.LOCAL_REPO -> scope.launch {
-                            page = FilePage.Stage(collectStagedFiles(), mode, fromEditor = true)
+                            page = FilePage.Stage(collectStagedFiles(), mode)
                         }
                         null -> page = FilePage.None
                     }
@@ -1438,33 +1130,12 @@ fun FileViewerScreen(
                 onBack = { page = FilePage.None },
                 onPickMode = { /* 已固化 */ },
                 onCommit = { message, selected ->
-                    if (p.fromEditor) {
-                        // 编辑 → 保存：三条路各归各的提交器；LOCAL 要先把草稿写进工作树
-                        page = FilePage.None
-                        when (p.mode) {
-                            CommitMode.SINGLE_FILE -> doCommitSingle(message)
-                            CommitMode.MULTI_FILE -> doBatchCommit(message, selected)
-                            CommitMode.LOCAL_REPO -> doLocalCommit(message)
-                        }
-                    } else if (p.mode == CommitMode.LOCAL_REPO) {
-                        // 工作台「提交」出口：整个工作区一起提交（引擎 add_all(".")，勾选无意义）
-                        if (commitIdentityReady(context)) {
-                            page = FilePage.None
-                            scope.runLocalRepoCommit(
-                                context = context,
-                                repoDir = localRepoDir(context, owner, repo),
-                                repoName = repo,
-                                message = message,
-                                onFeedback = { text, ok -> feedback = Feedback(text, ok = ok) },
-                                onChanged = { gitTick++ },
-                            )
-                        } else {
-                            // 第一次提交：补完身份再回来（信息带过去，不必重写）
-                            page = FilePage.Identity(message, localRepo = true)
-                        }
-                    } else {
-                        page = FilePage.None
-                        doBatchCommit(message, selected)
+                    // 编辑 → 保存：三条路各归各的提交器；LOCAL 要先把草稿写进工作树
+                    page = FilePage.None
+                    when (p.mode) {
+                        CommitMode.SINGLE_FILE -> doCommitSingle(message)
+                        CommitMode.MULTI_FILE -> doBatchCommit(message, selected)
+                        CommitMode.LOCAL_REPO -> doLocalCommit(message)
                     }
                 },
             )
@@ -1481,81 +1152,7 @@ fun FileViewerScreen(
                             .edit().putString("commit.author.name", name).putString("commit.author.email", email).apply()
                     }
                     page = FilePage.None
-                    if (p.localRepo) {
-                        // 工作台「提交」出口那条路：整个工作区一起提交；
-                        // 选了「仅本次使用」时 prefs 里没有这两个值，那就这一次用它
-                        scope.runLocalRepoCommit(
-                            context = context,
-                            repoDir = localRepoDir(context, owner, repo),
-                            repoName = repo,
-                            message = p.message,
-                            onFeedback = { text, ok -> feedback = Feedback(text, ok = ok) },
-                            onChanged = { gitTick++ },
-                            authorName = name,
-                            authorEmail = email,
-                        )
-                    } else {
-                        doGitCommit(p.message)
-                    }
-                },
-            )
-            return
-        }
-        // ── 四个写出口的目的地（§3.6）：与代码页同一批页面、同一份口径 ──
-        FilePage.OutletUndo -> {
-            UndoCommitScreen(
-                repoName = repo,
-                repoDir = localRepoDir(context, owner, repo),
-                onBack = { page = FilePage.None },
-                onResolved = { msg ->
-                    msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, ok = true) }
-                    gitTick++
-                    page = FilePage.None
-                },
-            )
-            return
-        }
-        FilePage.OutletUpstream -> {
-            UpstreamSetupScreen(
-                repoName = repo,
-                repoDir = localRepoDir(context, owner, repo),
-                token = token,
-                upstream = upstreamRel,
-                repoFullName = "$owner/$repo",
-                onBack = { page = FilePage.None },
-                onResolved = { msg, fork ->
-                    // fork 那一步有自己的页面（在设置 → 本地仓库里）：本页没有这一页，
-                    // 那就如实说去哪，而不是在这里假装上游设好了
-                    if (fork) feedback = Feedback(context.getString(R.string.note_fork_entry_settings), ok = true)
-                    else msg?.takeIf { it.isNotBlank() }?.let { feedback = Feedback(it, ok = true) }
-                    gitTick++
-                    page = FilePage.None
-                },
-            )
-            return
-        }
-        is FilePage.OutletDeleteWarn -> {
-            DeleteRepoWarningScreen(
-                repoName = repo,
-                unpushed = p.unpushed,
-                // stats 留 null：它要一次额外的网络请求。少了它，这一页该列的「会丢什么」一条不少
-                stats = null,
-                onBack = { page = FilePage.None },
-                // 「先推送」：这是「本地分支同步」的活 —— 关掉这一页，让用户从面板去那边
-                onPushFirst = { page = FilePage.None },
-                onDelete = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            com.branchbase.core.LocalRepos.delete(
-                                context,
-                                com.branchbase.core.AccountStore.currentLogin(context),
-                                com.branchbase.core.LocalRepos.key(owner, repo),
-                            )
-                        }
-                        feedback = Feedback(context.getString(R.string.toast_deleted, repo), ok = true)
-                        gitTick++
-                        page = FilePage.None
-                    }
+                    doGitCommit(p.message)
                 },
             )
             return
@@ -1640,7 +1237,7 @@ fun FileViewerScreen(
         FilePage.None -> Unit
     }
 
-    // 提交模式选择弹窗（未配置时选完即提交；面板里改模式则只切换）
+    // 提交模式选择弹窗（未配置时选完即继续提交）
     if (showModePicker) {
         CommitModePickerDialog(
             onDismiss = { showModePicker = false },
@@ -1648,11 +1245,7 @@ fun FileViewerScreen(
                 saveCommitMode(context, mode)
                 modeOverride = mode
                 showModePicker = false
-                if (modePickerForCommit) {
-                    openCommitPage()
-                } else {
-                    feedback = Feedback(context.getString(R.string.state_commit_mode_changed, context.getString(mode.labelRes)), ok = true)
-                }
+                openCommitPage()
             },
         )
     }
@@ -1677,70 +1270,22 @@ internal fun shouldAutosaveDraft(editing: Boolean, draft: String, content: Strin
 private sealed interface FilePage {
     data object None : FilePage
     data class Sensitive(val hits: List<com.branchbase.ui.decision.SensitiveHit>) : FilePage
+    /**
+     * 提交页（「编辑 → 保存」进来的，提交信息在那一页填）。
+     *
+     * `mode` 是提交口径：`SINGLE_FILE` 只提交这一个文件、`MULTI_FILE` 按文件勾选、
+     * `LOCAL_REPO` 先把草稿写进工作树再连同工作区一起提交（见 `StageCommitScreen` 里的 `localRepo` 分支）。
+     */
     data class Stage(
         val files: List<StageFile>,
-        /**
-         * 提交口径。
-         *
-         * 同一页要服务两条完全不同的路：本页「编辑 → 草稿 → 提交」走 `MULTI_FILE`（按文件勾选），
-         * 而工作台四个写出口里的「提交」走 `LOCAL_REPO`（整个工作区一起提交，不勾选）——
-         * 见 `StageCommitScreen` 里的 `localRepo` 分支。
-         */
         val mode: CommitMode = CommitMode.MULTI_FILE,
-        /**
-         * 是否来自「编辑 → 保存」（D-v：编辑态底部整块下线，保存进提交页）。
-         * 只有这条路的 LOCAL 档要先**把草稿写进工作树**再提交；工作台「提交」出口的工作树本来就脏。
-         */
-        val fromEditor: Boolean = false,
     ) : FilePage
 
-    /**
-     * 提交身份页。
-     *
-     * `localRepo` 区分**这是哪条路的身份页**：本页草稿提交（false，确认后 `doGitCommit`）
-     * 还是工作台「提交」出口（true，确认后跑 `runLocalRepoCommit`，整个工作区一起提交）。
-     * 两者共用同一页是有意的 —— 身份就一份（`commit.author.*`），不该有两页问同一个问题。
-     */
-    data class Identity(val message: String, val localRepo: Boolean = false) : FilePage
+    /** 提交身份页（本地提交前补 `commit.author.*`；确认后走 `doGitCommit`）。 */
+    data class Identity(val message: String) : FilePage
     data class Draft(val drafts: List<DraftInfo>) : FilePage
     /** 离线冲突：本地草稿基于的远端 sha 已变化 */
     data class Conflict(val local: String, val remote: String) : FilePage
-
-    /**
-     * 本地 diff（`LocalDiffScreen`）：`path` = 工作区某个改动文件，`sha` = 提交图里某条提交。
-     *
-     * 与代码页同一个页面、同一条路由语义（`RepoRoute.LocalDiff`）—— 两边行为一致，
-     * 不会出现「从代码页点开是这个、从文件页点开是那个」。
-     */
-    data class LocalDiff(val path: String? = null, val sha: String? = null) : FilePage
-
-    /**
-     * 合并决策页（本地合并：选分支 → 看事实 → 合并）。
-     *
-     * 与代码页同一屏、同一份渲染（`MergeDecisionScreen`）—— 两个宿主各自实现一遍的话，
-     * 迟早出现「从代码页进去是这个、从文件页进去是那个」。
-     */
-    data object Merge : FilePage
-
-    /** 冲突详情对比页（逐文件解决 → 提交合并 / 放弃合并）。 */
-    data object MergeConflict : FilePage
-
-    // ── 四个写出口的目的地（`git-mode-design.md` §3.6）：与代码页一一对应 ──
-    // 「提交」复用上面的 [Stage]（`mode = LOCAL_REPO`）；身份复用 [Identity]（`localRepo = true`）。
-
-    /** 撤销最近一次提交（未推送 amend / soft / hard · 已推送 revert）。 */
-    data object OutletUndo : FilePage
-
-    /** 上游设置（首次 push）。 */
-    data object OutletUpstream : FilePage
-
-    /**
-     * 分叉决策页（动作段「拉取 / 推送」被远端拒推后进这里）：与代码页 / 设置那条路同一个页面。
-     */
-    data object ForkDecision : FilePage
-
-    /** 「删除整个仓库」的收尾页（回退的选项 ②）；带上没推送的提交。 */
-    data class OutletDeleteWarn(val unpushed: List<UnpushedCommit>) : FilePage
 }
 
 /** 草稿旁挂文件后缀：草稿基准 sha（离线冲突检测用）与冲突时另存的远端版本。 */

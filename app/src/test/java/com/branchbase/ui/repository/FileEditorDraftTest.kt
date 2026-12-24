@@ -271,10 +271,10 @@ class FileEditorDraftTest {
     }
 
     @Test
-    fun `28 处 feedback 写入必须有读取点`() {
+    fun `feedback 写入必须有读取点`() {
         val text = code(viewerPath)
-        // 写入口
-        assertTrue("本页应仍有大量 feedback 写入", Regex("feedback\\s*=\\s*Feedback\\(").findAll(text).count() >= 20)
+        // 写入口（739 起侧栏退场，只喂侧栏的那批写入跟着删了，剩下提交 / 草稿 / 冲突这几条路）
+        assertTrue("本页应仍有大量 feedback 写入", Regex("feedback\\s*=\\s*Feedback\\(").findAll(text).count() >= 12)
         // 读取点：唯一的渲染出口
         assertTrue("feedback 必须被渲染出来", text.contains("feedback?.let { fb ->"))
         assertTrue("必须使用产生方给出的语气（ok），不按文案猜", text.contains("ok = fb.ok"))

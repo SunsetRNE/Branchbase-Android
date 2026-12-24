@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -317,6 +317,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    改了什么：选区手柄不再着色、走系统默认（要着色得另走 `Drawable` 重载，留给后面的批次）；
    `EditorPalette` 去掉不再使用的 `handle` 字段；`applyAccentColors` 更名 `applyCursorColor`。
    钉子：`EditorAccentColorsTest` 换成 `EditorCursorColorTest`（光标走 `Drawable` 重载；选区手柄不许走 int 重载）。
+
+⑯ **文件页：Git 侧栏退场**（2026-12-24，versionCode 739，用户裁决「打开就能改之后，Git 侧栏不保留、不出现」）：
+   `versionCode` 738 → 739。
+   为什么：用户 2026-12-24 裁决文件页打开即编辑（没有只读的查看态）。编辑态里侧栏本来就不在场
+   （会盖住编辑面），所以文件页上它不再出现；连带的后果是文件页里只喂侧栏的那批状态与决策页成了死代码。
+   改了什么：
+   - `RepositoryFileViewer.kt`：不再向根层宿主上报上下文（`GitRailPage` / `report` / `absent` / `clear` 整块删掉）；
+     参数 `gitBallRelation` / `onOpenBranchManage` / `onOpenLocalSync` / `onForkToMyAccount` 删掉
+     （`onOpenRepo` 留着 —— Markdown 预览里点另一个仓库还在用）；
+     只喂侧栏的状态与决策页一并删：`gitTick`、加深历史运行器与进度弹窗、合并流程与冲突弹窗、
+     四个写出口的后果弹窗与目的地、上游探测；决策页只剩敏感内容、暂存提交、提交身份、草稿恢复、离线冲突五个。
+   - `RepositoryScreen.kt`：`RepoRoute.File` 的侧栏在场判定从 `Delegated` 改成 `Absent`（`Delegated` 这个枚举值随之删掉）。
+   - `GitRailHost.kt` / `GitRailContribution.kt`：侧栏「更多」里那枚「编辑」出口删掉（只有文件页声明过它）。
+   - 钉子：`GitWorkbenchWiringTest` / `GitBubbleModeTest` / `RepoTopBarTest` / `LocalEntryCreateTest` 改成「文件页不再上报」；
+     `FileEditorDraftTest` / `FileViewerReadOnlyShellWiringTest` 的反馈写入下限 20 → 12（只喂侧栏的那批写入删了）。
 
 ### 2.3.4
 
@@ -5539,7 +5554,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：733 → 424）
+## 三、`versionCode` 流水（当前：739 → 424）
+
+- **739**：**文件页 Git 侧栏退场** —— 文件页不再向根层宿主上报上下文（`RepoRoute.File` 的在场判定 `Delegated` → `Absent`），只喂侧栏的状态与决策页（加深 / 合并 / 四个写出口 / 上游 / 分叉决策 / 本地 diff）一并删，决策页只剩敏感内容 / 暂存提交 / 提交身份 / 草稿恢复 / 离线冲突；侧栏「更多」里的「编辑」出口删掉。钉子：四个测试改成「文件页不再上报」，两个测试的反馈写入下限 20 → 12。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑯。
 
 - **733**：**文本编辑器行操作 9 项与工具弹窗** —— 纯函数 `LineOps` + 公开枚举 `LineOp`（复制 / 剪切 / 删除 / 清空 / 重复行、大小写、增减缩进；选区停在行首时那一行不算；缩进单位四个空格）；`EditorController.runLineOp` 驱动，复制 / 剪切写剪贴板，各记一条可撤销的编辑；文件页顶栏铅笔图标弹出工具弹窗（「自定义」与图标留到 M3）。新增 10 个文案键。钉子：`LineOpsTest`、`LineOpsWiringTest`、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑩。
 

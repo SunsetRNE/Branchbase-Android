@@ -340,17 +340,6 @@ fun GitRailContribution(host: GitRailHost): RailContribution? {
                 ),
             )
         }
-        if (page.onEditFile != null) {
-            add(
-                RailMoreEntry(
-                    id = "edit",
-                    icon = BranchbaseIcons.Filled.Edit,
-                    label = stringResource(R.string.action_edit),
-                    tone = TintRole.NEUTRAL,
-                    onClick = { latest { p -> p.onEditFile?.let { host.requireWrite(p, context, it) } } },
-                ),
-            )
-        }
     }
 
     // ── ① 握柄段：状态牌（分支 · 改动数 · 领先 / 落后）+ 提交模式那句 ──────────

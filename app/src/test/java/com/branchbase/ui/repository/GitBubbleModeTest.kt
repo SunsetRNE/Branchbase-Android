@@ -77,7 +77,7 @@ class GitBubbleModeTest {
     }
 
     @Test
-    fun `两个页面都把关系态报给宿主_参数没有默认值`() {
+    fun `仓库页把关系态报给宿主_文件页不再报`() {
         val repoPage = sourceOf("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
         val filePage = sourceOf("src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt")
 
@@ -85,18 +85,19 @@ class GitBubbleModeTest {
             "仓库页要算出关系态（owner / permissions.push 口径）",
             repoPage.contains("val gitBallRelation = repoRelationOf("),
         )
-        // 关系态由页面算一次、报给宿主：文件页参数**没有默认值**，宿主漏传就编不过
+        // 关系态由页面算一次、报给宿主
         assertTrue(
             "仓库页必须把关系态报给侧栏宿主",
             repoPage.contains("relation = gitBallRelation,"),
         )
-        assertTrue(
-            "文件页必须把关系态报给侧栏宿主",
+        // 739：文件页的 Git 侧栏不保留、不出现 —— 不再接关系态参数，也不再报给宿主
+        assertFalse(
+            "文件页不再把关系态报给侧栏宿主",
             filePage.contains("relation = gitBallRelation,"),
         )
-        assertTrue(
-            "文件页的参数不能有默认值（漏传应当编不过，而不是静默当成可写）",
-            filePage.contains("gitBallRelation: RepoRelation,"),
+        assertFalse(
+            "文件页不再接关系态参数",
+            filePage.contains("gitBallRelation"),
         )
     }
 

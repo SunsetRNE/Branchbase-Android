@@ -270,13 +270,9 @@ class LocalEntryCreateTest {
     @Test
     fun `只建了空文件夹时_提交出口要说清为什么没有可提交内容`() {
         // 工作区「干净」+ 空文件夹：只说「没有可提交的东西」，用户会以为新建没生效
-        for (path in listOf(
-            "src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt",
-            "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",
-        )) {
-            val text = source(path)
-            assertTrue("$path：没有改动时先扫空文件夹", text.contains("emptyFoldersIn(dir)"))
-            assertTrue("$path：扫到了就说空文件夹那句", text.contains("emptyFoldersNote(context, empties)"))
-        }
+        // （739 起只剩仓库页有这个出口：文件页的 Git 侧栏不保留、不出现，那条出口跟着退场）
+        val text = source("src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt")
+        assertTrue("仓库页：没有改动时先扫空文件夹", text.contains("emptyFoldersIn(dir)"))
+        assertTrue("仓库页：扫到了就说空文件夹那句", text.contains("emptyFoldersNote(context, empties)"))
     }
 }
