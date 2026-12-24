@@ -433,6 +433,10 @@
     <string name="editor_search_previous">Предыдущее</string>
     <string name="editor_search_next">Следующее</string>
     <string name="editor_search_options">Параметры поиска</string>
+    <string name="editor_search_replace">Заменить</string>
+    <string name="editor_search_replace_with">Заменить на</string>
+    <string name="editor_search_replace_all">Заменить все</string>
+    <string name="editor_search_replaced_all">Заменено: %1$d</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>

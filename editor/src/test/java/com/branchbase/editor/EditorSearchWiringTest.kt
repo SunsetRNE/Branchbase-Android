@@ -69,4 +69,28 @@ class EditorSearchWiringTest {
             "view.publishSearch()",
         ).forEach { assertTrue("EditorController 缺 $it", controller.contains(it)) }
     }
+
+    @Test
+    fun `替换记成一条可撤销的编辑，只读态不改文本`() {
+        val view = source("BranchbaseEditorView.kt")
+        listOf(
+            "fun replaceCurrent(replacement: String)",
+            "fun replaceAll(replacement: String): Int",
+            // 预览里编辑器只读：替换改的是正文
+            "if (appliedReadOnly != false) return",
+            "if (appliedReadOnly != false) return 0",
+            // 整篇一次替换：撤销一次退回；不与前后的输入并在一起
+            "programmaticEditPending = true\n        editable.replace(0, editable.length, next)",
+            // 文本正在变、命中还没重找时不挂 span（旧命中 + 旧排版，正文变短会下标越界）
+            "searchStale = true",
+            "if (searchStale) return",
+            // 排版可能比正文旧：量出来的行边界夹在正文长度之内
+            ".coerceIn(visibleFrom, length)",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }
+        val controller = source("EditorController.kt")
+        listOf(
+            "fun replaceCurrent(replacement: String)",
+            "fun replaceAll(replacement: String): Int = view?.replaceAll(replacement) ?: 0",
+        ).forEach { assertTrue("EditorController 缺 $it", controller.contains(it)) }
+    }
 }

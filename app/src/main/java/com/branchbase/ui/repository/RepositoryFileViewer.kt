@@ -258,6 +258,9 @@ fun FileViewerScreen(
     var searchOpen by remember(path) { mutableStateOf(false) }
     var searchQuery by remember(path) { mutableStateOf("") }
     var searchOptions by remember(path) { mutableStateOf(EditorSearchOptions()) }
+    // 替换行（755）：选项菜单里「替换」开着才出现
+    var replaceOpen by remember(path) { mutableStateOf(false) }
+    var replaceText by remember(path) { mutableStateOf("") }
     val closeSearch: () -> Unit = {
         searchOpen = false
         editorController.clearSearch()
@@ -1040,6 +1043,19 @@ fun FileViewerScreen(
                         onPrevious = { editorController.findPrevious() },
                         onClose = closeSearch,
                         surface = editorSurface,
+                        replaceOpen = replaceOpen,
+                        replaceText = replaceText,
+                        onReplaceTextChange = { replaceText = it },
+                        onToggleReplace = { replaceOpen = !replaceOpen },
+                        // 预览里编辑器是只读的：替换改的是正文，不让点
+                        canReplace = viewMode != FileViewMode.MARKDOWN,
+                        onReplaceCurrent = { editorController.replaceCurrent(replaceText) },
+                        onReplaceAll = {
+                            val replaced = editorController.replaceAll(replaceText)
+                            if (replaced > 0) {
+                                feedback = Feedback(context.getString(R.string.editor_search_replaced_all, replaced), ok = true)
+                            }
+                        },
                     )
                 }
 
@@ -1589,6 +1605,9 @@ private fun FileEditorStatsDialog(text: String, onDismiss: () -> Unit) {
  * 计数直接读句柄：`当前 / 总数`；查询非空但没有命中是「无结果」，正则写错了是「正则无效」。
  * 选项（大小写 / 正则 / 全词）在右上角的菜单里，开了任意一项时那枚图标变蓝。
  * 检索框一出现就拿焦点、弹出键盘；键盘上的「搜索」键等同「下一处」。
+ *
+ * 「替换」在选项菜单里（versionCode 755）：开着时多一行 —— 替换内容、替换（当前这一处）、全部替换。
+ * 替换内容为空是合法的（把命中换成空串）。
  */
 @Composable
 private fun FileEditorSearchBar(
@@ -1603,6 +1622,13 @@ private fun FileEditorSearchBar(
     onPrevious: () -> Unit,
     onClose: () -> Unit,
     surface: Color,
+    replaceOpen: Boolean,
+    replaceText: String,
+    onReplaceTextChange: (String) -> Unit,
+    onToggleReplace: () -> Unit,
+    canReplace: Boolean,
+    onReplaceCurrent: () -> Unit,
+    onReplaceAll: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     var menuOpen by remember { mutableStateOf(false) }
@@ -1618,97 +1644,153 @@ private fun FileEditorSearchBar(
         else -> "$currentMatch/$matchCount"
     }
     val hasMatches = matchCount > 0
-    Row(
-        Modifier.fillMaxWidth().background(surface).padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
-            cursorBrush = SolidColor(Primer.Blue500),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onNext() }),
-            modifier = Modifier.weight(1f).focusRequester(focus),
-            decorationBox = { inner ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Primer.Gray100)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        BranchbaseIcons.Filled.Search,
-                        contentDescription = null,
-                        tint = Primer.IconSecondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(stringResource(R.string.action_search), fontSize = 14.sp, color = Primer.TextTertiary)
+    Column(Modifier.fillMaxWidth().background(surface)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                cursorBrush = SolidColor(Primer.Blue500),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onNext() }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+                decorationBox = { inner ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Primer.Gray100)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            BranchbaseIcons.Filled.Search,
+                            contentDescription = null,
+                            tint = Primer.IconSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(stringResource(R.string.action_search), fontSize = 14.sp, color = Primer.TextTertiary)
+                            }
+                            inner()
                         }
-                        inner()
+                    }
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                status,
+                fontSize = 12.sp,
+                color = if (invalid) Primer.DangerText else Primer.TextSecondary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                BranchbaseIcons.Filled.ArrowUpward,
+                contentDescription = stringResource(R.string.editor_search_previous),
+                tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
+                modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onPrevious() },
+            )
+            Spacer(Modifier.width(10.dp))
+            Icon(
+                BranchbaseIcons.Filled.ArrowDownward,
+                contentDescription = stringResource(R.string.editor_search_next),
+                tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
+                modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onNext() },
+            )
+            Spacer(Modifier.width(10.dp))
+            val anyOption = options.caseSensitive || options.regex || options.wholeWord
+            Box {
+                Icon(
+                    BranchbaseIcons.Filled.MoreVert,
+                    contentDescription = stringResource(R.string.editor_search_options),
+                    tint = if (anyOption) Primer.Blue500 else Primer.TextSecondary,
+                    modifier = Modifier.size(22.dp).clickable { menuOpen = true },
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    SearchOptionItem(R.string.editor_search_replace, replaceOpen) { onToggleReplace() }
+                    SearchOptionItem(R.string.editor_search_case_sensitive, options.caseSensitive) {
+                        onOptionsChange(options.copy(caseSensitive = !options.caseSensitive))
+                    }
+                    SearchOptionItem(R.string.editor_search_regex, options.regex) {
+                        onOptionsChange(options.copy(regex = !options.regex))
+                    }
+                    SearchOptionItem(R.string.editor_search_whole_word, options.wholeWord) {
+                        onOptionsChange(options.copy(wholeWord = !options.wholeWord))
                     }
                 }
-            },
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            status,
-            fontSize = 12.sp,
-            color = if (invalid) Primer.DangerText else Primer.TextSecondary,
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            BranchbaseIcons.Filled.ArrowUpward,
-            contentDescription = stringResource(R.string.editor_search_previous),
-            tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
-            modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onPrevious() },
-        )
-        Spacer(Modifier.width(10.dp))
-        Icon(
-            BranchbaseIcons.Filled.ArrowDownward,
-            contentDescription = stringResource(R.string.editor_search_next),
-            tint = if (hasMatches) Primer.TextSecondary else Primer.TextTertiary,
-            modifier = Modifier.size(22.dp).clickable(enabled = hasMatches) { onNext() },
-        )
-        Spacer(Modifier.width(10.dp))
-        val anyOption = options.caseSensitive || options.regex || options.wholeWord
-        Box {
+            }
+            Spacer(Modifier.width(10.dp))
             Icon(
-                BranchbaseIcons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.editor_search_options),
-                tint = if (anyOption) Primer.Blue500 else Primer.TextSecondary,
-                modifier = Modifier.size(22.dp).clickable { menuOpen = true },
+                BranchbaseIcons.Filled.Close,
+                contentDescription = stringResource(R.string.action_close),
+                tint = Primer.TextSecondary,
+                modifier = Modifier.size(22.dp).clickable { onClose() },
             )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                SearchOptionItem(R.string.editor_search_case_sensitive, options.caseSensitive) {
-                    onOptionsChange(options.copy(caseSensitive = !options.caseSensitive))
-                }
-                SearchOptionItem(R.string.editor_search_regex, options.regex) {
-                    onOptionsChange(options.copy(regex = !options.regex))
-                }
-                SearchOptionItem(R.string.editor_search_whole_word, options.wholeWord) {
-                    onOptionsChange(options.copy(wholeWord = !options.wholeWord))
-                }
+        }
+        if (replaceOpen) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicTextField(
+                    value = replaceText,
+                    onValueChange = onReplaceTextChange,
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                    cursorBrush = SolidColor(Primer.Blue500),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onReplaceCurrent() }),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Primer.Gray100)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                if (replaceText.isEmpty()) {
+                                    Text(stringResource(R.string.editor_search_replace_with), fontSize = 14.sp, color = Primer.TextTertiary)
+                                }
+                                inner()
+                            }
+                        }
+                    },
+                )
+                Spacer(Modifier.width(4.dp))
+                val canReplaceOne = canReplace && currentMatch > 0
+                Text(
+                    stringResource(R.string.editor_search_replace),
+                    fontSize = 13.5.sp,
+                    color = if (canReplaceOne) Primer.Blue500 else Primer.TextTertiary,
+                    modifier = Modifier
+                        .clickable(enabled = canReplaceOne) { onReplaceCurrent() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+                val canReplaceAll = canReplace && hasMatches
+                Text(
+                    stringResource(R.string.editor_search_replace_all),
+                    fontSize = 13.5.sp,
+                    color = if (canReplaceAll) Primer.Blue500 else Primer.TextTertiary,
+                    modifier = Modifier
+                        .clickable(enabled = canReplaceAll) { onReplaceAll() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Icon(
-            BranchbaseIcons.Filled.Close,
-            contentDescription = stringResource(R.string.action_close),
-            tint = Primer.TextSecondary,
-            modifier = Modifier.size(22.dp).clickable { onClose() },
-        )
     }
 }
 
-/** 搜索选项菜单里的一行：名称 + 勾。点了切换开关，不关菜单（三个开关可以连着拨）。 */
+/** 搜索选项菜单里的一行：名称 + 勾。点了切换开关，不关菜单（几个开关可以连着拨）。 */
 @Composable
 private fun SearchOptionItem(labelRes: Int, checked: Boolean, onToggle: () -> Unit) {
     DropdownMenuItem(

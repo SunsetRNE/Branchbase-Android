@@ -135,4 +135,59 @@ class EditorSearchTest {
         assertEquals(1, EditorSearch.start(matches, 0))
         assertEquals(4, EditorSearch.end(matches, 0))
     }
+
+    // ── 替换（versionCode 755）──
+
+    private fun pattern(query: String, options: EditorSearchOptions = plain) = EditorSearch.compile(query, options)!!
+
+    @Test
+    fun `全部替换：普通文字模式下替换串当字面量`() {
+        assertEquals("baz bar baz", EditorSearch.replaceAll("foo bar foo", pattern("foo"), "baz", literal = true))
+        // 替换串里的 $1 与反斜杠在普通文字模式下不解释
+        assertEquals("$1x bar", EditorSearch.replaceAll("foo bar", pattern("foo"), "$1x", literal = true))
+        assertEquals("a\\b bar", EditorSearch.replaceAll("foo bar", pattern("foo"), "a\\b", literal = true))
+        // 没有命中：原样
+        assertEquals("foo bar", EditorSearch.replaceAll("foo bar", pattern("zzz"), "x", literal = true))
+    }
+
+    @Test
+    fun `全部替换：正则模式下替换串里的捕获组展开`() {
+        val email = pattern("(\\w+)@(\\w+)", plain.copy(regex = true))
+        assertEquals("b:a d:c", EditorSearch.replaceAll("a@b c@d", email, "$2:$1", literal = false))
+        // 没参与匹配的组展开成空
+        val either = pattern("(a)|(b)", plain.copy(regex = true))
+        assertEquals("[a][b]", EditorSearch.replaceAll("ab", either, "[$1$2]", literal = false))
+    }
+
+    @Test
+    fun `替换串里的组引用写错了，整条按普通文字`() {
+        val one = pattern("(a)", plain.copy(regex = true))
+        // $2：只有 1 个捕获组
+        assertEquals("$2 $2", EditorSearch.replaceAll("a a", one, "$2", literal = false))
+        assertEquals("$2 a", EditorSearch.replaceOne("a a", one, 0, "$2", literal = false))
+        // 结尾一个孤零零的 $
+        assertEquals("a$ a$", EditorSearch.replaceAll("a a", one, "a$", literal = false))
+        // 结尾一个等着转义的反斜杠
+        assertEquals("a\\ a\\", EditorSearch.replaceAll("a a", one, "a\\", literal = false))
+    }
+
+    @Test
+    fun `换一处：从起点起的第一个命中`() {
+        //            0123456789
+        // "foo bar foo" → 0..3, 8..11
+        val foo = pattern("foo")
+        assertEquals("X bar foo", EditorSearch.replaceOne("foo bar foo", foo, 0, "X", literal = true))
+        assertEquals("foo bar X", EditorSearch.replaceOne("foo bar foo", foo, 8, "X", literal = true))
+        // 起点之后没有命中（最后一处命中从 8 开始）：原样
+        assertEquals("foo bar foo", EditorSearch.replaceOne("foo bar foo", foo, 9, "X", literal = true))
+        // 正则 + 捕获组："a@b c@d" 的第二处从 4 开始
+        val email = pattern("(\\w+)@(\\w+)", plain.copy(regex = true))
+        assertEquals("a@b d/c", EditorSearch.replaceOne("a@b c@d", email, 4, "$2/$1", literal = false))
+    }
+
+    @Test
+    fun `零长度的命中不换`() {
+        assertEquals("bbb", EditorSearch.replaceAll("bbb", pattern("a*", plain.copy(regex = true)), "X", literal = false))
+        assertEquals("bbb", EditorSearch.replaceOne("bbb", pattern("a*", plain.copy(regex = true)), 0, "X", literal = false))
+    }
 }

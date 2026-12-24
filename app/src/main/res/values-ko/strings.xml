@@ -433,6 +433,10 @@
     <string name="editor_search_previous">이전</string>
     <string name="editor_search_next">다음</string>
     <string name="editor_search_options">검색 옵션</string>
+    <string name="editor_search_replace">바꾸기</string>
+    <string name="editor_search_replace_with">바꿀 내용</string>
+    <string name="editor_search_replace_all">모두 바꾸기</string>
+    <string name="editor_search_replaced_all">%1$d개 바꿈</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

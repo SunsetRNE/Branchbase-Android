@@ -1,5 +1,6 @@
 package com.branchbase.editor
 
+import java.util.regex.Matcher
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
@@ -127,6 +128,64 @@ internal object EditorSearch {
             }
         }
         return if (answer >= 0 && start(matches, answer) < to) answer else -1
+    }
+
+    /**
+     * 把从 [start] 起的第一个命中换成 [replacement]，返回换完的整篇正文；[start] 处没有命中就原样返回。
+     *
+     * [literal] 为 true（没开正则）时替换串整个当普通文字；为 false 时替换串里的 `$1` `$2` 按捕获组展开，
+     * 写错了（引用了不存在的组）就整条按普通文字处理 —— 替换串也是用户每敲一个字符就变的东西，不该崩。
+     */
+    fun replaceOne(text: CharSequence, pattern: Pattern, start: Int, replacement: String, literal: Boolean): String {
+        val matcher = pattern.matcher(text)
+        if (!matcher.find(start) || matcher.end() == matcher.start()) return text.toString()
+        val out = StringBuilder(text.length + replacement.length)
+        if (!appendReplacement(matcher, out, replacement, literal)) {
+            out.setLength(0)
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement))
+        }
+        out.append(text, matcher.end(), text.length)
+        return out.toString()
+    }
+
+    /**
+     * 把全文每一处命中都换成 [replacement]，返回换完的整篇正文（零长度的命中不换）。口径同 [replaceOne]。
+     */
+    fun replaceAll(text: CharSequence, pattern: Pattern, replacement: String, literal: Boolean): String {
+        val matcher = pattern.matcher(text)
+        val out = StringBuilder(text.length + replacement.length)
+        // 一旦发现替换串里的组引用写错，这一处和后面每一处都整条按普通文字处理
+        var plain = literal
+        while (matcher.find()) {
+            if (matcher.end() == matcher.start()) continue
+            if (!appendReplacement(matcher, out, replacement, plain)) {
+                plain = true
+                // 失败的那一次没有往 out 里接任何东西、也没有推进 appendPos：同一处命中按普通文字重接一遍
+                matcher.appendReplacement(out, Matcher.quoteReplacement(replacement))
+            }
+        }
+        matcher.appendTail(out)
+        return out.toString()
+    }
+
+    /**
+     * 往 [out] 里接上「命中之前的原文 + 替换串」。替换串里的组引用写错时返回 false（[out] 保持原样），
+     * 调用方改用普通文字重试。
+     */
+    private fun appendReplacement(matcher: Matcher, out: StringBuilder, replacement: String, literal: Boolean): Boolean {
+        if (literal) {
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement))
+            return true
+        }
+        val mark = out.length
+        return try {
+            matcher.appendReplacement(out, replacement)
+            true
+        } catch (e: RuntimeException) {
+            // IllegalArgumentException（组号缺失 / 越界）与 IndexOutOfBoundsException（没有这一组）
+            out.setLength(mark)
+            false
+        }
     }
 
     private const val INITIAL_MATCHES = 32

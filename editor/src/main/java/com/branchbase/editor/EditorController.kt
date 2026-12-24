@@ -107,6 +107,14 @@ class EditorController internal constructor() {
         view?.clearSearch()
     }
 
+    /** 把当前那一处命中换成 [replacement]（versionCode 755）；没有当前命中、或只读态（预览中）时什么都不做。 */
+    fun replaceCurrent(replacement: String) {
+        view?.replaceCurrent(replacement)
+    }
+
+    /** 把全部命中换成 [replacement]，返回换了几处；没有命中或只读态时是 0。 */
+    fun replaceAll(replacement: String): Int = view?.replaceAll(replacement) ?: 0
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this

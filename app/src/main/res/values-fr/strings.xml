@@ -433,6 +433,10 @@
     <string name="editor_search_previous">Précédent</string>
     <string name="editor_search_next">Suivant</string>
     <string name="editor_search_options">Options de recherche</string>
+    <string name="editor_search_replace">Remplacer</string>
+    <string name="editor_search_replace_with">Remplacer par</string>
+    <string name="editor_search_replace_all">Tout remplacer</string>
+    <string name="editor_search_replaced_all">%1$d occurrences remplacées</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

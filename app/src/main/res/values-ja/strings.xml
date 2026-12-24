@@ -433,6 +433,10 @@
     <string name="editor_search_previous">前へ</string>
     <string name="editor_search_next">次へ</string>
     <string name="editor_search_options">検索オプション</string>
+    <string name="editor_search_replace">置換</string>
+    <string name="editor_search_replace_with">置換文字列</string>
+    <string name="editor_search_replace_all">すべて置換</string>
+    <string name="editor_search_replaced_all">%1$d 件を置換しました</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

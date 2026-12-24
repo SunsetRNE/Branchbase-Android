@@ -235,4 +235,19 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
+    @Test
+    fun `搜索条里有替换行，接在句柄上`() {
+        val text = source(viewerPath)
+        listOf(
+            "R.string.editor_search_replace",
+            "R.string.editor_search_replace_with",
+            "R.string.editor_search_replace_all",
+            "R.string.editor_search_replaced_all",
+            "editorController.replaceCurrent(replaceText)",
+            "editorController.replaceAll(replaceText)",
+            // 预览里编辑器只读：不让点
+            "canReplace = viewMode != FileViewMode.MARKDOWN",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
 }

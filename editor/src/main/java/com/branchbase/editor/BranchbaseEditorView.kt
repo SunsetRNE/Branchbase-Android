@@ -193,6 +193,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var searchSpanFrom = -1
     private var searchSpanTo = -1
 
+    /**
+     * 文本正在变、命中还没重找：这段时间里 [updateSearchSpans] 什么都不做。
+     *
+     * 文本监听里 `onTextChanged` 先到、`afterTextChanged` 后到；中间那次「内容变了要重画」带着的是**旧命中**
+     * 与**旧排版**，按它们往新正文上挂 span，轻则高亮错位、重则下标越界。
+     */
+    private var searchStale = false
+
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
         val start: Int,
@@ -213,6 +221,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             gutterCacheLayout = null
             wrapArrowCache.clear()
+            searchStale = true
             if (suppressUserChange || applyingHistory) return
             pendingInserted = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
         }
@@ -581,8 +590,58 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchMatches = IntArray(0)
         searchCurrent = -1
         searchInvalid = false
+        searchStale = false
         clearSearchSpans()
         publishSearch()
+    }
+
+    /**
+     * 把当前那一处命中换成 [replacement]（versionCode 755）；没有当前命中、或只读态（预览中）时什么都不做。
+     *
+     * 换完光标落在替换串后面；查找随即重跑（文本变了），当前命中落到它后面最近的一处。
+     * 记成一条可撤销的编辑，不与前后的输入并在一起。
+     */
+    fun replaceCurrent(replacement: String) {
+        if (appliedReadOnly != false) return
+        if (searchCurrent < 0 || searchMatches.isEmpty()) return
+        val editable = editText.text ?: return
+        val pattern = EditorSearch.compile(searchQuery, searchOptions) ?: return
+        val current = editable.toString()
+        val start = EditorSearch.start(searchMatches, searchCurrent).coerceIn(0, current.length)
+        val end = EditorSearch.end(searchMatches, searchCurrent).coerceIn(start, current.length)
+        val next = EditorSearch.replaceOne(current, pattern, start, replacement, literal = !searchOptions.regex)
+        if (next == current) return
+        // 替换串的长度 = 新正文比旧正文多出来的那些
+        val caret = (start + next.length - (current.length - (end - start))).coerceIn(0, next.length)
+        applyReplacement(editable, next, caret)
+    }
+
+    /**
+     * 把全部命中换成 [replacement]，返回换了几处；只读态或没有命中时返回 0。
+     *
+     * 整篇一次替换，撤销一次退回。代价是撤销栈里那一条记着整篇的旧文与新文（各一份）。
+     */
+    fun replaceAll(replacement: String): Int {
+        if (appliedReadOnly != false) return 0
+        val count = EditorSearch.count(searchMatches)
+        if (count == 0) return 0
+        val editable = editText.text ?: return 0
+        val pattern = EditorSearch.compile(searchQuery, searchOptions) ?: return 0
+        val current = editable.toString()
+        val next = EditorSearch.replaceAll(current, pattern, replacement, literal = !searchOptions.regex)
+        if (next == current) return 0
+        applyReplacement(editable, next, searchOrigin.coerceIn(0, next.length))
+        return count
+    }
+
+    /** 整篇换成 [next]（一条可撤销的编辑），光标落在 [caret]。 */
+    private fun applyReplacement(editable: Editable, next: String, caret: Int) {
+        BaseInputConnection.removeComposingSpans(editable)
+        flushPendingEdits()
+        programmaticEditPending = true
+        editable.replace(0, editable.length, next)
+        editText.setSelection(caret)
+        flushPendingEdits()
     }
 
     /** 把命中数、当前是第几处、正则是否写错告诉句柄（搜索条据此显示）。 */
@@ -602,6 +661,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchInvalid = searchQuery.isNotEmpty() && pattern == null
         searchMatches = pattern?.let { EditorSearch.findAll(text, it) } ?: IntArray(0)
         searchCurrent = EditorSearch.indexAtOrAfter(searchMatches, anchor)
+        searchStale = false
         clearSearchSpans()
         if (select) {
             selectCurrentMatch()
@@ -639,6 +699,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 可见范围还在已挂的范围内就不动；滚出去了才摘掉重挂。上下各多挂半屏，免得每滚一帧都重挂。
      */
     private fun updateSearchSpans() {
+        if (searchStale) return
         if (searchQuery.isEmpty() || searchMatches.isEmpty()) {
             if (searchSpans.isNotEmpty()) clearSearchSpans()
             return
@@ -649,13 +710,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val viewport = editText.height
         if (viewport <= 0 || layout.lineCount == 0) return
         val scrollY = editText.scrollY
-        val visibleFrom = layout.getLineStart(layout.getLineForVertical(scrollY))
+        // 排版可能比正文旧（不换行档要等下一次量尺才重排）：量出来的行边界一律夹在正文长度之内
+        val length = text.length
+        val visibleFrom = layout.getLineStart(layout.getLineForVertical(scrollY)).coerceIn(0, length)
         val visibleTo = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport).coerceAtMost(layout.lineCount - 1))
+            .coerceIn(visibleFrom, length)
         if (visibleFrom >= searchSpanFrom && visibleTo <= searchSpanTo) return
         clearSearchSpans()
         val pad = viewport / 2
-        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad)))
+        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad))).coerceIn(0, length)
         val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
+            .coerceIn(from, length)
         var index = EditorSearch.firstOverlapping(searchMatches, from, to)
         while (index >= 0 && EditorSearch.start(searchMatches, index) < to) {
             val start = max(EditorSearch.start(searchMatches, index), from)

@@ -195,6 +195,10 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 上一个	Previous	editor_search_previous
 下一个	Next	editor_search_next
 搜索选项	Search options	editor_search_options
+替换	Replace	editor_search_replace
+替换为	Replace with	editor_search_replace_with
+全部替换	Replace all	editor_search_replace_all
+已替换 %1$d 处	Replaced %1$d occurrences	editor_search_replaced_all
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit
