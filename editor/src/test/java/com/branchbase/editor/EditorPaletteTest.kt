@@ -89,6 +89,19 @@ class EditorPaletteTest {
     }
 
     @Test
+    fun `当前行高亮是浅黄`() {
+        // 浅色：实底的浅黄（红、绿高，蓝低一档）；深色：压暗的黄，半透明地叠在近黑的底上
+        val light = EditorPalette.Light.currentLine
+        assertEquals(alpha, argbAlpha(light))
+        assertTrue("红通道要高", (light ushr 16) and 0xFF > 0xF0)
+        assertTrue("绿通道要高", (light ushr 8) and 0xFF > 0xF0)
+        assertTrue("蓝通道要低一档", light and 0xFF < 0xE0)
+        val dark = EditorPalette.Dark.currentLine
+        assertTrue("深色下要半透明，不能盖住字", argbAlpha(dark) in 1..0x40)
+        assertTrue("黄：红不低于绿、绿高于蓝", (dark ushr 16) and 0xFF >= (dark ushr 8) and 0xFF && (dark ushr 8) and 0xFF > dark and 0xFF)
+    }
+
+    @Test
     fun `只读预览与编辑态共用同一份配色`() {
         // 模块**不提供**「只读专用色板」：同一主题只有一份实例。
         assertSame(EditorPalette.Light, EditorPalette.forDark(false))

@@ -74,6 +74,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     private val gutterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val currentLinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
@@ -177,6 +178,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applyAccentColors()
         gutterPaint.color = palette.lineNumber
         scrollThumbPaint.color = palette.scrollBar
+        currentLinePaint.color = palette.currentLine
         editText.invalidate()
         invalidate()
     }
@@ -230,7 +232,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             editText.isLongClickable = true
             editText.isCursorVisible = true
         }
+        // 当前行高亮画在本层：只读态不该再有一条，要整层重画
         editText.invalidate()
+        invalidate()
     }
 
     /** 调用方主动换整段文本：回灌、回到开头，并且**不**当作用户输入上报。 */
@@ -397,6 +401,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         super.onDraw(canvas)
         val layout = editText.layout ?: return
         val text = editText.text ?: return
+        // 当前行高亮画在最底下：行号与正文都压在它上面
+        drawCurrentLine(canvas, layout, text)
         if (!showLineNumbers || gutterWidth <= 0) return
         val viewport = editText.height
         if (viewport <= 0 || layout.lineCount == 0) return
@@ -421,6 +427,28 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         drawScrollThumb(canvas)
+    }
+
+    /**
+     * 当前行高亮（versionCode 730）：光标所在的逻辑行铺一条浅黄，**从行号栏左缘到编辑器右缘**。
+     *
+     * - 只读态没有光标，不画；有选区时也不画（选区自己已经有底色）。
+     * - 自动换行时一个逻辑行可能占好几排：这一条要把它们整段铺满，不能只铺光标所在的那一排。
+     */
+    private fun drawCurrentLine(canvas: Canvas, layout: Layout, text: CharSequence) {
+        if (appliedReadOnly != false) return
+        val offset = editText.selectionEnd.coerceIn(0, text.length)
+        if (editText.selectionStart != offset) return
+        if (layout.lineCount == 0) return
+        val row = layout.getLineForOffset(offset)
+        var firstRow = row
+        while (firstRow > 0 && !EditorLines.startsLogicalLine(text, layout.getLineStart(firstRow))) firstRow--
+        var lastRow = row
+        while (lastRow < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(lastRow + 1))) lastRow++
+        val scrollY = editText.scrollY
+        val top = (layout.getLineTop(firstRow) - scrollY).toFloat()
+        val bottom = (layout.getLineBottom(lastRow) - scrollY).toFloat()
+        canvas.drawRect(0f, top, width.toFloat(), bottom, currentLinePaint)
     }
 
     /** 纵向滚动条滑块（轨道透明）：内容不足一屏时不画。 */

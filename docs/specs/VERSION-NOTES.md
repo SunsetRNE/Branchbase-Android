@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -220,6 +220,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 文件页编辑态顶栏加两枚图标（`AutoMirrored.Filled.Undo` / `Redo`，按 `tools/icons/generate.py` 重新生成，清单 116 → 118 个）；新增文案键 `action_redo`（十份 `strings.xml` 与文案表）。
    - 钉子：新增 `EditorHistoryTest`、`EditorHistoryWiringTest`；`FileEditorWiringTest` 加一条「编辑态顶栏有撤销与重做两枚图标」。
    已知边界：合成进行中按撤销，只撤合成之前的上一步；调用方整段换文本（恢复 / 放弃草稿）后撤销历史清空。
+
+⑦ **文本编辑器：当前行高亮**（2026-12-24，versionCode 730）：
+   `versionCode` 729 → 730。
+   为什么：清单 §3.8 —— 当前行浅黄高亮，铺满整行宽。
+   改了什么：
+   - `EditorPalette` 加 `currentLine`：浅色是实底浅黄 `#FFF8C5`，深色是压暗的半透明黄 `#26FFD33D`（叠在近黑的底上，不能盖住字）。
+   - `BranchbaseEditorView.onDraw` 在行号与正文**下面**铺当前行：从行号栏左缘到编辑器右缘（整行宽，行号栏也在里面）；
+     自动换行时铺满整个逻辑行（从光标所在那一排往上、往下找到同一逻辑行的头尾）；只读态与有选区时不画。
+   - 钉子：新增 `EditorCurrentLineTest`（4 条）；`EditorPaletteTest` 加一条「当前行高亮是浅黄」。
 
 ### 2.3.4
 
@@ -5442,7 +5451,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：729 → 424）
+## 三、`versionCode` 流水（当前：730 → 424）
+
+- **730**：**文本编辑器当前行高亮** —— 光标所在逻辑行铺浅黄（浅色 `#FFF8C5`、深色压暗的半透明黄），从行号栏左缘到编辑器右缘，画在行号与正文下面；自动换行时铺满整个逻辑行，只读与有选区时不画。钉子：`EditorCurrentLineTest`、`EditorPaletteTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑦。
 
 - **729**：**文本编辑器撤销 / 重做** —— 自建编辑栈 `EditorHistory`（连续打字 / 退格 / 向后删除并成一条，输入法合成并成一条）；`EditorController` 句柄供页面调 `undo()` / `redo()` 并给图标置灰；文件页编辑态顶栏加两枚图标（图标清单 116 → 118 个），新增文案键 `action_redo`。钉子：`EditorHistoryTest`、`EditorHistoryWiringTest`、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑥。
 
