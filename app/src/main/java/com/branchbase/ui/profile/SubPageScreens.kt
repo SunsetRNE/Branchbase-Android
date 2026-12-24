@@ -175,7 +175,6 @@ enum class SubPage(val label: String) {
     // label 只进日志（界面文案走 R.string），所以这里是固定中文。
     Followers("关注者"),
     Following("正在关注"),
-    LocalRepo("本地仓库"),
     About("关于"),
     Log("日志"),
     General("通用"),

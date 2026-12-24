@@ -41,6 +41,7 @@ import com.branchbase.messages.model.NotifList
 import com.branchbase.messages.model.NotifTarget
 import com.branchbase.messages.ui.NotifListRequest
 import com.branchbase.ui.notification.SecurityAlertScreen
+import com.branchbase.ui.profile.LocalRepoScreen
 import com.branchbase.ui.profile.ProfileScreen
 import com.branchbase.ui.profile.ProfileTab
 import com.branchbase.ui.profile.MyReposTab
@@ -135,6 +136,10 @@ fun MainScreen(
     var searchFresh by remember { mutableStateOf(false) }
     // 「常用仓库」置顶管理页（首页长按标题 / 点管理图标进入；见 FrequentReposScreen）
     var showFrequent by remember { mutableStateOf(false) }
+    // 「本地仓库」独立页（2026-12-24）：原先是个人页的子页（`SubPage.LocalRepo`），只能从个人页那条线进 ——
+    // 首页「本机 · 本地仓库」要先开个人页再压子页（两跳），设置里的入口也把个人页主页压在底下。
+    // 现在它是主界面的一层路由、排在所有页面之上：哪一页打开它，返回就回哪一页。
+    var showLocalRepos by remember { mutableStateOf(false) }
     // 仓库页的返回栈（不是单个 `showRepo`）：仓库 A 里点开仓库 B（README 链接 / 复刻结果）
     // 时 B 压栈，返回先回 A；从首页 / 搜索 / 通知这类外部入口打开时用 `resetTo` 换根，
     // 不会把上一个仓库当成「上一层」。`rememberSaveable` 让进程被回收后仍能回到原处。
@@ -172,10 +177,13 @@ fun MainScreen(
         selected = NavDestination.Notifications
     }
 
-    // 唯一路由（条件顺序与原「提前 return」一致，前者优先）
+    // 唯一路由（条件顺序与原「提前 return」一致，前者优先）。
+    // 「本地仓库」排在最前面：它可能从任何一层打开（仓库 Tab / 首页 / 设置页 / 仓库详情），
+    // 压在谁上面谁就留在返回链里，返回时原样回到那一页（见 backCache）。
     val currentRepo = repoStack.current
     val currentSecurity = showSecurity
     val route: MainRoute = when {
+        showLocalRepos -> MainRoute.LocalRepos
         currentRepo != null -> MainRoute.Repo(currentRepo)
         currentSecurity != null -> MainRoute.Security(currentSecurity)
         showProfile -> MainRoute.Profile
@@ -207,6 +215,7 @@ fun MainScreen(
     fun leavePage() {
         when (route) {
             MainRoute.Tabs -> Unit
+            MainRoute.LocalRepos -> showLocalRepos = false
             MainRoute.Profile -> showProfile = false
             MainRoute.Search -> {
                 showSearch = false
@@ -229,6 +238,7 @@ fun MainScreen(
     val backCache: (MainRoute) -> List<MainRoute> = { current ->
         val under = layeredBelow(
             listOf(
+                MainRoute.LocalRepos.takeIf { showLocalRepos },
                 currentRepo?.let { MainRoute.Repo(it) },
                 currentSecurity?.let { MainRoute.Security(it) },
                 MainRoute.Profile.takeIf { showProfile },
@@ -293,6 +303,9 @@ fun MainScreen(
                 backCache = backCache,
             ) { r ->
                 when (r) {
+                    // 本地仓库（独立页）：列表 + 它自己的决策页群都在这一层里，返回回调用它的那个页面
+                    MainRoute.LocalRepos -> LocalRepoScreen(sessionJson, onBack = { showLocalRepos = false })
+
                     // 仓库详情页（点击仓库进入；通知深链接可直达详情子页）
                     is MainRoute.Repo -> RepositoryScreen(
                         sessionJson = sessionJson,
@@ -308,6 +321,9 @@ fun MainScreen(
                             repoStack.clear()
                             showProfile = true
                         },
+                        // 仓库对比页的 0 文件入口（本地仓库那一档）：独立页压在仓库详情之上，
+                        // 仓库页留在返回链里 —— 返回回到对比页，而不是绕道个人页。
+                        onOpenLocalRepo = { showLocalRepos = true },
                     )
 
                     // 安全警报落地页（通知 Security 类型直达；提供「查看仓库」入口）
@@ -351,6 +367,8 @@ fun MainScreen(
                         // 子页里的深链接（设置 → 本地仓库 的「进入」）：目标由子页决定，
                         // 主界面只负责把它挂到仓库路由上（与搜索页的 onOpenInApp 同一条路）
                         onOpenRepoDeepLink = { openRepo(it) },
+                        // 设置 → 存储 / 提交模式里的「本地仓库」：独立页压在个人页之上，返回回到那一页
+                        onOpenLocalRepo = { showLocalRepos = true },
                     )
 
                     // 搜索页（搜索框进入）
@@ -430,11 +448,8 @@ fun MainScreen(
                                     onEditFrequent = { showFrequent = true },
                                     // 待处理条目（PR / issue）：与搜索结果、通知深链接同一条仓库路由
                                     onOpenRepoDeepLink = { openRepo(it) },
-                                    // 本机 · 本地仓库：个人页的本地仓库子页（复用 pendingSubPage 这条通道）
-                                    onOpenLocalRepos = {
-                                        showProfile = true
-                                        pendingSubPage = SubPage.LocalRepo
-                                    },
+                                    // 本机 · 本地仓库：独立页（原先要先开个人页再压子页）
+                                    onOpenLocalRepos = { showLocalRepos = true },
                                     // 我的工作 · 我的仓库：列表在主 Tab 时就地切过去，否则进个人页的仓库列表
                                     onOpenMyRepos = {
                                         if (reposOnMainTab) {
@@ -482,6 +497,7 @@ fun MainScreen(
  * 层级（[PageLevel.depth]）决定切换方向：Tab 骨架在最外层（0），个人页 / 搜索是第二层（1），
  * 仓库详情与安全警报可能从任意一层打开、也可能互相跳转，因此放第三层（2）——
  * 这样「首页 → 仓库详情」是推进（从右进），「仓库详情 → 个人页」是返回（向右出）。
+ * 「本地仓库」独立页（3）压在所有页面之上：它从哪一层打开都是推进，返回回调用它的那一页。
  */
 private sealed interface MainRoute : PageLevel {
 
@@ -495,6 +511,17 @@ private sealed interface MainRoute : PageLevel {
      */
     data object Tabs : MainRoute {
         override val depth: Int get() = 0
+    }
+
+    /**
+     * 「本地仓库」独立页（2026-12-24 由个人页子页拆出来）。
+     *
+     * 层级取 3（比仓库详情 / 安全警报还深一层）：它可能从任何一层打开 —— 仓库 Tab 与首页（0）、
+     * 个人页的设置（1）、仓库详情的对比页（2）。层级只决定动画方向（推进 = 从右进），取最大才能保证
+     * 不管从哪一层打开都是「推进」；返回时按返回链回到调用它的那一页。
+     */
+    data object LocalRepos : MainRoute {
+        override val depth: Int get() = 3
     }
 
     data object Profile : MainRoute {

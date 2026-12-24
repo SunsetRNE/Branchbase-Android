@@ -225,12 +225,18 @@ fun RepositoryScreen(
     onOpenRepo: (owner: String, repo: String) -> Unit,
     initial: RepoDeepLink? = null,
     /**
-     * 跳个人页的设置子页（对比页 0 文件入口：提交模式 / 本地仓库）。
+     * 跳个人页的设置子页（对比页 0 文件入口：提交模式）。
      *
-     * 这两个入口本来就是设置里的两页；仓库页不在这里重写一份配置，宿主负责把
+     * 这个入口本来就是设置里的一页；仓库页不在这里重写一份配置，宿主负责把
      * `showRepo` 收起、`showProfile` 打开并把目标子页交过去。
      */
     onOpenProfileSubPage: (SubPage) -> Unit = {},
+    /**
+     * 打开「本地仓库」独立页（对比页 0 文件入口）。
+     *
+     * 2026-12-24 起本地仓库不再是个人页的子页，宿主把它压在仓库详情之上：返回回到对比页。
+     */
+    onOpenLocalRepo: () -> Unit = {},
 ) {
 
     val loggedRepo = remember { mutableStateOf(false) }
@@ -1120,7 +1126,7 @@ fun RepositoryScreen(
                                 initialHead = prFlowCompareHead(prFlowBranchNames, base, prFlowLastBranch) ?: base,
                                 localCommitMode = mode == CommitMode.LOCAL_REPO,
                                 onOpenCommitMode = { onOpenProfileSubPage(SubPage.CommitMode) },
-                                onOpenLocalRepo = { onOpenProfileSubPage(SubPage.LocalRepo) },
+                                onOpenLocalRepo = onOpenLocalRepo,
                                 onBack = { prFlowPage = null },
                                 onOpenFile = { path -> openFilePage(path, null) },
                             )
@@ -1183,7 +1189,7 @@ fun RepositoryScreen(
                             initialHead = comparing.second,
                             localCommitMode = mode == CommitMode.LOCAL_REPO,
                             onOpenCommitMode = { onOpenProfileSubPage(SubPage.CommitMode) },
-                            onOpenLocalRepo = { onOpenProfileSubPage(SubPage.LocalRepo) },
+                            onOpenLocalRepo = onOpenLocalRepo,
                             onBack = { comparePair = null },
                             onOpenFile = { p ->
                                 comparePair = null

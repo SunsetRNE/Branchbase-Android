@@ -19,7 +19,7 @@ import org.junit.Test
 class ProfileSubPageStackTest {
 
     private val settingsPages = listOf(
-        SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
+        SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
         SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
         SubPage.MessageStream, SubPage.AppFrameRate,
     )
@@ -28,7 +28,7 @@ class ProfileSubPageStackTest {
     fun `初始深链接只有它自己`() {
         // 「设置」不是子页，栈里补不出那一层；返回 = 弹栈，栈空就是个人主页。
         assertEquals(listOf(SubPage.Accounts), initialProfileStack(SubPage.Accounts))
-        assertEquals(listOf(SubPage.LocalRepo), initialProfileStack(SubPage.LocalRepo))
+        assertEquals(listOf(SubPage.About), initialProfileStack(SubPage.About))
         assertEquals(listOf(SubPage.Projects), initialProfileStack(SubPage.Projects))
         assertEquals(listOf(SubPage.Tasks), initialProfileStack(SubPage.Tasks))
         assertEquals(emptyList<SubPage>(), initialProfileStack(null))

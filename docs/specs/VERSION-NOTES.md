@@ -138,7 +138,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.4）
+## 二、`versionName` 条目（当前：2.3.5）
+
+### 2.3.5
+
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。
+
+① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
+   `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
+   为什么：列表页原先是个人页的子页（`SubPage.LocalRepo`），只能从个人页那条线进 —— 首页「本机 · 本地仓库」要先开个人页再压子页（两跳），
+   设置 → 存储 / 提交模式里的入口把个人页主页压在底下，仓库对比页的 0 文件入口还要先把仓库栈清掉；返回一律回个人页，而不是回调用它的那个页面。
+   改了什么：
+   - `MainScreen.kt` 新增路由 `MainRoute.LocalRepos`（depth 3，排在所有页面之上）与 `showLocalRepos`；`leavePage` / 返回链（`backCache`）跟着表态；
+     四个入口（首页「本机 · 本地仓库」、设置 → 存储、提交模式、仓库对比页的 0 文件卡）都直接打开它，返回回调用它的那个页面
+     （仓库页留在返回链里，不再清栈）。
+   - `ProfileScreen.kt` 新增 `onOpenLocalRepo` 回调，存储 / 提交模式两处入口交给宿主；删掉子页路由与 `subPageDepth` 里的登记；`SubPage` 枚举删掉 `LocalRepo`。
+   - `RepositoryScreen.kt` 新增 `onOpenLocalRepo` 回调（对比页两处入口），不再借道个人页。
+   - 钉子：新增 `LocalRepoStandaloneWiringTest`（4 条）；`ProfileSubPageStackTest` / `SettingsSpecTest` 去掉 `LocalRepo`。
 
 ### 2.3.4
 
@@ -5361,7 +5377,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：723 → 424）
+## 三、`versionCode` 流水（当前：724 → 424）
+
+
+- **724**：**本地仓库列表从个人页子页拆成主界面独立页面** —— `SubPage.LocalRepo` 删除，页面改由 `MainRoute.LocalRepos`（depth 3，排在所有页面之上）渲染；首页「本机 · 本地仓库」/ 设置 → 存储 / 提交模式 / 仓库对比页的 0 文件卡四个入口直接打开它，返回回调用它的那个页面（仓库页留在返回链里，不再清栈）。新增钉子 `LocalRepoStandaloneWiringTest`（4 条）；`ProfileSubPageStackTest` / `SettingsSpecTest` 去掉 `LocalRepo`。`versionName` 2.3.4 → **2.3.5**（用户给的测试版本）。见 §二 2.3.5 ①。
 
 - **723**：**「本地仓库」的仓库操作抽屉拆成独立页面** —— 点一行从贴底弹窗改成独立页面 `LocalPage.Repo`，按分支管理页版式重绘（状态卡标签 + 操作四行卡 + 分支两行 + 推荐卡 + 危险区）；「进入 Git 工作台」砍掉（工作台在混合侧边轨道里），连带删 `enterRepo` / `onOpenInApp` / 三个文案键；子页做完回调用它的页面（返回栈）；状态不用「·」拼成一句。钉子：`LocalRepoPageWiringTest`（4 条）、`GitWorkbenchWiringTest` 两条、`SystemBarInsetsTest` 登记。`versionName` 2.3.3 → **2.3.4**（用户给的测试版本）。见 §二 2.3.4 ①。
 

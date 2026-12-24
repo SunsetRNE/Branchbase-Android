@@ -232,6 +232,13 @@ fun ProfileScreen(
      * 与 [initialTab] 互斥：列表搬走后个人页没有这一格，再在页内切 Tab 等于切到一个不存在的落点。
      */
     onOpenReposTab: () -> Unit = {},
+    /**
+     * 打开「本地仓库」（2026-12-24 起它是主界面的独立页，不再是个人页的子页）。
+     *
+     * 设置 → 存储 / 提交模式里的入口走这里：页面由宿主那一层路由渲染，压在本页之上，
+     * 返回时回到调用它的这一页（存储 / 提交模式），而不是绕回个人主页。
+     */
+    onOpenLocalRepo: () -> Unit = {},
 ) {
     val loggedProfile = remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -402,7 +409,7 @@ fun ProfileScreen(
     val route: ProfileRoute = subPage?.let { ProfileRoute.Sub(it, depth = subPageStack.depth) } ?: ProfileRoute.Main
 
     // 子页面跳转时拦截系统返回，**逐层退回**（不是一律回主页）：
-    // 设置的下级页（本地仓库 / 关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据）压在
+    // 设置的下级页（关于 / 日志 / 通知设置 / 翻译 / 账号 / 提交模式 / 仓库凭据）压在
     // 「设置」Tab 之上，返回弹栈后回到设置 Tab；一级子页（项目 / 任务 / 编辑资料）弹栈后回到原来的 Tab。
     // 曾经这里写死 `subPage = null` —— 页面左上角返回是回设置、系统返回键却直接跳回个人页，
     // 同一个返回意图给出两个结果（返回键跳层）。
@@ -467,13 +474,10 @@ fun ProfileScreen(
                 when (r) {
                     is ProfileRoute.Sub -> when (r.page) {
                         SubPage.Projects -> ProjectsScreen(sessionJson, onBack = { backSubPage() })
-                        // 返回目标必须与其它二级页一致（`SettingsSpecTest` 逐行钉着这一条）——
-                        // 所以这句调用保持单行：拆行会让那条源码级钉子假红
-                        SubPage.LocalRepo -> LocalRepoScreen(sessionJson, onBack = { backSubPage() })
                         SubPage.About -> AboutScreen(onBack = { backSubPage() })
                         SubPage.Log -> LogScreen(onBack = { backSubPage() })
                         SubPage.General -> GeneralSettingsScreen(onBack = { backSubPage() }, onOpenDefaultBehavior = { openSubPage(SubPage.DefaultBehavior) }, onOpenTheme = { openSubPage(SubPage.Theme) }, onOpenLanguage = { openSubPage(SubPage.Language) }, onOpenTranslate = { openSubPage(SubPage.Translate) }, onOpenCommitMode = { openSubPage(SubPage.CommitMode) }, onOpenMessageStream = { openSubPage(SubPage.MessageStream) }, onOpenFrameRate = { openSubPage(SubPage.AppFrameRate) })
-                        SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenLanguage = { openSubPage(SubPage.Language) })
+                        SubPage.Storage -> StorageSettingsScreen(onBack = { backSubPage() }, onOpenLocalRepo = onOpenLocalRepo, onOpenLanguage = { openSubPage(SubPage.Language) })
                         SubPage.Device -> DeviceSettingsScreen(onBack = { backSubPage() })
                         SubPage.Privilege -> PrivilegeSettingsScreen(onBack = { backSubPage() }, onOpenUpdate = { openSubPage(SubPage.Update) })
                         SubPage.Translate -> TranslateSettingsScreen(onBack = { backSubPage() })
@@ -489,7 +493,7 @@ fun ProfileScreen(
                         // 应用帧率：从通用页深入，返回弹回通用页（单行写法，见上面 DefaultBehavior 的提醒）。
                         SubPage.AppFrameRate -> AppFrameRateScreen(onBack = { backSubPage() })
                         SubPage.Accounts -> AccountsScreen(onBack = { backSubPage() }, onAdd = {})
-                        SubPage.CommitMode -> CommitModeScreen(onBack = { backSubPage() }, onOpenLocalRepo = { openSubPage(SubPage.LocalRepo) }, onOpenGitProxy = { openSubPage(SubPage.GitProxy) })
+                        SubPage.CommitMode -> CommitModeScreen(onBack = { backSubPage() }, onOpenLocalRepo = onOpenLocalRepo, onOpenGitProxy = { openSubPage(SubPage.GitProxy) })
                         // 它从提交模式深入，返回弹回**实际上一层**（通常是提交模式），
                         // 而不是写死回设置（issue #3 P1-11 的「CommitMode→GitProxy 跳层」）。
                         SubPage.GitProxy -> GitProxyScreen(onBack = { backSubPage() })
@@ -600,7 +604,7 @@ fun ProfileScreen(
  * 个人页路由。
  *
  * 层级：主页（0：概览 / 仓库 / 动态 / 设置四个 Tab）→ 子页（1：项目 / 任务 / 编辑资料，以及
- * 设置开的本地仓库 / 关于 / 日志 / 通知设置 / 沉浸式翻译 / 账号 / 提交模式 / 仓库凭据）→
+ * 设置开的关于 / 日志 / 通知设置 / 沉浸式翻译 / 账号 / 提交模式 / 仓库凭据）→
  * 更深一层（2：提交模式 → Git 代理）。
  * 「设置」本身是 Tab 不是子页，所以「设置 → 关于」是推进，「关于 → 设置」是返回，方向都对得上用户的操作。
  */
@@ -658,7 +662,7 @@ internal fun initialProfileStack(page: SubPage?): List<SubPage> = listOfNotNull(
  * 底层 Tab 要落在「设置」而不是概览（[profileTabForSubPage]）。
  */
 internal fun subPageDepth(page: SubPage): Int = when (page) {
-    SubPage.LocalRepo, SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
+    SubPage.About, SubPage.Log, SubPage.General, SubPage.Storage,
     SubPage.Device, SubPage.Privilege, SubPage.Translate, SubPage.Accounts, SubPage.CommitMode,
     SubPage.GitProxy, SubPage.RepoCredentials, SubPage.Language, SubPage.Theme,
     SubPage.DefaultBehavior, SubPage.MessageStream, SubPage.AppFrameRate,

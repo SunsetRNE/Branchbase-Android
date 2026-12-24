@@ -639,7 +639,7 @@ class SettingsSpecTest {
         val depthBlock = profile.substring(start, profile.indexOf("\n}\n", start))
         // 二级页都必须是 depth 2，否则深链接落进它时底层 Tab 停在概览、返回会跳过设置
         listOf(
-            "LocalRepo", "About", "Log", "General", "Storage", "Device", "Privilege", "Translate",
+            "About", "Log", "General", "Storage", "Device", "Privilege", "Translate",
             "Accounts", "CommitMode", "GitProxy", "Language", "Theme",
             "DefaultBehavior", "MessageStream", "AppFrameRate",
         )
