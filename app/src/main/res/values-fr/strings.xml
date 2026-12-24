@@ -403,6 +403,7 @@
     <string name="action_copy_link">Copier le lien</string>
     <string name="action_share">Partager</string>
     <string name="action_undo">Annuler</string>
+    <string name="action_redo">Rétablir</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

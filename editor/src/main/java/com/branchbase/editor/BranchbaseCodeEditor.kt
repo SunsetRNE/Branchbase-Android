@@ -49,6 +49,8 @@ enum class EditorAppearance { CODE, PLAIN }
  * @param appearance 排版（代码 / 纯文本）。**运行中切换不会重建编辑器** —— 光标与滚动位置都留着，
  *   只换字体、字号、行号与换行。
  * @param scrollAnchor 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。
+ * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
+ *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
  */
 @Composable
 fun BranchbaseCodeEditor(
@@ -61,6 +63,7 @@ fun BranchbaseCodeEditor(
     textRevision: Int = 0,
     appearance: EditorAppearance = EditorAppearance.CODE,
     scrollAnchor: EditorScrollAnchor? = null,
+    controller: EditorController = rememberEditorController(),
 ) {
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
@@ -80,9 +83,14 @@ fun BranchbaseCodeEditor(
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
                 wire.appliedRevision = textRevision
+                controller.attach(this)
             }
         },
         update = { editor ->
+            if (editor.controller !== controller) {
+                editor.controller?.detach(editor)
+                controller.attach(editor)
+            }
             editor.applyReadOnly(readOnly)
             // 明暗 / 表面色：整份配色重设（背景 / 正文 / 行号一起走），不能只改正文色。
             // 判据读编辑器自己记下的值：它由 AndroidView 托管，重组 / 重建后必须能从实例读回真实状态。
@@ -104,6 +112,7 @@ fun BranchbaseCodeEditor(
         },
         // EditText 没有「释放」这回事，但监听与回调要摘干净：否则编辑器卸载后仍可能往上抛。
         onRelease = { editor ->
+            controller.detach(editor)
             scrollAnchor?.attach(null)
             editor.release()
         },

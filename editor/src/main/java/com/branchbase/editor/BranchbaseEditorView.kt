@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.Layout
@@ -14,6 +15,7 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
@@ -53,6 +55,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 用户输入让文本变了（调用方主动换文本不会触发）。 */
     var onUserTextChanged: ((String) -> Unit)? = null
 
+    /** 页面拿在手里的句柄（撤销 / 重做）；不接就没人能驱动编辑栈。 */
+    internal var controller: EditorController? = null
+
     /** 当前落在这层上的明暗 / 表面色（Compose 的 update 据此判要不要重设配色）。 */
     var appliedDark: Boolean = false
         private set
@@ -79,18 +84,54 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var gutterCacheRow = -1
     private var gutterCacheLine = 0
 
+    // ── 撤销 / 重做（versionCode 729）──
+    private val history = EditorHistory()
+
+    /** 正在把编辑栈里的记录写回文本（这时文本监听照常触发，但不能再记一条）。 */
+    private var applyingHistory = false
+
+    /** 攒着还没归并的文本变化事件（输入法合成的一串改动要等合成结束才并成一条）。 */
+    private val pendingChanges = ArrayList<RawChange>()
+    private var flushScheduled = false
+    private var lastEditAt = 0L
+
+    /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
+    private data class RawChange(
+        val start: Int,
+        val removed: String,
+        val inserted: String,
+        val selectionBefore: Int,
+        val selectionAfter: Int,
+    )
+
     private val textWatcher = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+            if (suppressUserChange || applyingHistory) return
+            pendingStart = start
+            pendingRemoved = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
+            pendingSelectionBefore = editText.selectionEnd
+        }
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             gutterCacheLayout = null
+            if (suppressUserChange || applyingHistory) return
+            pendingInserted = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
         }
 
         override fun afterTextChanged(s: Editable?) {
             updateGutterWidth()
+            // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
             if (!suppressUserChange) onUserTextChanged?.invoke(s?.toString().orEmpty())
+            if (suppressUserChange || applyingHistory || s == null) return
+            pendingChanges.add(RawChange(pendingStart, pendingRemoved, pendingInserted, pendingSelectionBefore, editText.selectionEnd))
+            scheduleFlush()
         }
     }
+
+    private var pendingStart = 0
+    private var pendingRemoved = ""
+    private var pendingInserted = ""
+    private var pendingSelectionBefore = 0
 
     init {
         setWillNotDraw(false)
@@ -115,7 +156,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         addView(horizontalScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         editText.addTextChangedListener(textWatcher)
         editText.onContentInvalidated = { invalidate() }
-        editText.onCaretMoved = { ensureCaretVisible() }
+        // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
+        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible() }
     }
 
     // ───────────────────── 对外：配色 / 排版 / 只读 / 文本 ─────────────────────
@@ -202,6 +244,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.setSelection(0)
         editText.scrollTo(0, 0)
         horizontalScroller.scrollTo(0, 0)
+        // 旧文本的撤销历史对新文本没有意义
+        pendingChanges.clear()
+        history.clear()
+        publishHistoryState()
         updateGutterWidth()
         invalidate()
     }
@@ -214,6 +260,92 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.onContentInvalidated = null
         editText.onCaretMoved = null
         onUserTextChanged = null
+        pendingChanges.clear()
+    }
+
+    // ───────────────────── 对外：撤销 / 重做 ─────────────────────
+
+    /** 撤销一步；没有可撤销的什么都不做。文本变了会照常上报给调用方（草稿要跟着变）。 */
+    fun undo() {
+        flushPendingEdits()
+        val edit = history.undo() ?: return
+        applyHistory(edit, undo = true)
+    }
+
+    /** 重做一步；没有可重做的什么都不做。 */
+    fun redo() {
+        flushPendingEdits()
+        val edit = history.redo() ?: return
+        applyHistory(edit, undo = false)
+    }
+
+    /** 把编辑栈的「有没有可撤销 / 可重做」告诉句柄（顶栏那两枚图标据此置灰）。 */
+    internal fun publishHistoryState() {
+        controller?.publish(history.canUndo, history.canRedo)
+    }
+
+    private fun applyHistory(edit: EditorHistory.Edit, undo: Boolean) {
+        applyingHistory = true
+        try {
+            val editable = editText.text ?: return
+            if (undo) {
+                editable.replace(edit.start, (edit.start + edit.inserted.length).coerceAtMost(editable.length), edit.removed)
+                editText.setSelection(edit.selectionBefore.coerceIn(0, editable.length))
+            } else {
+                editable.replace(edit.start, (edit.start + edit.removed.length).coerceAtMost(editable.length), edit.inserted)
+                editText.setSelection(edit.selectionAfter.coerceIn(0, editable.length))
+            }
+        } finally {
+            applyingHistory = false
+        }
+        publishHistoryState()
+    }
+
+    /**
+     * 把攒着的变化事件归并进编辑栈。
+     *
+     * 输入法合成要单独判：框架是「先改文本、后挂合成标记」，所以 `afterTextChanged` 里看不到合成标记，
+     * 这里（`post` 出去、同一帧稍后）才看得准。合成还在进行就原样攒着；结束了就把同一处的一串改动
+     * （`n` → `ni` → `你`）并成一条 —— 撤销一次退回合成之前，而不是退半个拼音。
+     */
+    private fun flushPendingEdits() {
+        flushScheduled = false
+        if (released || pendingChanges.isEmpty()) return
+        val text = editText.text ?: run { pendingChanges.clear(); return }
+        if (BaseInputConnection.getComposingSpanStart(text) != -1) return
+        val changes = pendingChanges.toList()
+        pendingChanges.clear()
+        val now = SystemClock.uptimeMillis()
+        val first = changes.first()
+        if (changes.size > 1 && changes.all { it.start == first.start }) {
+            val last = changes.last()
+            history.record(
+                EditorHistory.Edit(first.start, first.removed, last.inserted, first.selectionBefore, last.selectionAfter),
+                merge = false,
+            )
+        } else {
+            changes.forEachIndexed { index, change ->
+                history.record(
+                    EditorHistory.Edit(
+                        change.start,
+                        change.removed,
+                        change.inserted,
+                        change.selectionBefore,
+                        change.selectionAfter,
+                        typing = EditorHistory.isTyping(change.removed, change.inserted),
+                    ),
+                    merge = index == 0 && now - lastEditAt <= MERGE_WINDOW_MS,
+                )
+            }
+        }
+        lastEditAt = now
+        publishHistoryState()
+    }
+
+    private fun scheduleFlush() {
+        if (flushScheduled) return
+        flushScheduled = true
+        post { flushPendingEdits() }
     }
 
     // ───────────────────── 对外：按行滚动（EditorScrollAnchor 用） ─────────────────────
@@ -387,5 +519,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val SCROLL_THUMB_WIDTH_DP = 3f
         const val SCROLL_THUMB_MIN_DP = 24f
         const val SCROLL_THUMB_MARGIN_DP = 2f
+
+        /** 两次输入相隔不超过这么久（毫秒）才算「连续」，才并成一条可撤销的编辑。 */
+        const val MERGE_WINDOW_MS = 1_000L
     }
 }

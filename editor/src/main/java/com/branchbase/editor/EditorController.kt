@@ -1,0 +1,62 @@
+package com.branchbase.editor
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+/**
+ * 页面拿在手里的编辑器句柄。
+ *
+ * 顶栏的撤销 / 重做在页面里画，却要驱动编辑器里的编辑栈 —— 页面不能伸手进编辑器的 View。
+ * 页面 `remember` 一个句柄传给 [BranchbaseCodeEditor]，之后读它的状态、调它的方法。
+ *
+ * 状态是 Compose 的 `State`：编辑器每记一条就改写一次，顶栏那两枚图标据此置灰 / 亮起。
+ * 句柄没接上编辑器时（还没组合出来 / 已释放）调用是空操作，状态是「没有可撤销 / 可重做」。
+ */
+class EditorController internal constructor() {
+
+    internal var view: BranchbaseEditorView? = null
+        private set
+
+    /** 有没有可撤销的（文件没改过就是 false）。 */
+    var canUndo by mutableStateOf(false)
+        private set
+
+    /** 有没有可重做的。 */
+    var canRedo by mutableStateOf(false)
+        private set
+
+    /** 撤销一步；没有可撤销的或编辑器没接上时什么都不做。 */
+    fun undo() {
+        view?.undo()
+    }
+
+    /** 重做一步；没有可重做的或编辑器没接上时什么都不做。 */
+    fun redo() {
+        view?.redo()
+    }
+
+    internal fun attach(view: BranchbaseEditorView) {
+        this.view = view
+        view.controller = this
+        view.publishHistoryState()
+    }
+
+    internal fun detach(view: BranchbaseEditorView) {
+        if (this.view !== view) return
+        this.view = null
+        canUndo = false
+        canRedo = false
+    }
+
+    internal fun publish(canUndo: Boolean, canRedo: Boolean) {
+        this.canUndo = canUndo
+        this.canRedo = canRedo
+    }
+}
+
+/** 记住一个 [EditorController]。页面在自己的组合里创建，传给 [BranchbaseCodeEditor]。 */
+@Composable
+fun rememberEditorController(): EditorController = remember { EditorController() }

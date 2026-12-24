@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -207,6 +207,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `:editor` 的 `EditorLifecycleTest` / `EditorAppearanceTest` / `EditorPaletteTest` 按新实现重写，新增 `EditorLinesTest`、`BracketMatcherTest`；
      删 `HighlightWiringTest` / `EditorHighlightPipelineTest` / `EditorThemeTest`。
    已知边界：只读态不提供文字选中（与换内核前一致）；不换行时把选区手柄拖到边缘不会自动横向滚动；API 24–28 的光标与选区手柄颜色走系统主题。
+
+⑥ **文本编辑器：撤销 / 重做**（2026-12-24，versionCode 729，用户裁决 2A）：
+   `versionCode` 728 → 729。
+   为什么：清单 §3.2 第 1 项 —— 顶栏两枚图标，文件没改过时置灰。EditText 自带的撤销没有对外接口，所以自建编辑栈。
+   改了什么：
+   - `:editor` 新增纯逻辑 `EditorHistory`：一条记录 = 起点 + 删掉的一段 + 插入的一段 + 编辑前后的光标；连续打字、连续退格、连续向后删除各并成一条，
+     间隔超过 1 秒或换行就断开；栈上限 500 条，超出丢最旧的。
+   - `BranchbaseEditorView` 在文本监听里记栈：输入法合成（`n` → `ni` → `你`）攒到合成结束再并成一条 —— 框架是先改文本、后挂合成标记，所以归并要 `post` 出去才看得准；
+     撤销 / 重做写回文本时不反记，文本变化照常上报给调用方（草稿要跟着变）。
+   - 新增 `EditorController`（`rememberEditorController()`）：页面经它调 `undo()` / `redo()`，读 `canUndo` / `canRedo` 给图标置灰；对外仍是 `BranchbaseCodeEditor` 一个组件。
+   - 文件页编辑态顶栏加两枚图标（`AutoMirrored.Filled.Undo` / `Redo`，按 `tools/icons/generate.py` 重新生成，清单 116 → 118 个）；新增文案键 `action_redo`（十份 `strings.xml` 与文案表）。
+   - 钉子：新增 `EditorHistoryTest`、`EditorHistoryWiringTest`；`FileEditorWiringTest` 加一条「编辑态顶栏有撤销与重做两枚图标」。
+   已知边界：合成进行中按撤销，只撤合成之前的上一步；调用方整段换文本（恢复 / 放弃草稿）后撤销历史清空。
 
 ### 2.3.4
 
@@ -5429,7 +5442,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：728 → 424）
+## 三、`versionCode` 流水（当前：729 → 424）
+
+- **729**：**文本编辑器撤销 / 重做** —— 自建编辑栈 `EditorHistory`（连续打字 / 退格 / 向后删除并成一条，输入法合成并成一条）；`EditorController` 句柄供页面调 `undo()` / `redo()` 并给图标置灰；文件页编辑态顶栏加两枚图标（图标清单 116 → 118 个），新增文案键 `action_redo`。钉子：`EditorHistoryTest`、`EditorHistoryWiringTest`、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑥。
 
 - **728**：**文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线** —— `:editor` 改为 EditText 打底（行号 / 等宽 / 两种排版 / 括号配对 / 只读 / 配色 / 按行锚点都保住，补纵向惯性滚动）；tm4e 是打包在 Sora AAR 里的 Sora 分支、官方包不在 Maven Central，删依赖即无高亮，按用户裁决第一批不带高亮、解析引擎另排一单；高亮管线 / 崩溃守望 / 预热 / 设置页那一组 / 11 个文案键一并拆，24 个语法文件留着。钉子：`FileEditorWiringTest` 5 条、`EditorLinesTest`、`BracketMatcherTest`。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑤。
 

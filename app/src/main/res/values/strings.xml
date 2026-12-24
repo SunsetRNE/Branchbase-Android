@@ -442,6 +442,7 @@
     <string name="action_copy_link">复制链接</string>
     <string name="action_share">分享</string>
     <string name="action_undo">撤销</string>
+    <string name="action_redo">重做</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

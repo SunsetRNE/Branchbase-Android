@@ -54,6 +54,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorScrollAnchor
+import com.branchbase.editor.rememberEditorController
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
 import com.branchbase.ui.decision.DraftInfo
@@ -204,6 +205,8 @@ fun FileViewerScreen(
     val plainListState = rememberLazyListState()
     val viewAnchor = remember { EditorScrollAnchor() }
     val editAnchor = remember { EditorScrollAnchor() }
+    // 编辑器的句柄：顶栏的撤销 / 重做经它驱动编辑栈（729）
+    val editorController = rememberEditorController()
     // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
     val previewHolder = remember { ReadmeViewHolder() }
     DisposableEffect(Unit) { onDispose { previewHolder.release() } }
@@ -967,6 +970,21 @@ fun FileViewerScreen(
                     Spacer(Modifier.width(14.dp))
                 }
                 if (editing) {
+                    // 撤销 / 重做（729）：文件没改过（没有可撤销的）时置灰
+                    Icon(
+                        imageVector = BranchbaseIcons.AutoMirrored.Filled.Undo,
+                        contentDescription = stringResource(R.string.action_undo),
+                        tint = if (editorController.canUndo) Primer.TextSecondary else Primer.TextTertiary,
+                        modifier = Modifier.size(22.dp).clickable(enabled = editorController.canUndo) { editorController.undo() },
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Icon(
+                        imageVector = BranchbaseIcons.AutoMirrored.Filled.Redo,
+                        contentDescription = stringResource(R.string.action_redo),
+                        tint = if (editorController.canRedo) Primer.TextSecondary else Primer.TextTertiary,
+                        modifier = Modifier.size(22.dp).clickable(enabled = editorController.canRedo) { editorController.redo() },
+                    )
+                    Spacer(Modifier.width(14.dp))
                     // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                     Text(
                         stringResource(R.string.action_save),
@@ -1012,6 +1030,7 @@ fun FileViewerScreen(
                         // 只有「恢复草稿 / 放弃草稿回到原文」会 +1（见 draftRevision 的注释）
                         textRevision = draftRevision,
                         scrollAnchor = editAnchor,
+                        controller = editorController,
                     )
                     // 编辑器始终在组合里：切到代码 / 纯文本时把它摆到锚点那一行
                     LaunchedEffect(syncTick) {

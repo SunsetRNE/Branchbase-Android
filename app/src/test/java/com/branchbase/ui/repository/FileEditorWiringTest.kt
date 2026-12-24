@@ -93,6 +93,20 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑态顶栏有撤销与重做两枚图标`() {
+        val text = source(viewerPath)
+        listOf(
+            "BranchbaseIcons.AutoMirrored.Filled.Undo",
+            "BranchbaseIcons.AutoMirrored.Filled.Redo",
+            // 没得可撤 / 可重做时置灰（点不动）
+            "enabled = editorController.canUndo) { editorController.undo() }",
+            "enabled = editorController.canRedo) { editorController.redo() }",
+            // 句柄要真的传给编辑态那个编辑器
+            "controller = editorController",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
+    @Test
     fun `只读纯文本编辑器铺到底部，不留白`() {
         val text = source(viewerPath)
         assertTrue(

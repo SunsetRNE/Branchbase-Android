@@ -403,6 +403,7 @@
     <string name="action_copy_link">Salin tautan</string>
     <string name="action_share">Bagikan</string>
     <string name="action_undo">Batalkan</string>
+    <string name="action_redo">Ulangi</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

@@ -403,6 +403,7 @@
     <string name="action_copy_link">نسخ الرابط</string>
     <string name="action_share">مشاركة</string>
     <string name="action_undo">تراجع</string>
+    <string name="action_redo">إعادة</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

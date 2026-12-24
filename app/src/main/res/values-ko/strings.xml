@@ -403,6 +403,7 @@
     <string name="action_copy_link">링크 복사</string>
     <string name="action_share">공유</string>
     <string name="action_undo">되돌리기</string>
+    <string name="action_redo">다시 실행</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>
