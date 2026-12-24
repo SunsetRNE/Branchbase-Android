@@ -232,6 +232,8 @@ fun FileViewerScreen(
     // 换文件时清空：上一个文件的小标题不该出现在新文件上。
     var outline by remember(path) { mutableStateOf<List<OutlineHeading>>(emptyList()) }
     var showOutline by remember { mutableStateOf(false) }
+    // 「更多」列表（741）：三段视图；工具顶栏上那枚入口点开
+    var showModeSheet by remember { mutableStateOf(false) }
     var outlineJump by remember { mutableStateOf<OutlineHeading?>(null) }
 
     val openMarkdownLink: (Destination) -> Unit = { dest ->
@@ -815,6 +817,17 @@ fun FileViewerScreen(
             onDismiss = { showOutline = false },
         )
     }
+    if (showModeSheet) {
+        FileViewerModeSheet(
+            modes = viewModes,
+            current = viewMode,
+            onSelect = {
+                selectView(it)
+                showModeSheet = false
+            },
+            onDismiss = { showModeSheet = false },
+        )
+    }
 
     // 返回（740，用户裁决「返回改成预测性返回，返回卡片移除」）：
     // 决策页盖着时关掉那一层（那一层不是一次页面切换，不做手势预览）；
@@ -883,6 +896,10 @@ fun FileViewerScreen(
     ) {
         Column(Modifier.fillMaxSize()) {
 
+            // 工具顶栏（741）：单独一排、在最上面；「更多」点开是三段视图的列表。
+            // 不按「正文就绪」开关 —— 加载完才出现的话，下面那排动作会被顶下去一截。
+            FileViewerToolBar(onMore = { showModeSheet = true })
+
             // 顶栏那排（740 起只剩右侧动作：返回卡片与文件名卡片已拆 —— 返回走预测性返回手势，
             // 文件名在副栏）：目录（Markdown 预览）/ 撤销 / 重做 / 工具弹窗 / 保存。
             Row(
@@ -928,15 +945,6 @@ fun FileViewerScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = if (submitting || !canAct) Primer.TextTertiary else Primer.Blue500,
                     modifier = Modifier.clickable(enabled = !submitting && canAct) { openCommitPage() },
-                )
-            }
-
-            // 视图轨道：加载中 / 出错时没有可切换的正文，不画
-            if (ready) {
-                FileViewModeTrack(
-                    modes = viewModes,
-                    selected = viewMode,
-                    onSelect = { selectView(it) },
                 )
             }
 

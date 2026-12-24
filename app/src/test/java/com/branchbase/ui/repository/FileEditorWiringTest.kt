@@ -104,8 +104,8 @@ class FileEditorWiringTest {
             "EDITOR_ENCODING_LABEL = \"UTF-8\"",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
-            "副栏必须排在视图轨道之后（轨道下面、编辑器上面）",
-            Regex("""FileViewModeTrack\([\s\S]{0,300}?FileEditorStatusBar\(""").containsMatchIn(text),
+            "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
+            Regex("""FileViewerToolBar\([\s\S]{0,3200}?FileEditorStatusBar\(""").containsMatchIn(text),
         )
     }
 

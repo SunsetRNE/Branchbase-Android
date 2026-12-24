@@ -7,13 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 文件页视图轨道（Markdown / 代码 / 纯文本）的钉子（versionCode 601）。
+ * 文件页三段视图（Markdown / 代码 / 纯文本）的钉子（versionCode 601；741 起入口从视图轨道改成
+ * 工具顶栏的「更多」列表）。
  *
  * 两层：
  * 1. 段数是纯函数 [fileViewModes] —— 只有 `.md` / `.markdown` 给三段，其余两段；
- * 2. 壳必须把轨道卡与 Markdown 预览接上（740 起页面打开即编辑，没有「按编辑」那一步）。
+ * 2. 壳必须把工具顶栏、「更多」列表与 Markdown 预览接上，视图轨道不许再出现。
  *
- * 第 2 层是源码级钉子（套路同 `FileEditorWiringTest`）：轨道滑没滑、预览画没画只有真机肉眼可见，
+ * 第 2 层是源码级钉子（套路同 `FileEditorWiringTest`）：列表开没开、预览画没画只有真机肉眼可见，
  * JVM 单测里没有 Compose 运行时，只能把规则钉在源码上。
  */
 class FileViewerViewModesTest {
@@ -63,11 +64,16 @@ class FileViewerViewModesTest {
     // ───────────────── 壳的接线（源码级） ─────────────────
 
     @Test
-    fun `文件页接上轨道卡与 Markdown 预览`() {
+    fun `文件页接上工具顶栏与「更多」列表`() {
         val text = source(viewerPath)
-        listOf("FileViewModeTrack(", "FileViewerMarkdownPreview(").forEach {
+        listOf("FileViewerToolBar(", "FileViewerModeSheet(", "FileViewerMarkdownPreview(").forEach {
             assertTrue("文件页漏接了 $it", text.contains(it))
         }
+        assertFalse("视图轨道已拆（741）", text.contains("FileViewModeTrack("))
+        val modes = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+        assertTrue("工具顶栏在视图文件里", modes.contains("fun FileViewerToolBar("))
+        assertTrue("「更多」列表在视图文件里", modes.contains("fun FileViewerModeSheet("))
+        assertFalse("轨道卡没人再调", modes.contains("fun FileViewModeTrack("))
     }
 
     @Test
@@ -89,16 +95,17 @@ class FileViewerViewModesTest {
     }
 
     @Test
-    fun `轨道只在正文就绪时画`() {
-        // 加载中 / 出错时没有可切换的正文，画出来就是一枚点了没反应的分段
+    fun `工具顶栏始终在，不按正文就绪开关`() {
         val text = source(viewerPath)
         assertTrue(
             "「正文就绪」必须是「非加载中且无错误」",
             Regex("""val ready = !loading && error == null""").containsMatchIn(text),
         )
-        assertTrue(
-            "轨道卡必须包在 ready 里",
-            Regex("""if \(ready\) \{\s*FileViewModeTrack\(""").containsMatchIn(text),
+        // 工具顶栏加载完才出现的话，下面那排动作会被顶下去一截
+        assertTrue("工具顶栏接在壳里", text.contains("FileViewerToolBar(onMore = { showModeSheet = true })"))
+        assertFalse(
+            "工具顶栏不许包在 ready 里",
+            Regex("""if \(ready\) \{\s*FileViewerToolBar\(""").containsMatchIn(text),
         )
     }
 
@@ -259,7 +266,7 @@ class FileViewerViewModesTest {
             "holder = previewHolder",
             "scrollAnchor = editAnchor",
             // 切换时先读离开那一段的位置，再让进入的那一段摆过去
-            "onSelect = { selectView(it) }",
+            "selectView(it)",
             "anchorLine = currentAnchorLine()",
             "editAnchor.scrollToLine(anchorLine)",
             // 跳到另一个文件时把落点交给宿主，返回时按它恢复

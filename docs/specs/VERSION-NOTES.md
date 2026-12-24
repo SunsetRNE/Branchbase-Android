@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -354,6 +354,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      纯文本只读正文与悬挂缩进；宿主路由 `RepoRoute.File` 只带路径（行号锚点随只读列表一起没了）。
    - 钉子：新增 `FileViewerDirectEditTest`（7 条）；`FileViewerReadOnlyShellWiringTest` / `FileViewerViewModesTest` /
      `FileEditorWiringTest` / `FileEditorDraftTest` 跟着改判据；`FileViewerThemeTest` 删掉（它钉的只读正文没了）。
+
+⑱ **文件页：工具顶栏与「更多」列表**（2026-12-24，versionCode 741，用户裁决「三段视图放进「更多」列表」「加装工具顶栏」「单独一排，放最上面」）：
+   `versionCode` 740 → 741。
+   为什么：用户 2026-12-24 计划把三段视图轨道一并拆掉，视图切换挪进「更多」列表。文件页是全屏页、底栏不显示
+   （`barVisible = route is RepoRoute.Tab`），仓库页底栏那个「更多」Tab 在文件页里够不着，所以另加一条工具顶栏作入口，
+   并裁决它单独一排、放在最上面（撤销 / 重做 / 铅笔 / 保存那排在它下面）。
+   改了什么：
+   - `FileViewerViewModes.kt`：视图轨道卡 `FileViewModeTrack` 删除；新增 `FileViewerToolBar`（单独一排，只有「更多」一枚入口，
+     沿用顶栏小卡那一套卡面：32dp 行高 / 9dp 圆角 / Subtle 阴影）与 `FileViewerModeSheet`（底部弹出的列表，
+     这个文件给得出的每一段一行，图标牌 + 文字，当前那一段行尾是勾；行版式沿用仓库页「更多」列表）。
+     没有新增文案键（入口文案复用 `repo_page_more`）。
+   - `RepositoryFileViewer.kt`：工具顶栏排在最上面、不按「正文就绪」开关（加载完才出现的话下面那排动作会被顶下去一截）；
+     轨道那一排删除；点列表里的一行切过去并收起。
+   - 钉子：`FileViewerViewModesTest` / `FileEditorWiringTest` 改判据，`FileViewerDirectEditTest` +1。
 
 ### 2.3.4
 
@@ -5576,7 +5590,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：740 → 424）
+## 三、`versionCode` 流水（当前：741 → 424）
+
+- **741**：**文件页工具顶栏与「更多」列表** —— 视图轨道卡 `FileViewModeTrack` 删除；新增 `FileViewerToolBar`（单独一排、在最上面，只有「更多」一枚入口，沿用顶栏小卡卡面）与 `FileViewerModeSheet`（底部弹出的列表：每段一行，当前那段行尾是勾）；壳里工具顶栏排在动作那排之前，不按「正文就绪」开关。钉子：`FileViewerViewModesTest` / `FileEditorWiringTest` 改判据，`FileViewerDirectEditTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑱。
 
 - **740**：**文件页打开即编辑、头部拆除、返回改预测性返回** —— 不再有 `editing` 开关与「编辑」按钮，草稿跟着正文走、正文就绪且草稿与正文一致时查落盘的草稿（存在且不同就进恢复决策页）；`FileViewerScaffold`（返回卡片 + 文件名卡片）拆掉，文件名在副栏；新增 `GuardedPredictiveBackHandler`：手势期间整页跟手、露出上一页，没改动才离开，有改动先弹草稿守卫、页面弹回原位；三条提交路成功后不退出编辑态，本地提交补上「正文跟上草稿」；只读正文 / 行号锚点解析 / 纯文本只读正文与悬挂缩进 / 模块「编辑」共享键一并删，宿主 `RepoRoute.File` 只带路径。视图轨道留到下一单。钉子：新增 `FileViewerDirectEditTest`（7 条），四个测试改判据，`FileViewerThemeTest` 删除。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑰。
 

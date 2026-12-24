@@ -125,6 +125,18 @@ class FileViewerDirectEditTest {
     }
 
     @Test
+    fun `工具顶栏在最上面，视图切换进「更多」列表`() {
+        val text = code(viewerPath)
+        assertFalse("视图轨道已拆", text.contains("FileViewModeTrack("))
+        assertTrue(
+            "工具顶栏排在动作那排之前（单独一排、在最上面）",
+            Regex("""FileViewerToolBar\(onMore = \{ showModeSheet = true \}\)[\s\S]{0,1600}?BranchbaseIcons\.AutoMirrored\.Filled\.Undo""")
+                .containsMatchIn(text),
+        )
+        assertTrue("「更多」点开是视图列表", text.contains("FileViewerModeSheet("))
+    }
+
+    @Test
     fun `文件名在副栏`() {
         val text = code(viewerPath)
         assertTrue(

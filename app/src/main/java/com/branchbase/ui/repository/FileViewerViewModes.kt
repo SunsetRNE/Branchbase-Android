@@ -1,37 +1,59 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
-import com.branchbase.uikit.TrackSegment
-import com.branchbase.uikit.TrackSwitchCard
+import com.branchbase.theme.TintRole
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
+import com.branchbase.uikit.TintChip
+import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.CardShadowLevel
 import kotlin.math.ceil
 
 /**
- * 文件页的视图轨道：Markdown 预览 / 代码 / 纯文本（versionCode 601）。
+ * 文件页的三段视图：Markdown 预览 / 代码 / 纯文本（versionCode 601 引入；741 起从视图轨道改成「更多」列表）。
  *
- * ## 两条轴
+ * ## 怎么看
  *
- * 轨道只管「怎么看」，编辑 / 保存只管「能不能改」—— 互不干扰：编辑态下切到 Markdown 就是
- * **预览当前草稿**，切回代码光标与撤销历史还在。轨道自己不会因为进出编辑态而改段，
- * 只有一处例外：按「编辑」时若正停在 Markdown，落到代码（预览里没有能打字的地方）。
+ * 740 起页面打开即编辑，这一段只管「怎么看」：切到 Markdown 就是**预览当前草稿**，
+ * 切回代码 / 纯文本光标与撤销历史还在。入口是工具顶栏上的「更多」（[FileViewerToolBar]），
+ * 点开是 [FileViewerModeSheet] —— 轨道那一排从页面顶上拆掉了（用户 2026-12-24 的裁决）。
  *
  * ## 段数按文件类型
  *
- * 只有 `.md` / `.markdown` 给三段；其余文件两段 —— 在 `.kt` 上点 Markdown 只能显示原文，
+ * 只有 `.md` / `.markdown` 给三段；其余文件两段 —— 在 `.kt` 上给一段 Markdown 只能显示原文，
  * 等于一段点了没反应的分段，比少一段更糟。
  */
 enum class FileViewMode { MARKDOWN, CODE, PLAIN }
 
-/** 这个路径给哪几段（纯函数：轨道有几段只由扩展名决定）。 */
+/** 这个路径给哪几段（纯函数：有几段只由扩展名决定）。 */
 fun fileViewModes(path: String): List<FileViewMode> =
     if (isMarkdownPath(path)) {
         listOf(FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN)
@@ -46,24 +68,93 @@ private fun isMarkdownPath(path: String): Boolean {
 }
 
 /**
- * 视图轨道卡：灰底轨道 + 滑动的白胶囊，每段一枚图标牌 + 文案。
+ * 工具顶栏（versionCode 741）：单独一排、在最上面；撤销 / 重做 / 铅笔 / 保存那排在它下面。
  *
- * 摆法与热门仓库面板的周期轨道同一套（顶栏下面单独一行、左对齐）—— 顶栏已经有返回卡、
- * 文件名卡与编辑 / 保存，三段带图标和「Markdown」这个词塞不进右上角。
+ * 目前只有「更多」一枚入口，点开是三段视图的列表（[FileViewerModeSheet]）。入口沿用顶栏小卡那一套卡面
+ * （32dp 行高 / 9dp 圆角 / Subtle 阴影），与全 App 的顶栏入口同一种读法。
  */
 @Composable
-fun FileViewModeTrack(
-    modes: List<FileViewMode>,
-    selected: FileViewMode,
-    onSelect: (FileViewMode) -> Unit,
+fun FileViewerToolBar(
+    onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)) {
-        TrackSwitchCard(
-            segments = modes.map { TrackSegment(label = stringResource(it.labelRes()), icon = it.icon()) },
-            selectedIndex = modes.indexOf(selected).coerceAtLeast(0),
-            onSelect = { onSelect(modes[it]) },
-        )
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FloatingCardButton(
+            onClick = onMore,
+            modifier = Modifier.height(FloatCardRowHeight),
+            shape = FloatCardShape,
+            level = CardShadowLevel.Subtle,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    BranchbaseIcons.Filled.MoreHoriz,
+                    contentDescription = null,
+                    tint = Primer.IconPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.repo_page_more), fontSize = 14.sp, color = Primer.TextPrimary)
+            }
+        }
+    }
+}
+
+/**
+ * 「更多」列表（versionCode 741）：这个文件给得出的每一段一行，点一行切过去并收起。
+ *
+ * 行沿用仓库页「更多」列表的版式（图标牌 + 文字 + 行尾一枚标记）；当前那一段行尾是勾。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FileViewerModeSheet(
+    modes: List<FileViewMode>,
+    current: FileViewMode,
+    onSelect: (FileViewMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 10.dp),
+        ) {
+            modes.forEach { mode ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .cardSurface()
+                        .clickable { onSelect(mode) }
+                        .semantics { selected = mode == current }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TintChip(mode.icon(), TintRole.NEUTRAL)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        stringResource(mode.labelRes()),
+                        fontSize = 13.5.sp,
+                        color = Primer.TextPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (mode == current) {
+                        Icon(
+                            BranchbaseIcons.Filled.Check,
+                            contentDescription = null,
+                            tint = Primer.Blue500,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
