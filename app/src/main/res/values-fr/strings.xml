@@ -407,6 +407,16 @@
     <string name="editor_status_line">Ligne %1$d</string>
     <string name="editor_status_column">Colonne %1$d</string>
     <string name="editor_status_wrap">Retour à la ligne</string>
+    <string name="editor_tool_menu">Outils d\'édition</string>
+    <string name="editor_op_copy_line">Copier la ligne</string>
+    <string name="editor_op_cut_line">Couper la ligne</string>
+    <string name="editor_op_delete_line">Supprimer la ligne</string>
+    <string name="editor_op_clear_line">Vider la ligne</string>
+    <string name="editor_op_duplicate_line">Dupliquer la ligne</string>
+    <string name="editor_op_uppercase">Majuscules</string>
+    <string name="editor_op_lowercase">Minuscules</string>
+    <string name="editor_op_indent">Augmenter le retrait</string>
+    <string name="editor_op_outdent">Diminuer le retrait</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

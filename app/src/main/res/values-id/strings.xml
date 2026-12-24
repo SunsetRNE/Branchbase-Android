@@ -407,6 +407,16 @@
     <string name="editor_status_line">Baris %1$d</string>
     <string name="editor_status_column">Kolom %1$d</string>
     <string name="editor_status_wrap">Bungkus otomatis</string>
+    <string name="editor_tool_menu">Alat edit</string>
+    <string name="editor_op_copy_line">Salin baris</string>
+    <string name="editor_op_cut_line">Potong baris</string>
+    <string name="editor_op_delete_line">Hapus baris</string>
+    <string name="editor_op_clear_line">Kosongkan baris</string>
+    <string name="editor_op_duplicate_line">Duplikat baris</string>
+    <string name="editor_op_uppercase">Huruf besar</string>
+    <string name="editor_op_lowercase">Huruf kecil</string>
+    <string name="editor_op_indent">Perbesar indentasi</string>
+    <string name="editor_op_outdent">Perkecil indentasi</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

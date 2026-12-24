@@ -169,6 +169,16 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 行 %1$d	Ln %1$d	editor_status_line
 列 %1$d	Col %1$d	editor_status_column
 自动换行	Wrap	editor_status_wrap
+编辑工具	Edit tools	editor_tool_menu
+复制行	Copy line	editor_op_copy_line
+剪切行	Cut line	editor_op_cut_line
+删除行	Delete line	editor_op_delete_line
+清空行	Clear line	editor_op_clear_line
+重复行	Duplicate line	editor_op_duplicate_line
+转为大写	Uppercase	editor_op_uppercase
+转为小写	Lowercase	editor_op_lowercase
+增加缩进	Increase indent	editor_op_indent
+减小缩进	Decrease indent	editor_op_outdent
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

@@ -407,6 +407,16 @@
     <string name="editor_status_line">Línea %1$d</string>
     <string name="editor_status_column">Columna %1$d</string>
     <string name="editor_status_wrap">Ajuste de línea</string>
+    <string name="editor_tool_menu">Herramientas de edición</string>
+    <string name="editor_op_copy_line">Copiar línea</string>
+    <string name="editor_op_cut_line">Cortar línea</string>
+    <string name="editor_op_delete_line">Eliminar línea</string>
+    <string name="editor_op_clear_line">Vaciar línea</string>
+    <string name="editor_op_duplicate_line">Duplicar línea</string>
+    <string name="editor_op_uppercase">Mayúsculas</string>
+    <string name="editor_op_lowercase">Minúsculas</string>
+    <string name="editor_op_indent">Aumentar sangría</string>
+    <string name="editor_op_outdent">Reducir sangría</string>
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>

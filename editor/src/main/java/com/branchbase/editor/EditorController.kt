@@ -47,6 +47,11 @@ class EditorController internal constructor() {
         view?.redo()
     }
 
+    /** 执行一次行操作：作用于选中的各行，没有选区时是当前行。 */
+    fun runLineOp(op: LineOp) {
+        view?.applyLineOp(op)
+    }
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this

@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -252,6 +252,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      新增文案键 `editor_status_wrap`（十份 `strings.xml` 与文案表）。
    - 合并冲突页不传这个参数，行为不变。
    - 钉子：`EditorAppearanceTest` 两条改成新判据，`FileEditorWiringTest` +1。
+
+⑩ **文本编辑器：行操作 9 项与工具弹窗**（2026-12-24，versionCode 733，用户裁决 2A / 3A）：
+   `versionCode` 732 → 733。
+   为什么：清单 §3.4 的行操作（复制行到减小缩进），作用于选中的各行、没有选区时作用于当前行；用户裁决这一批 9 项（「替换行」语义没验证，留到 M3）。
+   改了什么：
+   - `:editor` 新增纯函数 `LineOps` 与公开枚举 `LineOp`：复制行 / 剪切行 / 删除行 / 清空行 / 重复行 / 转为大写 / 转为小写 / 增加缩进 / 减小缩进；
+     选区正好停在行首时那一行不算；删除行连同一个换行符一起删（末行删前面的那个）；缩进单位是四个空格，减小缩进时有一个制表符就去掉它、否则最多去四个空格。
+   - `EditorController.runLineOp(op)` 驱动；复制 / 剪切写剪贴板；每项改文本的操作各记成一条可撤销的编辑（不与前后的输入并在一起）。
+   - 文件页编辑态顶栏加铅笔图标，弹出工具弹窗列这 9 项；「自定义」那一项与菜单项图标是 M3 的事，这一批不出现。新增 10 个文案键（十份 `strings.xml` 与文案表）。
+   - 钉子：新增 `LineOpsTest`、`LineOpsWiringTest`；`FileEditorWiringTest` +1。
 
 ### 2.3.4
 
@@ -5474,7 +5484,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：732 → 424）
+## 三、`versionCode` 流水（当前：733 → 424）
+
+- **733**：**文本编辑器行操作 9 项与工具弹窗** —— 纯函数 `LineOps` + 公开枚举 `LineOp`（复制 / 剪切 / 删除 / 清空 / 重复行、大小写、增减缩进；选区停在行首时那一行不算；缩进单位四个空格）；`EditorController.runLineOp` 驱动，复制 / 剪切写剪贴板，各记一条可撤销的编辑；文件页顶栏铅笔图标弹出工具弹窗（「自定义」与图标留到 M3）。新增 10 个文案键。钉子：`LineOpsTest`、`LineOpsWiringTest`、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑩。
 
 - **732**：**文本编辑器自动换行开关** —— `BranchbaseCodeEditor` 加 `wordWrap: Boolean?`（null 跟着排版走，非 null 按调用方给的来；代码排版开换行时行号仍按逻辑行画）；换排版 / 换行后最上面那一行留在顶上；文件页副栏右侧加开关，编辑态与只读态同一档，合并冲突页不变。新增文案键 `editor_status_wrap`。钉子：`EditorAppearanceTest` 两条改判据、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑨。
 

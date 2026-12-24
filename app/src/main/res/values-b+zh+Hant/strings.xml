@@ -407,6 +407,16 @@
     <string name="editor_status_line">行 %1$d</string>
     <string name="editor_status_column">列 %1$d</string>
     <string name="editor_status_wrap">自動換行</string>
+    <string name="editor_tool_menu">編輯工具</string>
+    <string name="editor_op_copy_line">複製行</string>
+    <string name="editor_op_cut_line">剪下行</string>
+    <string name="editor_op_delete_line">刪除行</string>
+    <string name="editor_op_clear_line">清空行</string>
+    <string name="editor_op_duplicate_line">重複行</string>
+    <string name="editor_op_uppercase">轉為大寫</string>
+    <string name="editor_op_lowercase">轉為小寫</string>
+    <string name="editor_op_indent">增加縮排</string>
+    <string name="editor_op_outdent">減小縮排</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

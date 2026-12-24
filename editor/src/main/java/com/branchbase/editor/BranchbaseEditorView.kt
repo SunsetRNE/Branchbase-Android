@@ -1,5 +1,7 @@
 package com.branchbase.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -96,6 +98,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val pendingChanges = ArrayList<RawChange>()
     private var flushScheduled = false
     private var lastEditAt = 0L
+
+    /** 刚做过一次程序化编辑（行操作）：下一次归并不许与前面的输入并成一条。 */
+    private var programmaticEditPending = false
 
     /** 上一次报给句柄的光标偏移与当时的文本长度（都没变就不重算行列）。 */
     private var publishedOffset = -1
@@ -295,6 +300,29 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         applyHistory(edit, undo = false)
     }
 
+    /**
+     * 执行一次行操作（versionCode 733）：作用于选中的各行，没有选区时是当前行。
+     *
+     * 复制 / 剪切会把那些行写进剪贴板；改文本的那几项各记成**一条**可撤销的编辑
+     * （不与前后的输入并在一起）。
+     */
+    fun applyLineOp(op: LineOp) {
+        val editable = editText.text ?: return
+        val result = LineOps.apply(op, editable.toString(), editText.selectionStart, editText.selectionEnd)
+        result.clipboard?.let { copyToClipboard(it) }
+        if (result.replaceStart != result.replaceEnd || result.replacement.isNotEmpty()) {
+            programmaticEditPending = true
+            editable.replace(result.replaceStart, result.replaceEnd, result.replacement)
+        }
+        editText.setSelection(result.selectionStart, result.selectionEnd)
+        flushPendingEdits()
+    }
+
+    private fun copyToClipboard(text: String) {
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        manager.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
+    }
+
     /** 把编辑栈的「有没有可撤销 / 可重做」告诉句柄（顶栏那两枚图标据此置灰）。 */
     internal fun publishHistoryState() {
         controller?.publish(history.canUndo, history.canRedo)
@@ -366,10 +394,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                         change.selectionAfter,
                         typing = EditorHistory.isTyping(change.removed, change.inserted),
                     ),
-                    merge = index == 0 && now - lastEditAt <= MERGE_WINDOW_MS,
+                    merge = index == 0 && !programmaticEditPending && now - lastEditAt <= MERGE_WINDOW_MS,
                 )
             }
         }
+        programmaticEditPending = false
         lastEditAt = now
         publishHistoryState()
     }
@@ -441,7 +470,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val continueFromCache = gutterCacheLayout === layout && gutterCacheRow in 0..firstRow
         val fromRow = if (continueFromCache) gutterCacheRow + 1 else 0
         var line = if (continueFromCache) gutterCacheLine else 0
-        val right = (gutterWidth - GUTTER_GAP_DP.dp).toFloat()
+        val right = gutterWidth - GUTTER_GAP_DP.dp
         for (row in fromRow..lastRow) {
             if (row > 0 && EditorLines.startsLogicalLine(text, layout.getLineStart(row))) line++
             if (row < firstRow) continue
@@ -581,5 +610,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 换排版 / 换行后等布局量完再对齐位置，量不出来就隔这么久再试一次（毫秒）。 */
         const val SCROLL_RETRY_DELAY_MS = 120L
+
+        /** 写进剪贴板时的标签。 */
+        const val CLIP_LABEL = "Branchbase"
     }
 }

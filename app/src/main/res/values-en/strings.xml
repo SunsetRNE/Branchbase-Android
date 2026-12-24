@@ -429,6 +429,16 @@
     <string name="editor_status_line">Ln %1$d</string>
     <string name="editor_status_column">Col %1$d</string>
     <string name="editor_status_wrap">Wrap</string>
+    <string name="editor_tool_menu">Edit tools</string>
+    <string name="editor_op_copy_line">Copy line</string>
+    <string name="editor_op_cut_line">Cut line</string>
+    <string name="editor_op_delete_line">Delete line</string>
+    <string name="editor_op_clear_line">Clear line</string>
+    <string name="editor_op_duplicate_line">Duplicate line</string>
+    <string name="editor_op_uppercase">Uppercase</string>
+    <string name="editor_op_lowercase">Lowercase</string>
+    <string name="editor_op_indent">Increase indent</string>
+    <string name="editor_op_outdent">Decrease indent</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

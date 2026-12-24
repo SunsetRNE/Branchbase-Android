@@ -446,6 +446,16 @@
     <string name="editor_status_line">行 %1$d</string>
     <string name="editor_status_column">列 %1$d</string>
     <string name="editor_status_wrap">自动换行</string>
+    <string name="editor_tool_menu">编辑工具</string>
+    <string name="editor_op_copy_line">复制行</string>
+    <string name="editor_op_cut_line">剪切行</string>
+    <string name="editor_op_delete_line">删除行</string>
+    <string name="editor_op_clear_line">清空行</string>
+    <string name="editor_op_duplicate_line">重复行</string>
+    <string name="editor_op_uppercase">转为大写</string>
+    <string name="editor_op_lowercase">转为小写</string>
+    <string name="editor_op_indent">增加缩进</string>
+    <string name="editor_op_outdent">减小缩进</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

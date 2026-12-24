@@ -407,6 +407,16 @@
     <string name="editor_status_line">行 %1$d</string>
     <string name="editor_status_column">列 %1$d</string>
     <string name="editor_status_wrap">自動折り返し</string>
+    <string name="editor_tool_menu">編集ツール</string>
+    <string name="editor_op_copy_line">行をコピー</string>
+    <string name="editor_op_cut_line">行を切り取り</string>
+    <string name="editor_op_delete_line">行を削除</string>
+    <string name="editor_op_clear_line">行を空にする</string>
+    <string name="editor_op_duplicate_line">行を複製</string>
+    <string name="editor_op_uppercase">大文字に変換</string>
+    <string name="editor_op_lowercase">小文字に変換</string>
+    <string name="editor_op_indent">インデントを増やす</string>
+    <string name="editor_op_outdent">インデントを減らす</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

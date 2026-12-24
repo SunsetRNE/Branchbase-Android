@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,6 +59,7 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorScrollAnchor
+import com.branchbase.editor.LineOp
 import com.branchbase.editor.rememberEditorController
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DeleteRepoWarningScreen
@@ -991,6 +994,9 @@ fun FileViewerScreen(
                         modifier = Modifier.size(22.dp).clickable(enabled = editorController.canRedo) { editorController.redo() },
                     )
                     Spacer(Modifier.width(14.dp))
+                    // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
+                    EditorToolMenu(onRun = { editorController.runLineOp(it) })
+                    Spacer(Modifier.width(14.dp))
                     // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                     Text(
                         stringResource(R.string.action_save),
@@ -1812,6 +1818,49 @@ internal fun putContentSha(json: String?): String? {
         JSONObject(json).optJSONObject("content")?.optNonNullString("sha")
     }.getOrNull()?.takeIf { it.isNotBlank() }
 }
+
+/**
+ * 工具弹窗（versionCode 733）：顶栏铅笔图标弹出的菜单，列出 9 项行操作。
+ *
+ * 「自定义」那一项（固定垫底、打开「编辑工具菜单」页）是 M3 的事，这一批不出现。
+ * 菜单项先只有文字，图标随 M3 的功能注册表一起补。
+ */
+@Composable
+private fun EditorToolMenu(onRun: (LineOp) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Icon(
+            imageVector = BranchbaseIcons.Filled.Edit,
+            contentDescription = stringResource(R.string.editor_tool_menu),
+            tint = Primer.TextSecondary,
+            modifier = Modifier.size(22.dp).clickable { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            EditorToolMenuItems.forEach { (op, labelRes) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(labelRes)) },
+                    onClick = {
+                        open = false
+                        onRun(op)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** 工具弹窗里的条目：行操作 → 文案键。顺序对齐清单 §3.4。 */
+private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(
+    LineOp.COPY_LINE to R.string.editor_op_copy_line,
+    LineOp.CUT_LINE to R.string.editor_op_cut_line,
+    LineOp.DELETE_LINE to R.string.editor_op_delete_line,
+    LineOp.CLEAR_LINE to R.string.editor_op_clear_line,
+    LineOp.DUPLICATE_LINE to R.string.editor_op_duplicate_line,
+    LineOp.UPPERCASE to R.string.editor_op_uppercase,
+    LineOp.LOWERCASE to R.string.editor_op_lowercase,
+    LineOp.INDENT to R.string.editor_op_indent,
+    LineOp.OUTDENT to R.string.editor_op_outdent,
+)
 
 /**
  * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」、编码与自动换行开关。

@@ -140,6 +140,23 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑态顶栏的铅笔图标弹出工具弹窗`() {
+        val text = source(viewerPath)
+        listOf(
+            "EditorToolMenu(onRun = { editorController.runLineOp(it) })",
+            "BranchbaseIcons.Filled.Edit",
+            "DropdownMenu(expanded = open, onDismissRequest = { open = false })",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        // 9 项行操作一项不少（用户裁决：「替换行」留到 M3）
+        listOf(
+            "COPY_LINE", "CUT_LINE", "DELETE_LINE", "CLEAR_LINE", "DUPLICATE_LINE",
+            "UPPERCASE", "LOWERCASE", "INDENT", "OUTDENT",
+        ).forEach { op ->
+            assertTrue("工具弹窗缺 $op", text.contains("LineOp.$op to R.string.editor_op_"))
+        }
+    }
+
+    @Test
     fun `只读纯文本编辑器铺到底部，不留白`() {
         val text = source(viewerPath)
         assertTrue(

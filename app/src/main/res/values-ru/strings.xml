@@ -407,6 +407,16 @@
     <string name="editor_status_line">Строка %1$d</string>
     <string name="editor_status_column">Столбец %1$d</string>
     <string name="editor_status_wrap">Перенос строк</string>
+    <string name="editor_tool_menu">Инструменты редактирования</string>
+    <string name="editor_op_copy_line">Копировать строку</string>
+    <string name="editor_op_cut_line">Вырезать строку</string>
+    <string name="editor_op_delete_line">Удалить строку</string>
+    <string name="editor_op_clear_line">Очистить строку</string>
+    <string name="editor_op_duplicate_line">Дублировать строку</string>
+    <string name="editor_op_uppercase">В верхний регистр</string>
+    <string name="editor_op_lowercase">В нижний регистр</string>
+    <string name="editor_op_indent">Увеличить отступ</string>
+    <string name="editor_op_outdent">Уменьшить отступ</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>
