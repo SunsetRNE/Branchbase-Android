@@ -406,6 +406,7 @@
     <string name="action_redo">Rétablir</string>
     <string name="editor_status_line">Ligne %1$d</string>
     <string name="editor_status_column">Colonne %1$d</string>
+    <string name="editor_status_wrap">Retour à la ligne</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

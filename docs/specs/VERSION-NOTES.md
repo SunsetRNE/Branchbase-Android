@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -240,6 +240,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      底色与编辑器同一块面、不加分隔线。
    - 编码这一批固定显示 UTF-8：正文从接口来时已经是字符串，选编码重读与转码保存是 M2。新增文案键 `editor_status_line` / `editor_status_column`（十份 `strings.xml` 与文案表）。
    - 钉子：`EditorLinesTest` +4、新增 `EditorCursorWiringTest`（2 条）、`FileEditorWiringTest` +1。
+
+⑨ **文本编辑器：自动换行开关**（2026-12-24，versionCode 732）：
+   `versionCode` 731 → 732。
+   为什么：清单 §3.3 第 5 项 —— 自动换行是独立开关（原先跟着排版走：代码不换行、纯文本换行）。
+   改了什么：
+   - `BranchbaseCodeEditor` 加 `wordWrap: Boolean?`：`null` 跟着排版走（调用方不传就是换内核前的老行为），非 null 按调用方给的来；
+     代码排版开换行时行号仍按逻辑行画、当前行高亮铺满整个逻辑行。
+   - 换排版 / 换行后把换之前最上面那一行留在顶上（像素滚动位置不再对应同一行）。
+   - 文件页副栏右侧加开关（开着蓝、关着灰）：用户没拨过就跟着视图段走，拨过就按用户的，跨视图段保留；编辑态与只读态用同一档。
+     新增文案键 `editor_status_wrap`（十份 `strings.xml` 与文案表）。
+   - 合并冲突页不传这个参数，行为不变。
+   - 钉子：`EditorAppearanceTest` 两条改成新判据，`FileEditorWiringTest` +1。
 
 ### 2.3.4
 
@@ -5462,7 +5474,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：731 → 424）
+## 三、`versionCode` 流水（当前：732 → 424）
+
+- **732**：**文本编辑器自动换行开关** —— `BranchbaseCodeEditor` 加 `wordWrap: Boolean?`（null 跟着排版走，非 null 按调用方给的来；代码排版开换行时行号仍按逻辑行画）；换排版 / 换行后最上面那一行留在顶上；文件页副栏右侧加开关，编辑态与只读态同一档，合并冲突页不变。新增文案键 `editor_status_wrap`。钉子：`EditorAppearanceTest` 两条改判据、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑨。
 
 - **731**：**文本编辑器行列与编码副栏** —— `EditorLines.lineAndColumnAt`（行列都从 1 起）+ `EditorController.cursorLine` / `cursorColumn`；文件页视图轨道下面加副栏：左文件名，右「行」「列」与编码（这一批固定 UTF-8）各一个单元。新增文案键 `editor_status_line` / `editor_status_column`。钉子：`EditorCursorWiringTest`、`EditorLinesTest` +4、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑧。
 

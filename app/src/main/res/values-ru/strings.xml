@@ -406,6 +406,7 @@
     <string name="action_redo">Повторить</string>
     <string name="editor_status_line">Строка %1$d</string>
     <string name="editor_status_column">Столбец %1$d</string>
+    <string name="editor_status_wrap">Перенос строк</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>

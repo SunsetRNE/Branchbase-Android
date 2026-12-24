@@ -210,6 +210,9 @@ fun FileViewerScreen(
     val editAnchor = remember { EditorScrollAnchor() }
     // 编辑器的句柄：顶栏的撤销 / 重做经它驱动编辑栈（729）
     val editorController = rememberEditorController()
+    // 自动换行（732）：用户没拨过就跟着排版走（代码不换行、纯文本换行），拨过就按用户的，跨视图段保留
+    var wrapOverride by remember(path) { mutableStateOf<Boolean?>(null) }
+    val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN)
     // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
     val previewHolder = remember { ReadmeViewHolder() }
     DisposableEffect(Unit) { onDispose { previewHolder.release() } }
@@ -1017,6 +1020,8 @@ fun FileViewerScreen(
                     line = editorController.cursorLine,
                     column = editorController.cursorColumn,
                     surface = editorSurface,
+                    wrap = wordWrap,
+                    onToggleWrap = { wrapOverride = !wordWrap },
                 )
             }
 
@@ -1035,6 +1040,7 @@ fun FileViewerScreen(
                         onTextChange = { draft = it },
                         modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
                         appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
+                        wordWrap = wordWrap,
                         // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
                         readOnly = viewMode == FileViewMode.MARKDOWN,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
@@ -1087,6 +1093,7 @@ fun FileViewerScreen(
                     // 只读没有输入，文本变了就该整段回灌：拿内容的哈希当版本号（内容变了哈希就变）
                     textRevision = content.hashCode(),
                     appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
+                    wordWrap = wordWrap,
                     scrollAnchor = viewAnchor,
                 )
                 LaunchedEffect(syncTick) {
@@ -1807,10 +1814,11 @@ internal fun putContentSha(json: String?): String? {
 }
 
 /**
- * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」与编码。
+ * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」、编码与自动换行开关。
  *
  * 行列都从 1 起，数值来自编辑器句柄（光标每动一下就更新）。编码这一批固定显示 UTF-8：
  * 正文从接口来时已经是字符串，选编码重读与转码保存是 M2 的事。
+ * 自动换行开关（732）：开着是蓝色、关着是灰的，点一下切换。
  * 底色与下面的编辑器同一块面，不加分隔线。
  */
 @Composable
@@ -1819,6 +1827,8 @@ private fun FileEditorStatusBar(
     line: Int,
     column: Int,
     surface: Color,
+    wrap: Boolean,
+    onToggleWrap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1838,6 +1848,13 @@ private fun FileEditorStatusBar(
         Text(stringResource(R.string.editor_status_column, column), fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
         Text(EDITOR_ENCODING_LABEL, fontSize = 12.sp, color = Primer.TextSecondary)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.editor_status_wrap),
+            fontSize = 12.sp,
+            color = if (wrap) Primer.Blue500 else Primer.TextTertiary,
+            modifier = Modifier.clickable { onToggleWrap() },
+        )
     }
 }
 

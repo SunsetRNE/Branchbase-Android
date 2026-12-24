@@ -406,6 +406,7 @@
     <string name="action_redo">Ulangi</string>
     <string name="editor_status_line">Baris %1$d</string>
     <string name="editor_status_column">Kolom %1$d</string>
+    <string name="editor_status_wrap">Bungkus otomatis</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

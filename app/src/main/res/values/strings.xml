@@ -445,6 +445,7 @@
     <string name="action_redo">重做</string>
     <string name="editor_status_line">行 %1$d</string>
     <string name="editor_status_column">列 %1$d</string>
+    <string name="editor_status_wrap">自动换行</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

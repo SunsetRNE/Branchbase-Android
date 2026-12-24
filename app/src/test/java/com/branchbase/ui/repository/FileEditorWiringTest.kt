@@ -124,6 +124,22 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `自动换行开关在副栏右侧`() {
+        val text = source(viewerPath)
+        listOf(
+            // 用户没拨过就跟着视图段走，拨过就按用户的
+            "val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN)",
+            "onToggleWrap = { wrapOverride = !wordWrap }",
+            "R.string.editor_status_wrap",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        assertEquals(
+            "编辑态与只读态必须用同一个换行档（切换「查看 ↔ 编辑」时排版不能跳）",
+            2,
+            Regex("wordWrap = wordWrap").findAll(text).count(),
+        )
+    }
+
+    @Test
     fun `只读纯文本编辑器铺到底部，不留白`() {
         val text = source(viewerPath)
         assertTrue(

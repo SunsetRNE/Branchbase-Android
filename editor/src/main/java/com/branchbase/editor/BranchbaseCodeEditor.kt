@@ -47,7 +47,9 @@ enum class EditorAppearance { CODE, PLAIN }
  *   （issue #2 P1-9「反向 setText 吞字」）。版本号是唯一能同时满足「不打断输入」与
  *   「外部替换仍生效」的信号。
  * @param appearance 排版（代码 / 纯文本）。**运行中切换不会重建编辑器** —— 光标与滚动位置都留着，
- *   只换字体、字号、行号与换行。
+ *   只换字体、字号与行号。
+ * @param wordWrap 自动换行（732）：`null` = 跟着排版走（代码不换行、纯文本换行）；非 null = 按调用方给的来，
+ *   代码排版也能开自动换行（行号仍按逻辑行画）。切换时最上面那一行留在顶上。
  * @param scrollAnchor 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。
  * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
  *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
@@ -62,6 +64,7 @@ fun BranchbaseCodeEditor(
     backgroundColor: Int? = null,
     textRevision: Int = 0,
     appearance: EditorAppearance = EditorAppearance.CODE,
+    wordWrap: Boolean? = null,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
 ) {
@@ -77,8 +80,9 @@ fun BranchbaseCodeEditor(
             BranchbaseEditorView(ctx).apply {
                 onUserTextChanged = { latestOnChange(it) }
                 applyPalette(darkTheme, backgroundColor)
-                applyAppearance(appearance)
+                applyAppearance(appearance, wordWrap)
                 wire.appliedAppearance = appearance
+                wire.appliedWrap = wordWrap
                 applyReadOnly(readOnly)
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
@@ -97,10 +101,11 @@ fun BranchbaseCodeEditor(
             if (editor.appliedDark != darkTheme || editor.appliedSurface != backgroundColor) {
                 editor.applyPalette(darkTheme, backgroundColor)
             }
-            // 排版（代码 ⇄ 纯文本）：只换外观，不重建编辑器 —— 光标与滚动位置要留着
-            if (wire.appliedAppearance != appearance) {
-                editor.applyAppearance(appearance)
+            // 排版（代码 ⇄ 纯文本）与自动换行：只换外观，不重建编辑器 —— 光标与滚动位置要留着
+            if (wire.appliedAppearance != appearance || wire.appliedWrap != wordWrap) {
+                editor.applyAppearance(appearance, wordWrap)
                 wire.appliedAppearance = appearance
+                wire.appliedWrap = wordWrap
             }
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
@@ -126,4 +131,7 @@ private class EditorWire {
 
     /** 已经落到编辑器上的排版（null = 还没落过；首次在 factory 里落）。 */
     var appliedAppearance: EditorAppearance? = null
+
+    /** 已经落到编辑器上的自动换行（null = 跟着排版走）。 */
+    var appliedWrap: Boolean? = null
 }

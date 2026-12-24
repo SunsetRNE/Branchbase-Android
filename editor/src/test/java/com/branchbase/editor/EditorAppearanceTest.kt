@@ -32,10 +32,13 @@ class EditorAppearanceTest {
     }
 
     @Test
-    fun `纯文本排版关行号、换行、用比例字体`() {
+    fun `纯文本排版关行号、用比例字体，默认换行`() {
         val text = view()
         assertTrue("行号跟着排版走", Regex("showLineNumbers = code").containsMatchIn(text))
-        assertTrue("代码不换行、纯文本换行", Regex("wrap = !code").containsMatchIn(text))
+        assertTrue(
+            "调用方没给换行档时：代码不换行、纯文本换行",
+            Regex("wrap = wordWrap \\?: !code").containsMatchIn(text),
+        )
         assertTrue(
             "代码等宽、纯文本比例字体",
             Regex("if \\(code\\) Typeface\\.MONOSPACE else Typeface\\.DEFAULT").containsMatchIn(text),
@@ -58,16 +61,20 @@ class EditorAppearanceTest {
     }
 
     @Test
-    fun `切换排版不重建编辑器`() {
+    fun `切换排版与换行不重建编辑器`() {
         // 光标与滚动位置要留着：只在 update 里换外观
         val text = source("BranchbaseCodeEditor.kt")
         assertTrue(
-            "update 里按 appliedAppearance 判是否需要换外观",
-            Regex("if \\(wire\\.appliedAppearance != appearance\\)").containsMatchIn(text),
+            "update 里按 appliedAppearance / appliedWrap 判是否需要换外观",
+            Regex("if \\(wire\\.appliedAppearance != appearance \\|\\| wire\\.appliedWrap != wordWrap\\)").containsMatchIn(text),
         )
         assertTrue(
             "factory 里落首次排版并记在 wire 上",
-            Regex("applyAppearance\\(appearance\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
+            Regex("applyAppearance\\(appearance, wordWrap\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
+        )
+        assertTrue(
+            "换排版 / 换行后把最上面那一行留在顶上（旧的像素位置不再对应同一行）",
+            Regex("""val anchor = firstVisibleLine\(\)[\s\S]{0,900}?scrollToLineNow\(anchor\)""").containsMatchIn(view()),
         )
     }
 

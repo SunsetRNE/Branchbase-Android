@@ -68,6 +68,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var palette = EditorPalette.Light
     private var showLineNumbers = true
     private var wrap = false
+    private var wordWrap: Boolean? = null
     private var gutterWidth = 0
     private var suppressUserChange = false
     private var released = false
@@ -196,13 +197,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * 落排版。代码：等宽 + 行号 + 不换行；纯文本：比例字体 + 无行号 + 自动换行。
+     * 落排版。代码：等宽 + 行号；纯文本：比例字体 + 无行号。
+     * 换行是**独立的一档**（versionCode 732）：[wordWrap] 为 null 时跟着排版走（代码不换行、纯文本换行），
+     * 非 null 时按调用方给的来（代码排版也能开自动换行，行号仍按逻辑行画）。
      * 只换外观，不重建任何 View。
      */
-    fun applyAppearance(appearance: EditorAppearance) {
+    fun applyAppearance(appearance: EditorAppearance, wordWrap: Boolean? = null) {
         val code = appearance == EditorAppearance.CODE
+        val anchor = firstVisibleLine()
         showLineNumbers = code
-        wrap = !code
+        this.wordWrap = wordWrap
+        wrap = wordWrap ?: !code
         editText.typeface = if (code) Typeface.MONOSPACE else Typeface.DEFAULT
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (code) CODE_TEXT_SIZE_SP else PLAIN_TEXT_SIZE_SP)
         // 行距用倍数而不是固定 dp：不同 ROM 的字体上下行高不同，倍数跟着字体走
@@ -214,6 +219,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         updateGutterWidth()
         editText.invalidate()
         invalidate()
+        // 排版或换行一变，旧的像素滚动位置不再对应同一行：把换之前最上面那一行留在顶上
+        post { if (!scrollToLineNow(anchor)) postDelayed({ scrollToLineNow(anchor) }, SCROLL_RETRY_DELAY_MS) }
     }
 
     /**
@@ -571,5 +578,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 两次输入相隔不超过这么久（毫秒）才算「连续」，才并成一条可撤销的编辑。 */
         const val MERGE_WINDOW_MS = 1_000L
+
+        /** 换排版 / 换行后等布局量完再对齐位置，量不出来就隔这么久再试一次（毫秒）。 */
+        const val SCROLL_RETRY_DELAY_MS = 120L
     }
 }
