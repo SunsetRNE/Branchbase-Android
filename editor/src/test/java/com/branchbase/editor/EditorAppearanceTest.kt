@@ -79,12 +79,18 @@ class EditorAppearanceTest {
     }
 
     @Test
-    fun `换行那一档的宽度不会被框架改回不换行`() {
-        // TextView.setHorizontallyScrolling 自己会把宽度改成 WRAP_CONTENT：
-        // 先定宽度再调它，换行排版就白设了。顺序写反编译不报，现象是「纯文本不换行」。
+    fun `换行档按视口宽度折行`() {
+        // 743 真机：自动换行开着，行却整行排到底、末尾被裁。外层是横向滚动容器，它量孩子时宽度不设上限，
+        // MATCH_PARENT 在那种规格下等于「想多宽就多宽」—— 必须在输入框自己把宽度钉成视口宽度。
         assertTrue(
-            "必须先调 setHorizontallyScrolling、后定 params.width",
-            Regex("""setHorizontallyScrolling\(!wrap\)[\s\S]{0,400}?params\.width = width""").containsMatchIn(view()),
+            "输入框在换行档把宽度规格钉成 wrapWidth",
+            Regex("""override fun onMeasure\(widthMeasureSpec: Int, heightMeasureSpec: Int\)[\s\S]{0,400}?MeasureSpec\.makeMeasureSpec\(width, MeasureSpec\.EXACTLY\)""")
+                .containsMatchIn(source("CodeEditText.kt")),
+        )
+        assertTrue(
+            "外层量之前把视口宽度交给输入框",
+            Regex("""editText\.wrapWidth = if \(wrap\) width else 0[\s\S]{0,200}?horizontalScroller\.measure\(""")
+                .containsMatchIn(view()),
         )
     }
 

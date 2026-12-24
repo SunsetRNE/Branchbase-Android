@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -387,6 +387,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `SymbolBarView` 覆写 `dispatchDraw`，把子视图裁在栏内：收起态看不见，拖动时标签栏从顶边滑进滑出。
    - 标签名字按栏宽居中（名字比栏还宽时退回左留白），指示条跟着名字走。
    - 钉子：`SymbolBarWiringTest` +1。
+
+㉑ **编辑器：自动换行真的按视口折行**（2026-12-25，versionCode 744，用户报「自动换行还是有问题」）：
+   `versionCode` 743 → 744。
+   为什么：743 真机上「自动换行」开着（副栏里是蓝的），长行却整行排到底、末尾被屏幕裁掉，根本没折。
+   根因：输入框外面套着横向滚动容器，它量孩子时宽度不设上限；`MATCH_PARENT` 在那种规格下等于「想多宽就多宽」，
+   正文一行排到底。732 的实现只改了宽度档，JVM 单测碰不到量尺这一层，所以没拦住。
+   改了什么：
+   - `CodeEditText` 覆写 `onMeasure`：换行档把宽度规格钉成外层交下来的视口宽度（`wrapWidth`）；不换行档原样。
+   - `BranchbaseEditorView` 在量之前把视口宽度交给输入框；换行档切换时重新量。
+   - 钉子：`EditorAppearanceTest` 那条「换行档宽度」改成「按视口宽度折行」判据。
 
 ### 2.3.4
 
@@ -5609,7 +5619,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：743 → 424）
+## 三、`versionCode` 流水（当前：744 → 424）
+
+- **744**：**编辑器自动换行按视口折行** —— 743 真机上自动换行开着、长行却整行排到底被裁掉（外层横向滚动容器量孩子时宽度不设上限，`MATCH_PARENT` 折不了）；`CodeEditText` 覆写 `onMeasure` 在换行档把宽度钉成视口宽度，`BranchbaseEditorView` 量之前把它交下去。钉子：`EditorAppearanceTest` 改判据。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉑。
 
 - **743**：**符号栏标签名字居中并随栏收起** —— 742 真机上收起态的符号栏左上角冒出蓝色的「默认」压在代码上（标签栏整条在栏的上沿之外，画到栏外的部分没被裁掉）；`SymbolBarView` 覆写 `dispatchDraw` 把子视图裁在栏内，标签名字按栏宽居中、指示条跟着名字走。钉子：`SymbolBarWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ⑳。
 

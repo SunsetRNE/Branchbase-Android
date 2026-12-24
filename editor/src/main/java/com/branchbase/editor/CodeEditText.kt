@@ -7,6 +7,7 @@ import android.text.style.BackgroundColorSpan
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
+import android.view.View.MeasureSpec
 import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -47,6 +48,24 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     /** 括号配对的背景色（ARGB）。 */
     var bracketColor: Int = 0
+
+    /**
+     * 换行档的折行宽度（像素）；0 = 不换行，父层给多宽就排多宽。
+     *
+     * 为什么要在输入框自己量：外层是横向滚动容器（`HorizontalScrollView`），它量孩子时宽度**不设上限**，
+     * `MATCH_PARENT` 在那种规格下等于「想多宽就多宽」，正文一行排到底、根本不折
+     * （743 真机：自动换行开着，行尾却被裁掉）。所以换行档由外层把视口宽度交下来，这里把宽度规格钉成它。
+     */
+    var wrapWidth: Int = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = wrapWidth
+        if (width > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+        } else {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
 
     /**
      * 挂在正文上的配对背景色（最多两个）。

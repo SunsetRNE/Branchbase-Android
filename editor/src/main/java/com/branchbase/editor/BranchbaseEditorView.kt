@@ -40,7 +40,8 @@ import kotlin.math.roundToInt
  * - **不换行**（代码排版）：EditText 的宽度是 `WRAP_CONTENT`，`HorizontalScrollView` 给它不设上限的
  *   宽度，于是每一行都排在一拍里，横向滚动交给外层。行号栏画在本层、**不跟着横向滚**，
  *   它的宽度就是 EditText 的左内边距。
- * - **换行**（纯文本排版）：EditText 的宽度是 `MATCH_PARENT`，按视口宽度折行，没有行号栏。
+ * - **换行**（纯文本排版，或代码排版开了自动换行）：EditText 的宽度是 `MATCH_PARENT`，按视口宽度折行
+ *   （宽度由 [CodeEditText.wrapWidth] 钉住 —— 光靠 `MATCH_PARENT` 在横向滚动容器里折不了）；纯文本排版没有行号栏。
  *
  * 两种排版切换时只换字体、字号、行距与宽度，**不重建任何 View** —— 光标与滚动位置都留着。
  *
@@ -526,6 +527,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = resolveSize(MeasureSpec.getSize(widthMeasureSpec), widthMeasureSpec)
         val height = resolveSize(MeasureSpec.getSize(heightMeasureSpec), heightMeasureSpec)
+        // 换行档：把视口宽度交给输入框。横向滚动容器量孩子时宽度不设上限，不钉的话正文一行排到底、根本不折
+        editText.wrapWidth = if (wrap) width else 0
         horizontalScroller.measure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
@@ -611,10 +614,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     // ───────────────────── 内部 ─────────────────────
 
     /**
-     * 换行与否只由 EditText 的宽度决定：`WRAP_CONTENT` 排成一行行不折，`MATCH_PARENT` 按视口折。
+     * 换行与否只看两样：输入框的宽度档，以及 [CodeEditText.wrapWidth]。
      *
-     * `setHorizontallyScrolling` 自己会把宽度改成 `WRAP_CONTENT`（框架的实现如此），所以必须**先**调它、
-     * **后**定宽度，否则换行那一档会被它改回不换行。
+     * 宽度档只是给框架看的（`WRAP_CONTENT` 排成一行行不折、`MATCH_PARENT` 按视口折）；真正让正文折下来的
+     * 是 `wrapWidth` —— 横向滚动容器量孩子时宽度不设上限，光靠 `MATCH_PARENT` 折不了（743 真机）。
+     * 实际折行宽度在 [onMeasure] 里按视口交下去，这里只负责让这一档重新量一遍。
      */
     private fun applyWrap() {
         editText.setHorizontallyScrolling(!wrap)
@@ -622,8 +626,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val params = editText.layoutParams
         if (params.width != width) {
             params.width = width
-            editText.requestLayout()
         }
+        editText.requestLayout()
+        // 排版变了、对象还是同一个 Layout：行号栏的续数缓存要作废
+        gutterCacheLayout = null
     }
 
     /** 行号栏的宽度 = 左侧留白 + 位数 × 数字宽 + 与正文的间距；它就是 EditText 的左内边距。 */
