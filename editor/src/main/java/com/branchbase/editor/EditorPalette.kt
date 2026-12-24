@@ -46,6 +46,8 @@ internal data class EditorPalette(
     val symbolTab: Int,
     /** 符号栏标签栏下沿的分隔线。 */
     val symbolDivider: Int,
+    /** 折行箭头（versionCode 745）：灰色，不抢正文。 */
+    val wrapArrow: Int,
 ) {
     companion object {
 
@@ -70,6 +72,7 @@ internal data class EditorPalette(
             symbolKeyPressed = 0x1F000000,
             symbolTab = 0xFF0969DA.toInt(),
             symbolDivider = 0xFFE3E4E8.toInt(),
+            wrapArrow = 0xFF8C959F.toInt(),
         )
 
         /** 深色：正文与行号纯白、底近黑（Primer `canvas.default`）。 */
@@ -87,6 +90,7 @@ internal data class EditorPalette(
             symbolKeyPressed = 0x26FFFFFF,
             symbolTab = 0xFF58A6FF.toInt(),
             symbolDivider = 0xFF30363D.toInt(),
+            wrapArrow = 0xFF6E7681.toInt(),
         )
 
         fun forDark(dark: Boolean): EditorPalette = if (dark) Dark else Light

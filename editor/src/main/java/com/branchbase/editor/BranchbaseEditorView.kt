@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.Layout
+import android.text.Spannable
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.util.TypedValue
@@ -75,12 +77,20 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var wrap = false
     private var wordWrap: Boolean? = null
     private var gutterWidth = 0
+    private var gutterRight = 0
+    private var indentSpan: WrapIndentSpan? = null
     private var suppressUserChange = false
     private var released = false
 
     private val gutterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val currentLinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wrapArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val wrapArrowPath = Path()
 
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
@@ -196,6 +206,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         gutterPaint.color = palette.lineNumber
         scrollThumbPaint.color = palette.scrollBar
         currentLinePaint.color = palette.currentLine
+        wrapArrowPaint.color = palette.wrapArrow
+        wrapArrowPaint.strokeWidth = WRAP_ARROW_STROKE_DP.dp
         editText.invalidate()
         invalidate()
     }
@@ -282,6 +294,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         } finally {
             suppressUserChange = false
         }
+        // 整段换过之后是新的一段正文：换行档的续拍缩进要重新挂
+        applyWrapIndent()
         editText.setSelection(0)
         editText.scrollTo(0, 0)
         horizontalScroller.scrollTo(0, 0)
@@ -571,7 +585,58 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        drawWrapArrows(canvas)
         drawScrollThumb(canvas)
+    }
+
+    /**
+     * 折行箭头（versionCode 745）：自动换行折出来的每一处，两端各一枚灰色 `↩` ——
+     * 上一拍末尾紧跟着最后一枚字符，下一拍开头落在缩进里。
+     */
+    private fun drawWrapArrows(canvas: Canvas) {
+        if (!wrap) return
+        val layout = editText.layout ?: return
+        val text = editText.text ?: return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        val firstRow = layout.getLineForVertical(scrollY).coerceIn(0, layout.lineCount - 1)
+        val lastRow = layout.getLineForVertical(scrollY + viewport).coerceIn(firstRow, layout.lineCount - 1)
+        val left = editText.paddingLeft.toFloat()
+        for (row in firstRow..lastRow) {
+            val baseline = (layout.getLineBaseline(row) - scrollY).toFloat()
+            // 续拍的开头：这一拍的起点前面不是换行符。位置让 [WrapIndentSpan] 缩出来，
+            // 量出来确实有这么宽才画，免得压到字上
+            if (row > 0 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row))) {
+                val rowLeft = layout.getPrimaryHorizontal(layout.getLineStart(row))
+                if (rowLeft >= WRAP_ARROW_GAP_DP.dp + WRAP_ARROW_WIDTH_DP.dp) {
+                    drawWrapArrow(canvas, left + rowLeft - WRAP_ARROW_GAP_DP.dp - WRAP_ARROW_WIDTH_DP.dp, baseline)
+                }
+            }
+            // 这一拍被折断：下一拍的起点前面也不是换行符
+            if (row < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(row + 1))) {
+                val visibleEnd = layout.getLineVisibleEnd(row)
+                if (visibleEnd <= layout.getLineStart(row)) continue
+                val end = layout.getSecondaryHorizontal(visibleEnd - 1)
+                drawWrapArrow(canvas, left + end + WRAP_ARROW_GAP_DP.dp, baseline)
+            }
+        }
+    }
+
+    /** 一枚 `↩`：尾巴从右上弯下来，横着往左，箭头朝左。 */
+    private fun drawWrapArrow(canvas: Canvas, x: Float, baseline: Float) {
+        val width = WRAP_ARROW_WIDTH_DP.dp
+        val height = WRAP_ARROW_HEIGHT_DP.dp
+        val y = baseline - height * 0.9f
+        val path = wrapArrowPath
+        path.reset()
+        path.moveTo(x + width, y - height * 0.5f)
+        path.cubicTo(x + width, y, x + width * 0.85f, y, x + width * 0.55f, y)
+        path.lineTo(x, y)
+        path.moveTo(x + height * 0.55f, y - height * 0.45f)
+        path.lineTo(x, y)
+        path.lineTo(x + height * 0.55f, y + height * 0.45f)
+        canvas.drawPath(path, wrapArrowPaint)
     }
 
     /**
@@ -630,6 +695,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.requestLayout()
         // 排版变了、对象还是同一个 Layout：行号栏的续数缓存要作废
         gutterCacheLayout = null
+        applyWrapIndent()
     }
 
     /** 行号栏的宽度 = 左侧留白 + 位数 × 数字宽 + 与正文的间距；它就是 EditText 的左内边距。 */
@@ -641,10 +707,30 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         } else {
             0
         }
-        if (width == gutterWidth) return
+        // 换行档右侧留出拍尾那枚箭头的位置
+        val right = if (wrap) WRAP_END_RESERVE_DP.dp.roundToInt() else 0
+        if (width == gutterWidth && right == gutterRight) return
         gutterWidth = width
-        editText.setPadding(width, 0, 0, 0)
+        gutterRight = right
+        editText.setPadding(width, 0, right, 0)
         invalidate()
+    }
+
+    /**
+     * 续拍缩进（versionCode 745）：换行档给整段正文挂上 [WrapIndentSpan]，不换行档摘掉。
+     *
+     * 挂在整段上而不是一段一个：输入、撤销、行操作都只是改中间，span 的范围跟着正文走；
+     * 整段换过（[setTextFromCaller]）之后是新的一段正文，那里要重新挂。
+     */
+    private fun applyWrapIndent() {
+        val editable = editText.text ?: return
+        indentSpan?.let { editable.removeSpan(it) }
+        indentSpan = null
+        if (!wrap) return
+        // 空正文也挂：SPAN_INCLUSIVE_INCLUSIVE 的零长度 span，敲进去的头几个字就在它里面
+        val span = WrapIndentSpan(WRAP_INDENT_DP.dp.roundToInt())
+        editable.setSpan(span, 0, editable.length, Spannable.SPAN_INCLUSIVE_INCLUSIVE)
+        indentSpan = span
     }
 
     /**
@@ -694,6 +780,20 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 光标宽度（dp）。 */
         const val CURSOR_WIDTH_DP = 2f
+
+        /** 续拍缩进（versionCode 745）：给开头那枚折行箭头让出的位置。 */
+        const val WRAP_INDENT_DP = 14f
+
+        /** 折行箭头与文字之间的缝。 */
+        const val WRAP_ARROW_GAP_DP = 2f
+
+        /** 折行箭头的宽 / 高 / 笔画粗细。 */
+        const val WRAP_ARROW_WIDTH_DP = 8f
+        const val WRAP_ARROW_HEIGHT_DP = 5f
+        const val WRAP_ARROW_STROKE_DP = 1f
+
+        /** 换行档的右内边距：给拍尾那枚箭头留的位置。 */
+        const val WRAP_END_RESERVE_DP = 14f
 
         const val SCROLL_THUMB_WIDTH_DP = 3f
         const val SCROLL_THUMB_MIN_DP = 24f

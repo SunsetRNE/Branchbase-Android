@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -397,6 +397,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `CodeEditText` 覆写 `onMeasure`：换行档把宽度规格钉成外层交下来的视口宽度（`wrapWidth`）；不换行档原样。
    - `BranchbaseEditorView` 在量之前把视口宽度交给输入框；换行档切换时重新量。
    - 钉子：`EditorAppearanceTest` 那条「换行档宽度」改成「按视口宽度折行」判据。
+
+㉒ **编辑器：折行处两端画箭头、续拍缩进**（2026-12-25，versionCode 745，用户报「没有自动换行标识」并附参考项目截图）：
+   `versionCode` 744 → 745。
+   为什么：自动换行折出来的续拍和真正的换行分不清。参考项目在每个折行处的两端各画一枚灰色 `↩`
+   （上一拍末尾紧跟最后一个字符、下一拍开头在缩进里，续拍整体缩进一枚箭头的位置），清单 §3.8 早已记下【实拍】，此前排在 M2。
+   改了什么：
+   - `BranchbaseEditorView` 在换行档按 `Layout` 的拍逐拍画箭头：拍尾那枚紧跟最后一个可见字符，拍头那枚落在续拍缩进里；右侧内边距给拍尾箭头留位置。
+   - 新增 `WrapIndentSpan`：第一拍不缩、续拍缩进 14dp，整段正文挂一个 span；换行档切换与整段换文本时重挂。
+   - 配色加 `wrapArrow`（浅 `#8C959F` / 深 `#6E7681`）；清单里「显示自动换行箭头」从 M2 改为已做。
+   - 钉子：新增 `EditorWrapArrowTest`（4 条）。
 
 ### 2.3.4
 
@@ -5619,7 +5629,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：744 → 424）
+## 三、`versionCode` 流水（当前：745 → 424）
+
+- **745**：**编辑器折行处两端画箭头、续拍缩进** —— 自动换行折出来的续拍和真正的换行分不清，用户拿参考项目截图报「没有自动换行标识」；`BranchbaseEditorView` 在换行档逐拍画灰色 `↩`（拍尾紧跟最后一个可见字符、拍头落在续拍缩进里），新增 `WrapIndentSpan`（第一拍不缩、续拍缩进 14dp），配色加 `wrapArrow`，清单里「显示自动换行箭头」从 M2 改为已做。钉子：新增 `EditorWrapArrowTest`（4 条）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉒。
 
 - **744**：**编辑器自动换行按视口折行** —— 743 真机上自动换行开着、长行却整行排到底被裁掉（外层横向滚动容器量孩子时宽度不设上限，`MATCH_PARENT` 折不了）；`CodeEditText` 覆写 `onMeasure` 在换行档把宽度钉成视口宽度，`BranchbaseEditorView` 量之前把它交下去。钉子：`EditorAppearanceTest` 改判据。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉑。
 
