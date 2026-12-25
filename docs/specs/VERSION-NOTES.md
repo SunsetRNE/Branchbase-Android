@@ -644,6 +644,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：6723 条正则（去重 3188）里 1 条翻不出来（Ruby 的后顾长度无上限，Oniguruma 自己也不认）；用到的变体在 JDK 21 上编译 0 失败；与 joni 对照 383970 次搜索 0 处不一致（joni 编不过而跳过 15 条）；与本机 Oniguruma 6.9.10 一次性对照 385761 次搜索，3 处不一致都出在同一条 TOML 正则的同一行上（Oniguruma 在那一处撞了回溯上限、整次搜索报 -17）。
    已知边界：真机 ICU 的编译与结果核对这一单没做成（`priv` 探针当时没获允许），留给 771 的「高亮自检」；ICU4J 不带正则引擎，JVM 单测里没有 ICU。
 
+㊺ **文本编辑器高亮引擎 · 扫描器与行分词器**（2026-12-25，versionCode 769）：
+   `versionCode` 768 → 769。
+   为什么：767、768 把语法和正则备齐了，还差把它们跑起来的那一层 —— 一行文本 + 上一行留下的状态 → 这一行的 token + 留给下一行的状态。
+   改了什么：
+   - `:editor` 新增 `EditorSyntax.kt`：语法编译层 —— `include` 展开（`#仓库项` / 容器 / `$self` / `$base` / 别的语法，环截断）、规则名与捕获名里的 `$N` / `${N:/downcase}` / `${N:/upcase}`、规则列表惰性展开。
+   - `:editor` 新增 `EditorTokenizer.kt`：行分词器 —— 每步在当前层的候选里找最靠左的匹配（一格一格往右试，与逐条搜一遍再比等价）、begin-end 压层弹层与 `contentName`、捕获（嵌套、未参与、挂子规则）、`applyEndPatternLast`、行尾按「行文本 + 一个换行」匹配、零长度规则的处理、单行步数上限 4096。
+   - `\G` 的锚点按对照基准定：锚点跟着 begin 匹配走（begin 命中后是它的结束处）；行首一般没有锚点，上一行的 begin 匹配把行尾的换行也吃掉时锚点落在行首；`end` 弹层后回到被弹掉的那一层压栈时的锚点；`match` 规则命中后锚点不动；栈帧里记的锚点只在压栈的那一行算数。
+   - `EditorRegexEngine.kt`：加 `matchHere`（只在某一格上试一次）与无锁的编译结果读取。
+   - 钉子：新增 `EditorTokenizerTest`（25 条）：手写小语法逐条钉语义，24 个语种查 token 首尾相接、铺满整行，12 份手写样本钉 token 条数。
+   实测：与对照基准（tm4e 0.14.1 + joni 2.2.6，JVM 上）逐行逐 token 比对 24 份样本 20714 行：20 个语种完全一致；C# 差 2 行、Markdown 差 2663 行，都是 `while` 规则还没接入（770）；Shell 差 7 行（基准在「零长度压层又零长度弹层」时把这层留到下一行，这里按 TextMate 的规矩弹掉）；XML 差 1 行（基准在非 BMP 字符后的偏移口径不同）；Ruby 的基准自身报错、没有对照。JVM 上热分词合计 257 µs/行。
+   已知边界：`while` 规则这一版不当候选（770）；`injections` 不实现；捕获里打开的 begin-end 不跨行；真机 ICU 的核对留给 771。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5865,9 +5877,11 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：768 → 424）
+## 三、`versionCode` 流水（当前：769 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
+
+- **769**：**文本编辑器高亮引擎 · 扫描器与行分词器** —— `:editor` 新增 `EditorSyntax.kt`（include 展开、`$N` 作用域）与 `EditorTokenizer.kt`（最靠左匹配、begin-end 压层弹层、捕获、`\G` 锚点、零长度规则、步数上限）。钉子：新增 `EditorTokenizerTest`（25 条）。与对照基准逐行比对 20714 行：20 个语种完全一致，其余是 `while` 规则（770）与 7 行 Shell、1 行 XML 的口径差。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊺。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 

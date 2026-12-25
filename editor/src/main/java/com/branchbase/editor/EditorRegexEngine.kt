@@ -31,8 +31,13 @@ internal interface EditorCompiledRegex {
      */
     fun findAt(text: String, pos: Int): IntArray?
 
-    /** 只在 [pos] 处试一次（式首后顾里的 `\G` 在那里恒成立）。 */
-    fun matchAt(text: String, pos: Int): IntArray?
+    /**
+     * 只在 [pos] 处试一次，不往后搜。
+     *
+     * [anchoring]：region 的起点算不算文本开头（`^` `\A` 在那里成立）。普通搜索里不算（锚点跟整段文本走），
+     * 带 `\G` 的搜索里算（region 的起点就是 `\G` 的位置）。
+     */
+    fun matchAt(text: String, pos: Int, anchoring: Boolean): IntArray?
 }
 
 /** 编译正则文本；编不过抛 [IllegalArgumentException]（`PatternSyntaxException` 是它的子类）。 */
@@ -56,30 +61,33 @@ private class JavaUtilCompiledRegex(private val pattern: Pattern) : EditorCompil
 
     override val groupCount: Int = pattern.matcher("").groupCount()
 
-    override fun find(text: String, from: Int): IntArray? {
-        val matcher = pattern.matcher(text)
-        // 锚点跟整段文本走（不让 region 的起点当行首），后顾与词边界看得穿 region 的起点
-        matcher.region(from, text.length)
-        matcher.useAnchoringBounds(false)
-        matcher.useTransparentBounds(true)
-        return if (matcher.find()) matcher.groups() else null
+    // 每个线程一份 Matcher：分词时同一份文本要反复用同一条正则，reset 比每次新建省掉不少分配
+    private val local = object : ThreadLocal<Matcher>() {
+        override fun initialValue(): Matcher = pattern.matcher("")
     }
 
-    override fun findAt(text: String, pos: Int): IntArray? {
-        val matcher = pattern.matcher(text)
-        // region 的起点就是 \G 的位置（译文里的 \G 翻成了 ^），其余锚点仍认整段文本
-        matcher.region(pos, text.length)
-        matcher.useAnchoringBounds(true)
-        matcher.useTransparentBounds(true)
-        return if (matcher.find()) matcher.groups() else null
-    }
+    private fun matcher(): Matcher = local.get() ?: pattern.matcher("")
 
-    override fun matchAt(text: String, pos: Int): IntArray? {
-        val matcher = pattern.matcher(text)
-        matcher.region(pos, text.length)
-        matcher.useAnchoringBounds(true)
+    override fun find(text: String, from: Int): IntArray? = search(text, from, anchoring = false)
+
+    override fun findAt(text: String, pos: Int): IntArray? = search(text, pos, anchoring = true)
+
+    override fun matchAt(text: String, pos: Int, anchoring: Boolean): IntArray? {
+        val matcher = matcher().reset(text)
+        matcher.region(pos.coerceIn(0, text.length), text.length)
+        matcher.useAnchoringBounds(anchoring)
         matcher.useTransparentBounds(true)
         return if (matcher.lookingAt()) matcher.groups() else null
+    }
+
+    private fun search(text: String, from: Int, anchoring: Boolean): IntArray? {
+        val matcher = matcher().reset(text)
+        matcher.region(from.coerceIn(0, text.length), text.length)
+        // anchoring=false：锚点跟整段文本走（不让 region 的起点当行首），后顾与词边界看得穿 region 的起点；
+        // anchoring=true：region 的起点就是 \G 的位置（译文里的 \G 翻成了 ^），其余锚点仍认整段文本
+        matcher.useAnchoringBounds(anchoring)
+        matcher.useTransparentBounds(true)
+        return if (matcher.find()) matcher.groups() else null
     }
 
     private fun Matcher.groups(): IntArray {
@@ -113,11 +121,18 @@ internal class EditorRegex(
     private val engine: EditorRegexEngine,
 ) {
     private val lock = Any()
-    private val compiled = arrayOfNulls<EditorCompiledRegex>(6)
-    private val attempted = BooleanArray(6)
+    // 读路径无锁：编译结果写进新的数组再整体换掉（单元素数组的写入对别的线程不可见）
+    @Volatile
+    private var compiled = arrayOfNulls<EditorCompiledRegex>(6)
+    @Volatile
+    private var attempted = BooleanArray(6)
     private val templateCache = HashMap<String, EditorCompiledRegex?>()
 
     val groupCount: Int get() = translated.groupCount
+
+    /** 译文里有没有 `\N` 占位符（`end` / `while` 要运行时填 begin 捕获到的文本）。 */
+    val hasBackrefs: Boolean = translated.kind == EditorRegexKind.TEMPLATE &&
+        hasEditorRegexBackrefs(translated.variant(false, EditorRegexMode.FREE))
 
     /** 翻不出来或编译失败的原因；可用时为 null。 */
     @Volatile
@@ -136,11 +151,50 @@ internal class EditorRegex(
         allowG: Boolean,
         captures: (Int) -> String?,
     ): IntArray? {
-        if (translated.kind != EditorRegexKind.TEMPLATE) return find(text, from, allowA, allowG)
+        if (!hasBackrefs) return find(text, from, allowA, allowG)
         if (translated.unsupported != null) return null
         return search(text, from, allowA, allowG) { mode ->
             template(fillEditorRegexTemplate(translated.variant(allowA, mode), captures))
         }
+    }
+
+    /** 只在 [pos] 处试一次，不往后搜（用与 [find] 同一份译文）。 */
+    fun matchHere(text: String, pos: Int, allowA: Boolean, allowG: Boolean): IntArray? {
+        if (translated.unsupported != null) return null
+        return tryAt(text, pos, allowA, allowG) { mode -> variant(allowA, mode) }
+    }
+
+    /** [matchHere] 的 `end` / `while` 版：占位符换成 begin 捕获到的文本。 */
+    fun matchHereWithCaptures(
+        text: String,
+        pos: Int,
+        allowA: Boolean,
+        allowG: Boolean,
+        captures: (Int) -> String?,
+    ): IntArray? {
+        if (!hasBackrefs) return matchHere(text, pos, allowA, allowG)
+        if (translated.unsupported != null) return null
+        return tryAt(text, pos, allowA, allowG) { mode ->
+            template(fillEditorRegexTemplate(translated.variant(allowA, mode), captures))
+        }
+    }
+
+    /** 与 [search] 挑的是同一份译文，只是把搜索钉在 [pos] 这一格上。 */
+    private inline fun tryAt(
+        text: String,
+        pos: Int,
+        allowA: Boolean,
+        allowG: Boolean,
+        compile: (EditorRegexMode) -> EditorCompiledRegex?,
+    ): IntArray? {
+        val start = pos.coerceIn(0, text.length)
+        val mode = when {
+            translated.gInLeadingLookbehind && allowG -> EditorRegexMode.START
+            translated.hasMatchAnchor && allowG -> EditorRegexMode.ANCHORED
+            else -> EditorRegexMode.FREE
+        }
+        val regex = compile(mode) ?: return null
+        return regex.matchAt(text, start, mode != EditorRegexMode.FREE)?.let { finish(it) }
     }
 
     /**
@@ -160,7 +214,7 @@ internal class EditorRegex(
     ): IntArray? {
         val start = from.coerceIn(0, text.length)
         if (translated.gInLeadingLookbehind && allowG) {
-            compile(EditorRegexMode.START)?.matchAt(text, start)?.let { return finish(it) }
+            compile(EditorRegexMode.START)?.matchAt(text, start, true)?.let { return finish(it) }
             val free = compile(EditorRegexMode.FREE) ?: return null
             var pos = start
             while (pos <= text.length) {
@@ -214,15 +268,22 @@ internal class EditorRegex(
 
     private fun variant(allowA: Boolean, mode: EditorRegexMode): EditorCompiledRegex? {
         val slot = (if (allowA) 1 else 0) + 2 * mode.ordinal
+        compiled[slot]?.let { return it }
+        if (attempted[slot]) return null
         synchronized(lock) {
             if (!attempted[slot]) {
-                attempted[slot] = true
-                compiled[slot] = try {
+                val result = try {
                     engine.compile(translated.variant(allowA, mode))
                 } catch (e: IllegalArgumentException) {
                     if (unsupported == null) unsupported = "编译失败：" + e.message
                     null
                 }
+                val nextCompiled = compiled.copyOf()
+                nextCompiled[slot] = result
+                compiled = nextCompiled
+                val nextAttempted = attempted.copyOf()
+                nextAttempted[slot] = true
+                attempted = nextAttempted
             }
             return compiled[slot]
         }
@@ -242,6 +303,22 @@ internal class EditorRegex(
     private companion object {
         const val TEMPLATE_CACHE_LIMIT = 128
     }
+}
+
+/** 译文里有没有 `\N` 占位符（`\\` 成对跳过，与 [fillEditorRegexTemplate] 同一套走法）。 */
+internal fun hasEditorRegexBackrefs(source: String): Boolean {
+    var i = 0
+    while (i + 1 < source.length) {
+        if (source[i] == '\\') {
+            if (source[i + 1] == '\\') {
+                i += 2
+                continue
+            }
+            if (source[i + 1].isDigit()) return true
+        }
+        i++
+    }
+    return false
 }
 
 /**
