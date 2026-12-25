@@ -471,6 +471,10 @@
     <string name="editor_encoding">Encoding</string>
     <string name="editor_encoding_auto">Auto-detect (%1$s)</string>
     <string name="editor_encoding_note">Changing the encoding re-reads the file from its source; unsaved changes will be lost.</string>
+    <string name="editor_encoding_lossy_title">Some characters do not fit this encoding</string>
+    <string name="editor_encoding_lossy">%1$d characters cannot be stored in %2$s and will be saved as question marks.</string>
+    <string name="editor_encoding_lossy_save">Save anyway</string>
+    <string name="editor_encoding_need_new_core">This build\'s core cannot save with the selected encoding yet. Save as UTF-8, or use a newer build.</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

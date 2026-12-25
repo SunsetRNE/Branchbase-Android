@@ -488,6 +488,10 @@
     <string name="editor_encoding">编码</string>
     <string name="editor_encoding_auto">自动识别（%1$s）</string>
     <string name="editor_encoding_note">换一种编码会从来源重新读取，未保存的改动会丢掉。</string>
+    <string name="editor_encoding_lossy_title">有字符存不进这种编码</string>
+    <string name="editor_encoding_lossy">%1$d 个字符在 %2$s 里存不下，保存后会变成问号。</string>
+    <string name="editor_encoding_lossy_save">仍然保存</string>
+    <string name="editor_encoding_need_new_core">这个安装包的内核还不能按所选编码保存。请先用 UTF-8 保存，或换新版本的安装包。</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

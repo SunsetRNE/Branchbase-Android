@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -553,6 +553,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 手动选过的编码跟着草稿旁挂的 `.enc` 留一份，恢复草稿时接着用；`.enc` 与 `.base` / `.remote` / `.eol` 一样不进待提交清单（成对判据 + 内容判据）。
    - 新增 3 个文案键（十份 strings.xml 与文案表）。钉子：`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。
    已知边界：换编码会丢掉未保存的改动（确认框里写明）；手动选过之后读入与重读都不再猜。
+
+㊲ **文本编辑器：指定保存的编码**（2026-12-25，versionCode 760）：
+   `versionCode` 759 → 760。
+   为什么：清单 §3.1 #5 —— 读入时认出的编码，保存时要原样写回去；否则打开一个 GBK 文件、随手改一个字，存下去就变成 UTF-8 了。
+   改了什么：
+   - `:editor` 的 `EditorEncoding` 加 `encode`：按给定编码出字节；存不下的字符（emoji 存进 GBK 之类）换成该编码的替换字节并数出来；源文件带 BOM 就还带。
+   - 文件页三条提交路（单文件 PUT、批量 commitFiles、本地工作树）都先出字节再提交；批量里别的草稿按它自己旁挂的 `.enc` 存。
+   - 远端两条路加了 Rust 桥入口 `put_contents_b64` / `commit_files_b64`（正文已经是 base64；GBK 之类的字节塞不进 JNI 字符串）。纯 UTF-8 且不带 BOM 的正文仍走原来的字符串入口。**本机编的 debug 包带的还是旧 `.so`**：走 base64 时会拿到「内核还不能按所选编码保存」的提示，不崩；要真机验证非 UTF-8 的远端保存，得用 CI 重新编出内核的包。
+   - 有字符在所选编码里存不下时先弹确认（「N 个字符在 GBK 里存不下，保存后会变成问号」），点了「仍然保存」才继续。
+   - 新增 4 个文案键（十份 strings.xml 与文案表）。钉子：`EditorEncodingTest` +4、`FileEditorWiringTest` 改判据 +1。
+   已知边界：BOM 只在 UTF-8 / UTF-16LE / UTF-16BE 下补，其余编码一律不补；远端保存依赖新内核（见上）。
 
 ### 2.3.4
 
@@ -5775,7 +5786,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：759 → 424）
+## 三、`versionCode` 流水（当前：760 → 424）
+
+- **760**：**文本编辑器指定保存的编码** —— `EditorEncoding.encode` 按给定编码出字节（存不下的字符数出来、源文件带 BOM 就还带）；文件页三条提交路都先出字节再提交，批量里别的草稿按它自己旁挂的 `.enc` 存；远端两条路加了 Rust 桥入口 `put_contents_b64` / `commit_files_b64`（纯 UTF-8 仍走原字符串入口；旧 `.so` 走 base64 时给一句提示，不崩）；存不下的字符先弹确认。钉子：`EditorEncodingTest` +4、`FileEditorWiringTest` 改判据 +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊲。
 
 - **759**：**文本编辑器指定编码重新加载** —— 副栏的编码可点、「更多」列表加「编码」：弹窗里「自动识别（当前 X）」+ 25 种编码；选一种就以用户的为准并从来源重读（复用 756 的重新加载，有改动先问，新文件与重读进行中不接）；手动选过的编码跟着草稿旁挂的 `.enc` 留一份。钉子：`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊱。
 

@@ -449,6 +449,10 @@
     <string name="editor_encoding">الترميز</string>
     <string name="editor_encoding_auto">اكتشاف تلقائي (%1$s)</string>
     <string name="editor_encoding_note">عند تغيير الترميز يُعاد قراءة الملف من المصدر، وستُفقد التغييرات غير المحفوظة.</string>
+    <string name="editor_encoding_lossy_title">بعض المحارف لا تتسع في هذا الترميز</string>
+    <string name="editor_encoding_lossy">لا يمكن حفظ %1$d محرف بترميز %2$s، وستتحول إلى علامات استفهام عند الحفظ.</string>
+    <string name="editor_encoding_lossy_save">احفظ على أي حال</string>
+    <string name="editor_encoding_need_new_core">نواة هذه النسخة لا تستطيع الحفظ بالترميز المحدد بعد. احفظ بترميز UTF-8 أو استخدم نسخة أحدث.</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

@@ -449,6 +449,10 @@
     <string name="editor_encoding">文字コード</string>
     <string name="editor_encoding_auto">自動判定（%1$s）</string>
     <string name="editor_encoding_note">文字コードを変更すると、取得元から再読み込みします。保存されていない変更は失われます。</string>
+    <string name="editor_encoding_lossy_title">この文字コードで保存できない文字があります</string>
+    <string name="editor_encoding_lossy">%1$d 個の文字は %2$s では保存できず、保存すると疑問符になります。</string>
+    <string name="editor_encoding_lossy_save">そのまま保存</string>
+    <string name="editor_encoding_need_new_core">このインストール版のコアはまだ選択した文字コードでの保存に対応していません。UTF-8 で保存するか、新しいバージョンのインストール版をお使いください。</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>

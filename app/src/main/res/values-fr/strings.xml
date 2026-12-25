@@ -449,6 +449,10 @@
     <string name="editor_encoding">Encodage</string>
     <string name="editor_encoding_auto">Détection automatique (%1$s)</string>
     <string name="editor_encoding_note">Changer l\'encodage relit le fichier depuis la source ; les modifications non enregistrées seront perdues.</string>
+    <string name="editor_encoding_lossy_title">Certains caractères ne rentrent pas dans cet encodage</string>
+    <string name="editor_encoding_lossy">%1$d caractères ne peuvent pas être enregistrés en %2$s et seront remplacés par des points d\'interrogation.</string>
+    <string name="editor_encoding_lossy_save">Enregistrer quand même</string>
+    <string name="editor_encoding_need_new_core">Le noyau de cette version ne permet pas encore d\'enregistrer avec l\'encodage sélectionné. Enregistrez en UTF-8 ou utilisez une version plus récente.</string>
     <string name="label_system_notifications">Notifications système</string>
     <string name="nav_account">Compte</string>
     <string name="label_current">Actuel</string>

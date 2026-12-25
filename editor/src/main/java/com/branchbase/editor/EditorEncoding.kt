@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -49,6 +50,60 @@ object EditorEncoding {
      * 开头的 BOM 去掉。
      */
     fun decode(bytes: ByteArray, charset: Charset): String = stripBom(String(bytes, charset))
+
+    /** 编码后的字节（[encode] 的结果）。 */
+    class Encoded(
+        val bytes: ByteArray,
+        /** 存不下、被换成了替换字节（多数编码是 `?`）的字符数。 */
+        val unmappable: Int,
+        /** 字节就是纯 UTF-8（不带 BOM）—— 这种正文可以当字符串走老路。 */
+        val plainUtf8: Boolean,
+    )
+
+    /** 这种编码的 BOM 字节；没有 BOM 的编码返回 null。 */
+    fun bomBytes(charset: Charset): ByteArray? = when (charset) {
+        Charsets.UTF_8 -> byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        Charsets.UTF_16LE -> byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+        Charsets.UTF_16BE -> byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+        else -> null
+    }
+
+    /**
+     * 按 [charset] 把 [text] 编成字节（保存时用）。
+     *
+     * - 存不下的字符（emoji 存进 GBK 之类）不抛异常：换成该编码自己的替换字节，并数进 [Encoded.unmappable] ——
+     *   调用方据此先问用户一句，别悄悄把字改掉。
+     * - [bom] 为真且编码是 UTF-8 / UTF-16LE / UTF-16BE 时，开头补上对应的 BOM（源文件带，存回去还带）。
+     */
+    fun encode(text: String, charset: Charset, bom: Boolean = false): Encoded {
+        // 数「存不下的字符」必须用「报错」的编码器：设成「替换」的话 canEncode 永远返回 true
+        val probe = charset.newEncoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        var unmappable = 0
+        var i = 0
+        while (i < text.length) {
+            val size = Character.charCount(text.codePointAt(i))
+            if (!probe.canEncode(text.subSequence(i, i + size))) unmappable++
+            i += size
+        }
+        val encoder = charset.newEncoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .onUnmappableCharacter(CodingErrorAction.REPLACE)
+        val out = ByteBuffer.allocate((text.length * encoder.maxBytesPerChar()).toInt() + 8)
+        val result = encoder.encode(CharBuffer.wrap(text), out, true)
+        check(!result.isOverflow) { "编码缓冲区不够" }
+        encoder.flush(out)
+        out.flip()
+        val body = ByteArray(out.remaining())
+        out.get(body)
+        val prefix = if (bom) bomBytes(charset) else null
+        return Encoded(
+            bytes = if (prefix == null) body else prefix + body,
+            unmappable = unmappable,
+            plainUtf8 = charset == Charsets.UTF_8 && prefix == null,
+        )
+    }
 
     /** 去掉开头的 BOM（U+FEFF）。 */
     fun stripBom(text: String): String = if (text.startsWith("\uFEFF")) text.substring(1) else text

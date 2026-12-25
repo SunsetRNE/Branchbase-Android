@@ -282,11 +282,11 @@ class FileEditorWiringTest {
             "readLocalFileBytes(repoDir, path)?.let { adoptBytes(it) }",
             "if (!eolTouched) eol = EditorEol.detect(raw)",
             "return EditorEol.normalize(raw)",
-            // 三条提交路
-            "val text = EditorEol.apply(draft, eol)",
+            // 三条提交路（760 起都先出字节：换行符 + 编码）
+            "return EditorEncoding.encode(EditorEol.apply(text, eol), charset, bom)",
             "RustBridge.putContents(host, token, owner, repo, path, message, text, sha, ref)",
-            "target.writeText(EditorEol.apply(draft, eol))",
-            "EditorEol.apply(it, loadEolOf(File(root, rel)))",
+            "target.writeBytes(encoded.bytes)",
+            "encodeForSave(it, loadEncOf(draftOnDisk) ?: \"UTF-8\", bom = false)",
             // 界面
             "R.string.editor_eol",
             "FileEditorEolDialog(",
@@ -330,6 +330,33 @@ class FileEditorWiringTest {
             // 手动选过的编码跟着草稿留一份
             "if (encodingTouched) draftEncFile().writeText(encoding)",
             "loadDraftEnc()?.let { restored ->",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
+    @Test
+    fun `保存按所选编码出字节，存不下的字符先问`() {
+        val text = source(viewerPath)
+        listOf(
+            // 源文件带 BOM 就还带
+            "hadBom = EditorEncoding.bomCharset(bytes) != null",
+            "return EditorEncoding.encode(EditorEol.apply(text, eol), charset, bom)",
+            // 纯 UTF-8 走老路（字符串），带 BOM 或别的编码走 base64
+            "if (encoded.plainUtf8) {",
+            "RustBridge.putContentsB64(host, token, owner, repo, path, message, Base64.encodeToString(encoded.bytes, Base64.NO_WRAP), sha, ref)",
+            "RustBridge.commitFilesB64(host, token, owner, repo, ref, message, b64)",
+            "target.writeBytes(encoded.bytes)",
+            // 旧 .so 没有那两个符号：给一句人话，不崩
+            "if (result == RustBridge.NATIVE_MISSING) {",
+            "R.string.editor_encoding_need_new_core",
+            // 存不下的字符先问
+            "if (encoded.unmappable > 0) {",
+            "confirmLossy(encoded.unmappable, encoding) { commitSingle(message, encoded) }",
+            "R.string.editor_encoding_lossy_title",
+            "R.string.editor_encoding_lossy",
+            "R.string.editor_encoding_lossy_save",
+            // 批量里别的草稿按它自己旁挂的 .enc 存，提交成功后一并清掉
+            "loadEncOf(draftOnDisk) ?: \"UTF-8\"",
+            "f.sidecar(DRAFT_ENC_SUFFIX).delete()",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 

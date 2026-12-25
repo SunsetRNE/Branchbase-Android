@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import java.nio.charset.Charset
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,6 +107,53 @@ class EditorEncodingTest {
         assertTrue(EditorEncoding.isUtf8(utf16))
         assertTrue(EditorEncoding.hasManyNulBytes(utf16))
         assertEquals("UTF-16LE", EditorEncoding.guess(utf16, listOf(EncodingCandidate("UTF-16LE", 100))))
+    }
+
+    @Test
+    fun `按给定编码编码，解码回来一样`() {
+        val encoded = EditorEncoding.encode("中文 abc\n", gbk)
+        assertEquals(0, encoded.unmappable)
+        assertArrayEquals("中文 abc\n".toByteArray(gbk), encoded.bytes)
+        assertEquals("中文 abc\n", EditorEncoding.decode(encoded.bytes, gbk))
+        assertFalse("GBK 不是纯 UTF-8", encoded.plainUtf8)
+    }
+
+    @Test
+    fun `纯 UTF-8 不带 BOM 才算 plainUtf8`() {
+        val plain = EditorEncoding.encode("abc", Charsets.UTF_8)
+        assertTrue(plain.plainUtf8)
+        assertEquals("abc", String(plain.bytes, Charsets.UTF_8))
+        val withBom = EditorEncoding.encode("abc", Charsets.UTF_8, bom = true)
+        assertFalse("带 BOM 就不能当字符串直接发", withBom.plainUtf8)
+        assertArrayEquals(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "abc".toByteArray(), withBom.bytes)
+        // 读回来 BOM 会被去掉
+        assertEquals("abc", EditorEncoding.decode(withBom.bytes, Charsets.UTF_8))
+    }
+
+    @Test
+    fun `UTF-16 带 BOM，GBK 不补 BOM`() {
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "A".toByteArray(Charsets.UTF_16LE),
+            EditorEncoding.encode("A", Charsets.UTF_16LE, bom = true).bytes,
+        )
+        assertArrayEquals(
+            byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "A".toByteArray(Charsets.UTF_16BE),
+            EditorEncoding.encode("A", Charsets.UTF_16BE, bom = true).bytes,
+        )
+        assertArrayEquals("中文".toByteArray(gbk), EditorEncoding.encode("中文", gbk, bom = true).bytes)
+        assertNull(EditorEncoding.bomBytes(gbk))
+    }
+
+    @Test
+    fun `存不下的字符换成替换字节并数出来`() {
+        // emoji 存不进 GBK：一个字符（代理对算一个），不是两个
+        val encoded = EditorEncoding.encode("中😀文", gbk)
+        assertEquals(1, encoded.unmappable)
+        assertEquals(5, encoded.bytes.size)
+        assertEquals("中?文", EditorEncoding.decode(encoded.bytes, gbk))
+        // 能存下的编码不数
+        assertEquals(0, EditorEncoding.encode("中😀文", Charsets.UTF_8).unmappable)
+        assertEquals(0, EditorEncoding.encode("", gbk).unmappable)
     }
 
     @Test

@@ -221,6 +221,27 @@ impl GitHubApi {
     ) -> Result<String> {
         use base64::Engine;
         let content_b64 = base64::engine::general_purpose::STANDARD.encode(content.as_bytes());
+        self.put_contents_b64(owner, repo, path, message, &content_b64, sha, branch)
+            .await
+    }
+
+    /// 同 [Self::put_contents]，但 `content_b64` 是**已经编好的 base64**。
+    ///
+    /// 文本编辑器按所选编码保存（versionCode 760）时走这里：GBK 之类的字节塞不进 JNI 的字符串，
+    /// 只能在 Kotlin 侧先编成 base64 再传过来。
+    // 参数与 REST 端点 / JNI 签名一一对应（拆成结构体只会多一层无意义的构造），
+    // 这是风格 lint，不影响行为。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn put_contents_b64(
+        &self,
+        owner: &str,
+        repo: &str,
+        path: &str,
+        message: &str,
+        content_b64: &str,
+        sha: &str,
+        branch: &str,
+    ) -> Result<String> {
         let mut body = serde_json::json!({
             "message": message,
             "content": content_b64,
@@ -257,6 +278,30 @@ impl GitHubApi {
         files: &[(String, String)],
     ) -> Result<String> {
         use base64::Engine;
+        let encoded: Vec<(String, String)> = files
+            .iter()
+            .map(|(path, content)| {
+                (
+                    path.clone(),
+                    base64::engine::general_purpose::STANDARD.encode(content.as_bytes()),
+                )
+            })
+            .collect();
+        self.commit_files_b64(owner, repo, branch, message, &encoded)
+            .await
+    }
+
+    /// 同 [Self::commit_files]，但 `files` 的第二项是**已经编好的 base64**。
+    ///
+    /// 文本编辑器按所选编码保存（versionCode 760）时走这里，理由同 [Self::put_contents_b64]。
+    pub async fn commit_files_b64(
+        &self,
+        owner: &str,
+        repo: &str,
+        branch: &str,
+        message: &str,
+        files: &[(String, String)],
+    ) -> Result<String> {
         if files.is_empty() {
             return Err(CoreError::Other("没有要提交的文件".into()));
         }
@@ -289,9 +334,9 @@ impl GitHubApi {
 
         // 3) 每个文件一个 blob
         let mut tree_entries = Vec::with_capacity(files.len());
-        for (path, content) in files {
+        for (path, content_b64) in files {
             let blob_body = serde_json::json!({
-                "content": base64::engine::general_purpose::STANDARD.encode(content.as_bytes()),
+                "content": content_b64,
                 "encoding": "base64",
             });
             let blob_json = self

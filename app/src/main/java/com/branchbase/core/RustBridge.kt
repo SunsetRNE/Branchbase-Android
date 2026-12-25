@@ -352,6 +352,30 @@ object RustBridge {
         filesJson: String
     ): String
 
+    // 下面两个是 versionCode 760 才有的：正文按所选编码出字节后已经是 base64（GBK 之类塞不进 JNI 字符串）。
+    // 本机编的 debug 包带的还是 CI 上一次产出的 `.so`，里面没有这两个符号 —— 包装里接住，别崩。
+    private external fun nativePutContentsB64(
+        host: String,
+        token: String,
+        owner: String,
+        repo: String,
+        path: String,
+        message: String,
+        contentB64: String,
+        sha: String,
+        branch: String
+    ): String
+
+    private external fun nativeCommitFilesB64(
+        host: String,
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        message: String,
+        filesJson: String
+    ): String
+
     // ── 决策页面支持（PR 对比 / 提交准备 / 同步决策） ──
 
     private external fun nativeGitStatus(dir: String): String
@@ -1349,6 +1373,62 @@ object RustBridge {
             }
         }.toString()
         return api(host, token) { t -> nativeCommitFiles(host, t, owner, repo, branch, message, json) }.ifBlank { null }
+    }
+
+    /**
+     * 旧 `.so` 里没有「正文按字节」那两个符号时，[putContentsB64] / [commitFilesB64] 的返回串。
+     *
+     * 调用方据此给一句人话（「这个安装包的内核还不能按所选编码保存」），别把 `UnsatisfiedLinkError` 抛给用户。
+     */
+    const val NATIVE_MISSING = "ERROR:NATIVE_MISSING"
+
+    /**
+     * 同 [putContents]，但正文是**已经编好的 base64**（Kotlin 侧按所选编码出的字节）。
+     *
+     * 旧 `.so` 没有这个符号：返回 [NATIVE_MISSING]。
+     */
+    suspend fun putContentsB64(
+        host: String,
+        token: String,
+        owner: String,
+        repo: String,
+        path: String,
+        message: String,
+        contentB64: String,
+        sha: String = "",
+        branch: String = ""
+    ): String? = try {
+        api(host, token) { t ->
+            nativePutContentsB64(host, t, owner, repo, path, message, contentB64, sha, branch)
+        }.ifBlank { null }
+    } catch (e: UnsatisfiedLinkError) {
+        NATIVE_MISSING
+    }
+
+    /**
+     * 同 [commitFiles]，但每个文件的内容是**已经编好的 base64**。
+     *
+     * 旧 `.so` 没有这个符号：返回 [NATIVE_MISSING]。
+     */
+    suspend fun commitFilesB64(
+        host: String,
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        message: String,
+        files: List<Pair<String, String>>,
+    ): String? {
+        val json = org.json.JSONArray().apply {
+            files.forEach { (path, contentB64) ->
+                put(org.json.JSONObject().put("path", path).put("contentB64", contentB64))
+            }
+        }.toString()
+        return try {
+            api(host, token) { t -> nativeCommitFilesB64(host, t, owner, repo, branch, message, json) }.ifBlank { null }
+        } catch (e: UnsatisfiedLinkError) {
+            NATIVE_MISSING
+        }
     }
 
     // ── 决策页面支持（PR 对比 / 提交准备 / 同步决策；native 符号缺失时优雅降级） ──

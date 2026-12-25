@@ -449,6 +449,10 @@
     <string name="editor_encoding">인코딩</string>
     <string name="editor_encoding_auto">자동 감지(%1$s)</string>
     <string name="editor_encoding_note">인코딩을 변경하면 원본에서 다시 읽어옵니다. 저장하지 않은 변경 사항은 사라집니다.</string>
+    <string name="editor_encoding_lossy_title">이 인코딩으로 저장할 수 없는 문자가 있습니다</string>
+    <string name="editor_encoding_lossy">%1$d개의 문자는 %2$s에 저장할 수 없어 저장하면 물음표로 바뀝니다.</string>
+    <string name="editor_encoding_lossy_save">그래도 저장</string>
+    <string name="editor_encoding_need_new_core">이 설치 패키지의 코어는 아직 선택한 인코딩으로 저장할 수 없습니다. UTF-8로 저장하거나 새 버전의 설치 패키지를 사용하세요.</string>
     <string name="label_system_notifications">시스템 알림</string>
     <string name="nav_account">계정</string>
     <string name="label_current">현재</string>

@@ -449,6 +449,10 @@
     <string name="editor_encoding">編碼</string>
     <string name="editor_encoding_auto">自動辨識（%1$s）</string>
     <string name="editor_encoding_note">換一種編碼會從來源重新讀取，未儲存的變更會遺失。</string>
+    <string name="editor_encoding_lossy_title">有字元存不進這種編碼</string>
+    <string name="editor_encoding_lossy">%1$d 個字元在 %2$s 裡存不下，儲存後會變成問號。</string>
+    <string name="editor_encoding_lossy_save">仍然儲存</string>
+    <string name="editor_encoding_need_new_core">這個安裝包的內核還不能按所選編碼儲存。請先用 UTF-8 儲存，或換新版本的安裝包。</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

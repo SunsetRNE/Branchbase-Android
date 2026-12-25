@@ -109,6 +109,7 @@ import com.branchbase.uikit.resolve
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.theme.Primer
+import android.util.Base64
 import android.widget.Toast
 import java.io.File
 import kotlin.math.roundToInt
@@ -278,11 +279,16 @@ fun FileViewerScreen(
     var encoding by remember(path) { mutableStateOf("UTF-8") }
     var encodingTouched by remember(path) { mutableStateOf(false) }
     var showEncodingPicker by remember { mutableStateOf(false) }
+    /** 源文件开头带不带 BOM（760）：存回去时还带。 */
+    var hadBom by remember(path) { mutableStateOf(false) }
+    /** 有字符在所选编码里存不下：先问一句，用户点了「仍然保存」才继续（760）。 */
+    var lossySave by remember { mutableStateOf<LossySave?>(null) }
     /** 选好编码、还没确认丢掉改动的那个："" = 没有，[ENCODING_AUTO] = 自动识别，别的就是编码名。 */
     var pendingEncoding by remember(path) { mutableStateOf("") }
 
     /** 读进来的字节 → 编辑器里的正文：按编码解码（用户没选过就先猜），再认换行符。 */
     fun adoptBytes(bytes: ByteArray): String {
+        hadBom = EditorEncoding.bomCharset(bytes) != null
         if (!encodingTouched) encoding = EditorEncoding.guess(bytes, EditorEncodingDetector.detect(bytes))
         val charset = EditorEncoding.charsetOrNull(encoding) ?: Charsets.UTF_8
         return adopt(EditorEncoding.decode(bytes, charset))
@@ -440,6 +446,11 @@ fun FileViewerScreen(
     /** 草稿旁挂的编码；没有、或本机不认这个名字返回 null（调用方据此判断要不要「以用户的为准」）。 */
     fun loadDraftEnc(): String? =
         runCatching { draftEncFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
+            ?.takeIf { EditorEncoding.isSupported(it) }
+
+    /** 某一份草稿写回时该用的编码：旁挂文件里记着的；没有（或本机不认）返回 null，调用方按 UTF-8 存。 */
+    fun loadEncOf(draft: File): String? =
+        runCatching { draft.sidecar(DRAFT_ENC_SUFFIX).takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
             ?.takeIf { EditorEncoding.isSupported(it) }
 
     /** 某一份草稿写回时该用的换行符：旁挂文件里记着的；没有就是 LF。 */
@@ -783,6 +794,81 @@ fun FileViewerScreen(
         if (loadDraftBaseSha() != null) saveDraftBaseSha(fresh)
     }
 
+    /** 这个文件保存时出的字节：换行符按所选写回，编码按 [name]、带不带 BOM 按 [bom]（760）。 */
+    fun encodeForSave(text: String, name: String, bom: Boolean): EditorEncoding.Encoded {
+        val charset = EditorEncoding.charsetOrNull(name) ?: Charsets.UTF_8
+        return EditorEncoding.encode(EditorEol.apply(text, eol), charset, bom)
+    }
+
+    /** 有字符在 [encodingName] 里存不下：弹确认框，用户点了「仍然保存」才 [proceed]。 */
+    fun confirmLossy(count: Int, encodingName: String, proceed: () -> Unit) {
+        lossySave = LossySave(count, encodingName, proceed)
+    }
+
+    /** [doBatchCommit] 出了字节、确认过存不下的字符之后的那一段。 */
+    fun commitBatch(message: String, encoded: List<Pair<String, EditorEncoding.Encoded>>) {
+        scope.launch {
+            submitting = true
+            feedback = null
+            val root = draftRoot()
+            val taskId = com.branchbase.ui.task.TaskStore.start(
+                context,
+                com.branchbase.ui.task.TaskKind.COMMIT,
+                context.getString(R.string.label_commit_files_to, encoded.size, owner, repo),
+            )
+            // 全是纯 UTF-8 就走老路（字符串）；带 BOM 或有别的编码就走 base64（760）
+            val result = if (encoded.all { it.second.plainUtf8 }) {
+                val files = encoded.map { (rel, bytes) -> rel to String(bytes.bytes, Charsets.UTF_8) }
+                RustBridge.commitFiles(host, token, owner, repo, ref, message, files)
+            } else {
+                val b64 = encoded.map { (rel, bytes) -> rel to Base64.encodeToString(bytes.bytes, Base64.NO_WRAP) }
+                RustBridge.commitFilesB64(host, token, owner, repo, ref, message, b64)
+            }
+            if (result == RustBridge.NATIVE_MISSING) {
+                val reason = context.getString(R.string.editor_encoding_need_new_core)
+                com.branchbase.ui.task.TaskStore.fail(context, taskId, reason)
+                feedback = Feedback(reason, ok = false)
+            } else if (result != null && !result.startsWith("ERROR:")) {
+                com.branchbase.ui.task.TaskStore.success(
+                    context, taskId, context.getString(R.string.state_committed_files_sha, encoded.size, result.take(7)),
+                )
+                // 提交成功的草稿清理掉（含旁挂的 `.base` / `.remote`，见 [stagedDraftPaths]）
+                encoded.forEach { (rel, _) ->
+                    val f = File(root, rel)
+                    runCatching {
+                        f.delete()
+                        f.sidecar(DRAFT_BASE_SUFFIX).delete()
+                        f.sidecar(DRAFT_REMOTE_SUFFIX).delete()
+                        f.sidecar(DRAFT_EOL_SUFFIX).delete()
+                        f.sidecar(DRAFT_ENC_SUFFIX).delete()
+                    }
+                }
+                // 远端内容已变：本次提交涉及的每个文件都失效缓存（当前文件也在 files 里），
+                // 否则提交后返回再进来还是旧内容（TTL 10 分钟）
+                val manager = cacheManager()
+                encoded.forEach { (rel, _) -> manager.delete(fileCacheKey(rel)) }
+                if (encoded.any { it.first == path }) {
+                    content = draft
+                    // 批量提交只回一个 commit sha（没有单个文件的 blob sha）：本次动到了当前文件，
+                    // 就按新 ref 重读一次 blob sha。不刷新的话，提交后再点「编辑」保存会拿旧 sha
+                    // 去 PUT，GitHub 直接 409（「sha 不匹配」）—— 与单文件那条路同一个坑。
+                    refreshBlobSha()
+                    if (isNew) {
+                        isNew = false
+                        onCreated(path)
+                    }
+                }
+                feedback = Feedback(context.getString(R.string.state_committed_files_only, encoded.size), ok = true)
+            } else {
+                val reason = result?.removePrefix("ERROR:") ?: context.getString(R.string.error_commit_failed)
+                val localized = context.engineErrorOrRaw(reason)
+                com.branchbase.ui.task.TaskStore.fail(context, taskId, localized)
+                feedback = Feedback(context.getString(R.string.error_commit_failed_reason, localized), ok = false)
+            }
+            submitting = false
+        }
+    }
+
     /**
      * 多文件模式：一次提交多个文件（Git Data API，只产生一个 commit）。
      *
@@ -797,89 +883,51 @@ fun FileViewerScreen(
                 page = FilePage.Conflict(local = draft, remote = remote)
                 return@launch
             }
-            submitting = true
-            feedback = null
             val root = draftRoot()
-            val files = selectedPaths.mapNotNull { rel ->
-                // 新文件以内存里的草稿为准（空文件也照收），不等防抖落盘
-                val text = if (rel == path && (draft.isNotBlank() || isNew)) {
-                    // 草稿里都是 \n：保存时按这个文件的换行符写回
-                    EditorEol.apply(draft, eol)
-                } else {
-                    runCatching { File(root, rel).takeIf { it.exists() }?.readText() }.getOrNull()
-                        ?.let { EditorEol.apply(it, loadEolOf(File(root, rel))) }
+            // 出字节要扫全文：放到 Default 上，别压在主线程（760）
+            val encoded = withContext(Dispatchers.Default) {
+                selectedPaths.mapNotNull { rel ->
+                    val draftOnDisk = File(root, rel)
+                    if (rel == path && (draft.isNotBlank() || isNew)) {
+                        // 新文件以内存里的草稿为准（空文件也照收），不等防抖落盘
+                        rel to encodeForSave(draft, encoding, hadBom)
+                    } else {
+                        runCatching { draftOnDisk.takeIf { it.exists() }?.readText() }.getOrNull()
+                            ?.let { rel to encodeForSave(it, loadEncOf(draftOnDisk) ?: "UTF-8", bom = false) }
+                    }
                 }
-                text?.let { rel to it }
             }
-            if (files.isEmpty()) {
+            if (encoded.isEmpty()) {
                 feedback = Feedback(context.getString(R.string.error_nothing_to_commit_content), ok = false)
-                submitting = false
                 return@launch
             }
-
-            val taskId = com.branchbase.ui.task.TaskStore.start(
-                context,
-                com.branchbase.ui.task.TaskKind.COMMIT,
-                context.getString(R.string.label_commit_files_to, files.size, owner, repo),
-            )
-            val result = RustBridge.commitFiles(host, token, owner, repo, ref, message, files)
-            if (result != null && !result.startsWith("ERROR:")) {
-                com.branchbase.ui.task.TaskStore.success(
-                    context, taskId, context.getString(R.string.state_committed_files_sha, files.size, result.take(7)),
-                )
-                // 提交成功的草稿清理掉（含旁挂的 `.base` / `.remote`，见 [stagedDraftPaths]）
-                files.forEach { (rel, _) ->
-                    val f = File(root, rel)
-                    runCatching {
-                        f.delete()
-                        f.sidecar(DRAFT_BASE_SUFFIX).delete()
-                        f.sidecar(DRAFT_REMOTE_SUFFIX).delete()
-                        f.sidecar(DRAFT_EOL_SUFFIX).delete()
-                    }
-                }
-                // 远端内容已变：本次提交涉及的每个文件都失效缓存（当前文件也在 files 里），
-                // 否则提交后返回再进来还是旧内容（TTL 10 分钟）
-                val manager = cacheManager()
-                files.forEach { (rel, _) -> manager.delete(fileCacheKey(rel)) }
-                if (files.any { it.first == path }) {
-                    content = draft
-                    // 批量提交只回一个 commit sha（没有单个文件的 blob sha）：本次动到了当前文件，
-                    // 就按新 ref 重读一次 blob sha。不刷新的话，提交后再点「编辑」保存会拿旧 sha
-                    // 去 PUT，GitHub 直接 409（「sha 不匹配」）—— 与单文件那条路同一个坑。
-                    refreshBlobSha()
-                    if (isNew) {
-                        isNew = false
-                        onCreated(path)
-                    }
-                }
-                feedback = Feedback(context.getString(R.string.state_committed_files_only, files.size), ok = true)
-            } else {
-                val reason = result?.removePrefix("ERROR:") ?: context.getString(R.string.error_commit_failed)
-                val localized = context.engineErrorOrRaw(reason)
-                com.branchbase.ui.task.TaskStore.fail(context, taskId, localized)
-                feedback = Feedback(context.getString(R.string.error_commit_failed_reason, localized), ok = false)
+            // 有字符在所选编码里存不下：先问一句，别悄悄把字改掉
+            encoded.firstOrNull { it.second.unmappable > 0 }?.let { (rel, bytes) ->
+                val name = if (rel == path) encoding else loadEncOf(File(root, rel)) ?: "UTF-8"
+                confirmLossy(bytes.unmappable, name) { commitBatch(message, encoded) }
+                return@launch
             }
-            submitting = false
+            commitBatch(message, encoded)
         }
     }
 
-    // 提交（①单文件提交 PUT contents）
-    fun doCommitSingle(message: String) {
-        pendingMessage = message
-        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+    /** [doCommitSingle] 过了冲突检测、出了字节之后的那一段（存不下的字符确认后也走这里）。 */
+    fun commitSingle(message: String, encoded: EditorEncoding.Encoded) {
         scope.launch {
-            // 离线冲突检测：远端已变 → 冲突决策页（P2-4）
-            detectRemoteChange()?.let { remote ->
-                page = FilePage.Conflict(local = draft, remote = remote)
-                return@launch
-            }
             submitting = true
             feedback = null
             val taskId = com.branchbase.ui.task.TaskStore.start(context, com.branchbase.ui.task.TaskKind.COMMIT, context.getString(R.string.label_commit_path, path))
-            // 草稿里都是 \n：保存时按这个文件的换行符写回
-            val text = EditorEol.apply(draft, eol)
-            val result = RustBridge.putContents(host, token, owner, repo, path, message, text, sha, ref)
-            if (result != null && !result.startsWith("ERROR:")) {
+            val result = if (encoded.plainUtf8) {
+                val text = String(encoded.bytes, Charsets.UTF_8)
+                RustBridge.putContents(host, token, owner, repo, path, message, text, sha, ref)
+            } else {
+                RustBridge.putContentsB64(host, token, owner, repo, path, message, Base64.encodeToString(encoded.bytes, Base64.NO_WRAP), sha, ref)
+            }
+            if (result == RustBridge.NATIVE_MISSING) {
+                val reason = context.getString(R.string.editor_encoding_need_new_core)
+                com.branchbase.ui.task.TaskStore.fail(context, taskId, reason)
+                feedback = Feedback(reason, ok = false)
+            } else if (result != null && !result.startsWith("ERROR:")) {
                 com.branchbase.ui.task.TaskStore.success(context, taskId, context.getString(R.string.state_put_contents_ok))
             } else {
                 com.branchbase.ui.task.TaskStore.fail(
@@ -889,7 +937,9 @@ fun FileViewerScreen(
                 )
             }
             submitting = false
-            if (result != null && !result.startsWith("ERROR:")) {
+            if (result == RustBridge.NATIVE_MISSING) {
+                // 上面已经给过原因（旧内核存不了所选编码），别用通用的「提交失败」盖掉
+            } else if (result != null && !result.startsWith("ERROR:")) {
                 // 回写新 blob sha：PUT 的响应里就带着它。不回写的话，「编辑 → 保存 → 再编辑 → 保存」
                 // 第二次会拿**提交前**的 sha 去 PUT，GitHub 回 409（sha 不匹配），用户看到的是
                 // 「第二次编辑保存永远失败」。解析不出来时退回一次 GET，不把旧 sha 留在手里。
@@ -907,6 +957,26 @@ fun FileViewerScreen(
             } else {
                 feedback = Feedback(context.getString(R.string.error_commit_failed), ok = false)
             }
+        }
+    }
+
+    // 提交（①单文件提交 PUT contents）
+    fun doCommitSingle(message: String) {
+        pendingMessage = message
+        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+        scope.launch {
+            // 离线冲突检测：远端已变 → 冲突决策页（P2-4）
+            detectRemoteChange()?.let { remote ->
+                page = FilePage.Conflict(local = draft, remote = remote)
+                return@launch
+            }
+            // 按这个文件的编码出字节（760）：带 BOM 或不是 UTF-8 就得走 base64 那条路
+            val encoded = withContext(Dispatchers.Default) { encodeForSave(draft, encoding, hadBom) }
+            if (encoded.unmappable > 0) {
+                confirmLossy(encoded.unmappable, encoding) { commitSingle(message, encoded) }
+                return@launch
+            }
+            commitSingle(message, encoded)
         }
     }
 
@@ -949,12 +1019,8 @@ fun FileViewerScreen(
         }
     }
 
-    // 提交（③本地 git：写入工作树 + 身份检查 + commit）
-    fun doLocalCommit(message: String) {
-        pendingMessage = message
-        // 与单文件/多文件路径保持一致：提交信息必填。
-        // （此前缺校验，libgit2 允许空 message，会推出一个 subject 为空的提交）
-        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+    /** [doLocalCommit] 出了字节之后的那一段：写工作树 + 身份检查 + commit。 */
+    fun commitLocal(message: String, encoded: EditorEncoding.Encoded) {
         scope.launch {
             // 按账号隔离、按 `owner/repo` 分目录（此前硬编码 repos/{owner}/{repo}，
             // 只在 owner == login 时恰好成立，换别人的仓库会找不到；后来是 repos/{login}/{repo}，
@@ -966,7 +1032,7 @@ fun FileViewerScreen(
             }
             val target = File(repoDir, path)
             val wrote = withContext(Dispatchers.IO) {
-                runCatching { target.parentFile?.mkdirs(); target.writeText(EditorEol.apply(draft, eol)); true }.getOrDefault(false)
+                runCatching { target.parentFile?.mkdirs(); target.writeBytes(encoded.bytes); true }.getOrDefault(false)
             }
             if (!wrote) { feedback = Feedback(context.getString(R.string.error_write_worktree_failed), ok = false); return@launch }
             val prefs = com.branchbase.core.AppPrefs.get(context)
@@ -975,6 +1041,22 @@ fun FileViewerScreen(
             } else {
                 doGitCommit(message)
             }
+        }
+    }
+
+    // 提交（③本地 git：写入工作树 + 身份检查 + commit）
+    fun doLocalCommit(message: String) {
+        pendingMessage = message
+        // 与单文件/多文件路径保持一致：提交信息必填。
+        // （此前缺校验，libgit2 允许空 message，会推出一个 subject 为空的提交）
+        if (message.isBlank()) { feedback = Feedback(context.getString(R.string.error_commit_message_required), ok = false); return }
+        scope.launch {
+            val encoded = withContext(Dispatchers.Default) { encodeForSave(draft, encoding, hadBom) }
+            if (encoded.unmappable > 0) {
+                confirmLossy(encoded.unmappable, encoding) { commitLocal(message, encoded) }
+                return@launch
+            }
+            commitLocal(message, encoded)
         }
     }
 
@@ -1125,6 +1207,36 @@ fun FileViewerScreen(
                     showReloadConfirm = false
                     pendingEncoding = ""
                 }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+    lossySave?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { lossySave = null },
+            title = {
+                Text(
+                    stringResource(R.string.editor_encoding_lossy_title),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Primer.TextPrimary,
+                )
+            },
+            text = {
+                Text(
+                    stringResource(R.string.editor_encoding_lossy, prompt.count, prompt.encoding),
+                    fontSize = 12.5.sp,
+                    lineHeight = 19.sp,
+                    color = Primer.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    lossySave = null
+                    prompt.proceed()
+                }) { Text(stringResource(R.string.editor_encoding_lossy_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { lossySave = null }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1652,6 +1764,9 @@ private sealed interface FilePage {
     /** 离线冲突：本地草稿基于的远端 sha 已变化 */
     data class Conflict(val local: String, val remote: String) : FilePage
 }
+
+/** 有字符在所选编码里存不下：先问一句，用户点了「仍然保存」才继续（760）。 */
+private data class LossySave(val count: Int, val encoding: String, val proceed: () -> Unit)
 
 /** 草稿旁挂文件后缀：草稿基准 sha（离线冲突检测用）与冲突时另存的远端版本。 */
 internal const val DRAFT_BASE_SUFFIX = ".base"
