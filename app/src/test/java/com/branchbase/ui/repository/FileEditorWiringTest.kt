@@ -410,4 +410,22 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("编辑器漏接了：$it", view.contains(it)) }
     }
 
+    @Test
+    fun `缩进参考线从设置页进到编辑器`() {
+        val text = source(viewerPath)
+        assertTrue("文件页漏接了：indentGuides", text.contains("indentGuides = editorSettings.indentGuides,"))
+        val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
+        assertTrue(
+            "设置页漏接了：缩进参考线开关",
+            page.contains("onChange = { v -> EditorSettingsStore.update(context) { it.copy(indentGuides = v) } }"),
+        )
+        val view = source("../editor/src/main/java/com/branchbase/editor/BranchbaseEditorView.kt")
+        listOf(
+            "fun applyIndentGuides(enabled: Boolean)",
+            "if (indentGuides) drawIndentGuides(canvas, layout, text)",
+            // 每拍的级数要缓存（746 的教训：每帧重算会卡）
+            "indentGuideCache.put(row, levels)",
+        ).forEach { assertTrue("编辑器漏接了：$it", view.contains(it)) }
+    }
+
 }

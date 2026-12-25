@@ -34,6 +34,16 @@ class EditorPaletteTest {
     }
 
     @Test
+    fun `缩进参考线在两种配色里都看得见、也不抢正文`() {
+        listOf(EditorPalette.Light, EditorPalette.Dark).forEach { p ->
+            assertNotEquals("参考线不能和正文同色", p.text, p.indentGuide)
+            assertNotEquals("参考线不能和底色同色", p.background, p.indentGuide)
+            assertNotEquals("参考线不能和折行箭头同色（那是另一个东西）", p.wrapArrow, p.indentGuide)
+            assertEquals("参考线不透明", 0xFF, argbAlpha(p.indentGuide))
+        }
+    }
+
+    @Test
     fun `浅色模式正文与行号是纯黑而不是灰`() {
         assertEquals(EditorPalette.PURE_BLACK, EditorPalette.Light.text)
         assertEquals(EditorPalette.PURE_BLACK, EditorPalette.Light.lineNumber)

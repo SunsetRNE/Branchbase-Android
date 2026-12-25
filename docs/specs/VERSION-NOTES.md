@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -582,6 +582,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `BranchbaseCodeEditor` 加三个可选参数（不传 = 现状），文件页按设置修订号重读并传进去；设置页三行启用：字号与行距是滑杆（松手才落盘），行号是开关。
    - 钉子：新增 `EditorTypographyTest`（6 条）、`FileEditorWiringTest` +1。
    已知边界：行号关掉后行号栏整条不画（宽度归零）；纯文本排版不画行号，开关对它无效。
+
+㊵ **文本编辑器：显示缩进参考线**（2026-12-25，versionCode 763）：
+   `versionCode` 762 → 763。
+   为什么：清单 §3.7「显示缩进参考线」—— 用竖线标示文本的缩进层级。
+   改了什么：
+   - `:editor`：每一排按它的缩进宽度、每级缩进（四个空格宽）画一条竖线；逻辑行的第一拍量到第一个非空白字符，自动换行折出来的续拍量它自己的起点；每拍的级数有缓存（746 的教训：长行上每帧重算会卡）。不换行档跟着横向滚动走。开关只决定画不画，不动排版。
+   - 配色加一项 `indentGuide`（浅色 `#E3E4E8`、深色 `#30363D`）；`BranchbaseCodeEditor` 加 `indentGuides` 参数（默认关）；设置页对应那一行启用。
+   - 钉子：`EditorPaletteTest` +1、`FileEditorWiringTest` +1。
+   已知边界：默认关（Branchbase 现状不画）；一级按四个空格算，正文里原有的制表符若不是四的倍数，参考线不会正好落在制表位上；从右往左的段落不画在正确的位置上。
 
 ### 2.3.4
 
@@ -5804,7 +5813,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：762 → 424）
+## 三、`versionCode` 流水（当前：763 → 424）
+
+- **763**：**文本编辑器显示缩进参考线** —— `:editor` 每排按缩进宽度、每级缩进（四个空格宽）画一条竖线（续拍量自己的起点、级数有缓存、不换行档跟着横向滚）；配色加 `indentGuide`，`BranchbaseCodeEditor` 加 `indentGuides` 参数（默认关），设置页那一行启用。钉子：`EditorPaletteTest` +1、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊵。
 
 - **762**：**文本编辑器字体大小、行距、显示行号** —— `:editor` 新增 `EditorTypography`（字号 10–24 sp、默认 12 = 现状，纯文本按 14 : 12 跟着变；行距倍数 1–2；行号只对代码排版生效）；`BranchbaseCodeEditor` 加三个可选参数，文件页按设置修订号传进去；设置页三行启用（滑杆松手才落盘）。钉子：新增 `EditorTypographyTest`（6 条）、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊴。
 

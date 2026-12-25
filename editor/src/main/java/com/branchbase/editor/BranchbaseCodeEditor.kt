@@ -53,6 +53,7 @@ enum class EditorAppearance { CODE, PLAIN }
  * @param fontSize 字体大小（762）：代码排版的字号（sp），纯文本按 14 : 12 跟着变；`null` = 排版自带。
  * @param lineSpacing 行距倍数（762）：1 = 排版自带；`null` = 排版自带。
  * @param lineNumbers 显示行号（762）：只在代码排版上生效；`null` = 跟着排版走（代码有、纯文本没有）。
+ * @param indentGuides 显示缩进参考线（763）：每级缩进一条竖线；默认关。
  * @param scrollAnchor 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。
  * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
  *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
@@ -71,6 +72,7 @@ fun BranchbaseCodeEditor(
     fontSize: Float? = null,
     lineSpacing: Float? = null,
     lineNumbers: Boolean? = null,
+    indentGuides: Boolean = false,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
 ) {
@@ -92,6 +94,8 @@ fun BranchbaseCodeEditor(
                 wire.appliedFontSize = fontSize
                 wire.appliedLineSpacing = lineSpacing
                 wire.appliedLineNumbers = lineNumbers
+                applyIndentGuides(indentGuides)
+                wire.appliedIndentGuides = indentGuides
                 applyReadOnly(readOnly)
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
@@ -121,6 +125,11 @@ fun BranchbaseCodeEditor(
                 wire.appliedFontSize = fontSize
                 wire.appliedLineSpacing = lineSpacing
                 wire.appliedLineNumbers = lineNumbers
+            }
+            // 缩进参考线（763）：只决定画不画，不动排版
+            if (wire.appliedIndentGuides != indentGuides) {
+                editor.applyIndentGuides(indentGuides)
+                wire.appliedIndentGuides = indentGuides
             }
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
@@ -154,4 +163,7 @@ private class EditorWire {
     var appliedFontSize: Float? = null
     var appliedLineSpacing: Float? = null
     var appliedLineNumbers: Boolean? = null
+
+    /** 已经落到编辑器上的缩进参考线开关（763）。 */
+    var appliedIndentGuides: Boolean = false
 }

@@ -48,6 +48,8 @@ internal data class EditorPalette(
     val symbolDivider: Int,
     /** 折行箭头（versionCode 745）：灰色，不抢正文。 */
     val wrapArrow: Int,
+    /** 缩进参考线（versionCode 763）：比折行箭头更淡，只用来断出缩进层级。 */
+    val indentGuide: Int,
     /** 查找命中的底色（versionCode 753）：不透明，正文压在上面仍要读得清。 */
     val searchMatch: Int,
     /** 当前那一处命中的底色（versionCode 753）：比其余命中更显眼。 */
@@ -77,6 +79,7 @@ internal data class EditorPalette(
             symbolTab = 0xFF0969DA.toInt(),
             symbolDivider = 0xFFE3E4E8.toInt(),
             wrapArrow = 0xFF8C959F.toInt(),
+            indentGuide = 0xFFE3E4E8.toInt(),
             searchMatch = 0xFFFFE58F.toInt(),
             searchCurrent = 0xFFFFB84D.toInt(),
         )
@@ -97,6 +100,7 @@ internal data class EditorPalette(
             symbolTab = 0xFF58A6FF.toInt(),
             symbolDivider = 0xFF30363D.toInt(),
             wrapArrow = 0xFF6E7681.toInt(),
+            indentGuide = 0xFF30363D.toInt(),
             searchMatch = 0xFF5A4A00.toInt(),
             searchCurrent = 0xFF8A6D00.toInt(),
         )

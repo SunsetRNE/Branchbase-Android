@@ -1459,6 +1459,7 @@ fun FileViewerScreen(
                         fontSize = editorSettings.fontSize,
                         lineSpacing = editorSettings.lineSpacing,
                         lineNumbers = editorSettings.showLineNumbers,
+                        indentGuides = editorSettings.indentGuides,
                         // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
                         readOnly = viewMode == FileViewMode.MARKDOWN,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()

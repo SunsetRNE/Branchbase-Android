@@ -120,6 +120,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var appliedReadOnly: Boolean? = null
     private var palette = EditorPalette.Light
     private var showLineNumbers = true
+    private var indentGuides = false
     private var wrap = false
     private var wordWrap: Boolean? = null
     private var gutterWidth = 0
@@ -131,6 +132,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val gutterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val currentLinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val indentGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = INDENT_GUIDE_STROKE_DP.dp
+    }
     private val wrapArrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -140,6 +145,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     /** 折行箭头位置的缓存：拍号 → [拍头那枚的 x, 拍尾那枚的 x]（没有的那枚是 NaN）。文本或排版一变就清空。 */
     private val wrapArrowCache = SparseArray<FloatArray>()
+
+    /** 缩进参考线的级数缓存：拍号 → 这一拍画几条（0 = 没有缩进，不画）。作废的时机同 [wrapArrowCache]。 */
+    private val indentGuideCache = SparseArray<Int>()
 
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
@@ -220,7 +228,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             gutterCacheLayout = null
-            wrapArrowCache.clear()
+            wrapArrowCache.clear(); indentGuideCache.clear()
             searchStale = true
             if (suppressUserChange || applyingHistory) return
             pendingInserted = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
@@ -270,7 +278,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色
         editText.onContentInvalidated = { invalidate(); updateSearchSpans() }
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
-        editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); invalidate() }
+        editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
         editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor() }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
@@ -298,6 +306,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         currentLinePaint.color = palette.currentLine
         wrapArrowPaint.color = palette.wrapArrow
         wrapArrowPaint.strokeWidth = WRAP_ARROW_STROKE_DP.dp
+        indentGuidePaint.color = palette.indentGuide
         // 命中底色是烤进 span 里的：换了配色要把已挂的那些重挂一遍
         if (searchQuery.isNotEmpty()) {
             clearSearchSpans()
@@ -344,7 +353,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     ) {
         val code = appearance == EditorAppearance.CODE
         val anchor = firstVisibleLine()
-        wrapArrowCache.clear()
+        wrapArrowCache.clear(); indentGuideCache.clear()
         showLineNumbers = EditorTypography.showLineNumbers(appearance, lineNumbers)
         this.wordWrap = wordWrap
         wrap = wordWrap ?: !code
@@ -918,6 +927,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val text = editText.text ?: return
         // 当前行高亮画在最底下：行号与正文都压在它上面
         drawCurrentLine(canvas, layout, text)
+        // 参考线压在当前行高亮上面、正文下面
+        if (indentGuides) drawIndentGuides(canvas, layout, text)
         if (!showLineNumbers || gutterWidth <= 0) return
         val viewport = editText.height
         if (viewport <= 0 || layout.lineCount == 0) return
@@ -1015,6 +1026,62 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         path.lineTo(x, y)
         path.lineTo(x + height * 0.55f, y + height * 0.45f)
         canvas.drawPath(path, wrapArrowPaint)
+    }
+
+    /** 缩进参考线开关（versionCode 763）：只决定画不画，不动排版。 */
+    fun applyIndentGuides(enabled: Boolean) {
+        if (indentGuides == enabled) return
+        indentGuides = enabled
+        invalidate()
+    }
+
+    /**
+     * 缩进参考线（versionCode 763）：每一排按它的缩进宽度，每级缩进画一条竖线。
+     *
+     * - 逻辑行的第一拍：量到第一个非空白字符为止；整行只有空白就量到行尾（空行没有缩进，不画）。
+     * - 自动换行折出来的续拍：量这一拍自己的起点（[WrapIndentSpan] 缩出来的位置）。
+     * - 每拍的级数缓存进 [indentGuideCache]：续拍的起点要从段首量过来，长行上每帧重算会卡（同 746 的教训）。
+     */
+    private fun drawIndentGuides(canvas: Canvas, layout: Layout, text: CharSequence) {
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        // 一级缩进 = 一个缩进单位（四个空格）的宽度
+        val unit = editText.paint.measureText(EditorIndent.INDENT)
+        if (unit <= 0f) return
+        val scrollY = editText.scrollY
+        val scrollX = horizontalScroller.scrollX
+        val firstRow = layout.getLineForVertical(scrollY).coerceIn(0, layout.lineCount - 1)
+        val lastRow = layout.getLineForVertical(scrollY + viewport).coerceIn(firstRow, layout.lineCount - 1)
+        val inset = INDENT_GUIDE_INSET_DP.dp
+        for (row in firstRow..lastRow) {
+            var levels = indentGuideCache.get(row, -1)
+            if (levels < 0) {
+                levels = indentLevels(layout, text, row, unit)
+                indentGuideCache.put(row, levels)
+            }
+            if (levels == 0) continue
+            val top = layout.getLineTop(row) - scrollY + inset
+            val bottom = layout.getLineBottom(row) - scrollY - inset
+            for (level in 1..levels) {
+                val x = editText.paddingLeft - scrollX + level * unit
+                canvas.drawLine(x, top, x, bottom, indentGuidePaint)
+            }
+        }
+    }
+
+    /** 第 [row] 拍的缩进够几级（按 [unit] 一级的宽度算）。 */
+    private fun indentLevels(layout: Layout, text: CharSequence, row: Int, unit: Float): Int {
+        val start = layout.getLineStart(row)
+        val end = if (EditorLines.startsLogicalLine(text, start)) {
+            var i = start
+            val rowEnd = layout.getLineEnd(row)
+            while (i < rowEnd && (text[i] == ' ' || text[i] == '\t')) i++
+            i
+        } else {
+            start
+        }
+        // 留一点容差：浮点累加出来的 3.9999 也算一级
+        return (layout.getPrimaryHorizontal(end) / unit + 0.01f).toInt()
     }
 
     /**
@@ -1147,6 +1214,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 行号与正文之间的间距（dp）。 */
         const val GUTTER_GAP_DP = 8f
+
+        /** 缩进参考线的线宽（dp）与上下各让出的距离（dp），versionCode 763。 */
+        const val INDENT_GUIDE_STROKE_DP = 1f
+        const val INDENT_GUIDE_INSET_DP = 1f
 
         /** 光标离视口边缘至少这么远（dp），免得贴着边看不清。 */
         const val CARET_MARGIN_DP = 24f

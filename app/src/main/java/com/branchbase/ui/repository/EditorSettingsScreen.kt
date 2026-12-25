@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
  * 四个分组按清单 §3.7：字体与排版 / 辅助显示 / 工具与手势 / 语法与补全。
  * 「语法文件管理」按 2026-12-24 的裁决只留一个带小锁的占位。
  *
- * 762 起字体大小、行距、显示行号三行接上；其余几行还是置灰的骨架，763–765 逐项接。
+ * 762 起字体大小、行距、显示行号接上，763 起缩进参考线接上；其余几行还是置灰的骨架，764–765 逐项接。
  */
 @Composable
 internal fun EditorSettingsScreen(onBack: () -> Unit) {
@@ -104,8 +104,8 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                     EditorSwitchRow(
                         name = stringResource(R.string.editor_settings_indent_guides),
                         checked = settings.indentGuides,
-                        enabled = false,
-                        onChange = {},
+                        enabled = true,
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(indentGuides = v) } },
                     )
                 }
 
