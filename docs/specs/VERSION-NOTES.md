@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -601,6 +601,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 框架没有「按字符折行」的公开开关 —— 参考应用里「关掉它、单词被切断」的那种形态在安卓上做不到（`HIGH_QUALITY` / `BALANCED` 是整段优化与连字符，不是按字符断；正文含制表符时还会退回贪心折行）。
    改了什么：只改文档（清单 §3.7、§5.1 与本节），不加设置项 —— 现在的行为已经是「开」。
    已知边界：比整行还宽的词（长网址、长标识符）仍会从中间切开，这是框架行为；要连这种词也不切，得自己排版，不在 M2 里。
+
+㊶ **文本编辑器：快捷功能栏开关与语法文件管理占位**（2026-12-25，versionCode 765）：
+   `versionCode` 764 → 765。
+   为什么：清单 §3.7 的「快捷功能栏」开关（M2）与「语法文件管理」带锁占位（2026-12-24 裁决）。
+   改了什么：
+   - 设置页「快捷功能栏」开关启用：关掉后文件页不画底部符号栏（Markdown 预览本来就不画）；默认开。
+   - 「语法文件管理」这一行点了只提示「暂未开放」—— 按裁决短期内不允许用户导入自己的语法规则。
+   - 钉子：`FileEditorWiringTest` +1。
+   已知边界：关掉符号栏只是不画，不动任何设置；语法高亮引擎排在 M2 之后另立一批（§5.1），届时这一行再接。
 
 ### 2.3.4
 
@@ -5823,7 +5832,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：764 → 424）
+## 三、`versionCode` 流水（当前：765 → 424）
+
+- **765**：**文本编辑器快捷功能栏开关与语法文件管理占位** —— 设置页「快捷功能栏」开关启用（关掉后文件页不画底部符号栏，默认开）；「语法文件管理」带小锁，点了只提示「暂未开放」（2026-12-24 裁决）。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊶。
 
 - **764**：**文本编辑器自动换行不断词：核过 AOSP，不用做** —— `EditText` 默认的 `BREAK_STRATEGY_SIMPLE` 本来就是按词边界折行（词比整行宽才从中间切），框架没有「按字符折行」的公开开关，所以不加设置项，只把结论写进清单 §3.7 / §5.1 与 §二 2.3.5 ㊵。**只 +1**：不动 `versionName`。
 

@@ -1481,7 +1481,8 @@ fun FileViewerScreen(
                 }
                 // 符号栏（734）：贴着键盘上沿的一栏符号键，只在能打字的两种视图里出现；
                 // Markdown 预览里没有输入框（编辑器被盖住、只读），不画。
-                if (viewMode != FileViewMode.MARKDOWN) {
+                // 设置页里关掉了（765）就不画
+                if (viewMode != FileViewMode.MARKDOWN && editorSettings.symbolBar) {
                     BranchbaseSymbolBar(
                         controller = editorController,
                         tabLabel = stringResource(R.string.label_default),

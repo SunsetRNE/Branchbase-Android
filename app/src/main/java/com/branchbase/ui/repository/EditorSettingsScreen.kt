@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import android.widget.Toast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
@@ -49,7 +50,8 @@ import kotlin.math.roundToInt
  * 四个分组按清单 §3.7：字体与排版 / 辅助显示 / 工具与手势 / 语法与补全。
  * 「语法文件管理」按 2026-12-24 的裁决只留一个带小锁的占位。
  *
- * 762 起字体大小、行距、显示行号接上，763 起缩进参考线接上；其余几行还是置灰的骨架，764–765 逐项接。
+ * 762 起字体大小、行距、显示行号接上，763 起缩进参考线接上，765 起快捷功能栏开关接上；
+ * 「语法文件管理」按裁决只留带锁的占位。
  */
 @Composable
 internal fun EditorSettingsScreen(onBack: () -> Unit) {
@@ -114,9 +116,9 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                     EditorSwitchRow(
                         name = stringResource(R.string.editor_settings_symbol_bar),
                         checked = settings.symbolBar,
-                        enabled = false,
+                        enabled = true,
                         divider = false,
-                        onChange = {},
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(symbolBar = v) } },
                     )
                 }
 
@@ -126,6 +128,8 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         name = stringResource(R.string.editor_settings_grammar_files),
                         note = stringResource(R.string.editor_settings_grammar_locked),
                         divider = false,
+                        // 2026-12-24 裁决：短期内不允许用户导入自己的语法规则，点了只提示一句
+                        onClick = { Toast.makeText(context, R.string.editor_settings_grammar_locked, Toast.LENGTH_SHORT).show() },
                     )
                 }
 
@@ -201,17 +205,22 @@ private fun EditorSliderRow(
     }
 }
 
-/** 带小锁的占位行（语法文件管理）：短期内不开放。 */
+/** 带小锁的占位行（语法文件管理）：短期内不开放，点了只提示一句。 */
 @Composable
 private fun EditorLockedRow(
     name: String,
     note: String,
     divider: Boolean = true,
+    onClick: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         if (divider) SettingsDivider()
         Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

@@ -166,8 +166,8 @@ class FileEditorWiringTest {
             Regex("""BranchbaseCodeEditor\([\s\S]{0,2600}?BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertTrue(
-            "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现",
-            Regex("""viewMode != FileViewMode\.MARKDOWN\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
+            "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现；设置页里关掉了也不画（765）",
+            Regex("""viewMode != FileViewMode\.MARKDOWN && editorSettings\.symbolBar\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertEquals(
             "符号栏只在编辑态出现一次（查看态与合并冲突页都没有）",
@@ -426,6 +426,23 @@ class FileEditorWiringTest {
             // 每拍的级数要缓存（746 的教训：每帧重算会卡）
             "indentGuideCache.put(row, levels)",
         ).forEach { assertTrue("编辑器漏接了：$it", view.contains(it)) }
+    }
+
+    @Test
+    fun `快捷功能栏开关进到文件页，语法文件管理只提示暂未开放`() {
+        val text = source(viewerPath)
+        assertTrue(
+            "文件页漏接了：符号栏按设置画不画",
+            text.contains("if (viewMode != FileViewMode.MARKDOWN && editorSettings.symbolBar) {"),
+        )
+        val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
+        listOf(
+            "onChange = { v -> EditorSettingsStore.update(context) { it.copy(symbolBar = v) } }",
+            // 带锁占位：点了只提示，不进任何功能
+            "Toast.makeText(context, R.string.editor_settings_grammar_locked, Toast.LENGTH_SHORT).show()",
+            "BranchbaseIcons.Filled.Lock",
+        ).forEach { assertTrue("设置页漏接了：$it", page.contains(it)) }
+        assertFalse("占位行不许带进功能", page.contains("importGrammar") || page.contains("GrammarImport"))
     }
 
 }
