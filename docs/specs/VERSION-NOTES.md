@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -573,6 +573,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增编辑器设置页（文件页的决策页之一，返回键先关它）：四个分组（字体与排版 / 辅助显示 / 工具与手势 / 语法与补全）、六项设置与带锁的「语法文件管理」占位。**这一单只搭骨架**：各行的控件都在、但都置灰，762–765 逐项接上。
    - 新增 13 个文案键（十份 strings.xml 与文案表）。钉子：新增 `EditorSettingsTest`（5 条）、`FileEditorWiringTest` +1。
    已知边界：缩进参考线默认关（Branchbase 现状不画，改观感的事不默认替用户做）；字体档位 M2 不做（§5.1）。
+
+㊴ **文本编辑器：字体大小、行距、显示行号**（2026-12-25，versionCode 762）：
+   `versionCode` 761 → 762。
+   为什么：清单 §3.7 的 M2 三项；设置页里对应的三行接上。
+   改了什么：
+   - `:editor` 新增 `EditorTypography`（纯函数）：「字体大小」说的是代码排版的字号（sp，10–24，默认 12 = 现状），纯文本排版按 14 : 12 跟着变；「自定义行距」是倍数（1–2，1 = 排版自带：代码 1.15、纯文本 1.35）；「显示行号」只对代码排版生效（纯文本本来就没有行号）。
+   - `BranchbaseCodeEditor` 加三个可选参数（不传 = 现状），文件页按设置修订号重读并传进去；设置页三行启用：字号与行距是滑杆（松手才落盘），行号是开关。
+   - 钉子：新增 `EditorTypographyTest`（6 条）、`FileEditorWiringTest` +1。
+   已知边界：行号关掉后行号栏整条不画（宽度归零）；纯文本排版不画行号，开关对它无效。
 
 ### 2.3.4
 
@@ -5795,7 +5804,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：761 → 424）
+## 三、`versionCode` 流水（当前：762 → 424）
+
+- **762**：**文本编辑器字体大小、行距、显示行号** —— `:editor` 新增 `EditorTypography`（字号 10–24 sp、默认 12 = 现状，纯文本按 14 : 12 跟着变；行距倍数 1–2；行号只对代码排版生效）；`BranchbaseCodeEditor` 加三个可选参数，文件页按设置修订号传进去；设置页三行启用（滑杆松手才落盘）。钉子：新增 `EditorTypographyTest`（6 条）、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊴。
 
 - **761**：**文本编辑器设置页骨架与落盘** —— 新增 `EditorSettings` + `EditorSettingsStore`（`ui_settings` 的 `editor_settings`，带 `schema` 的 JSON；坏值回落默认，进程级修订号）；新增编辑器设置页（文件页「更多」列表入口，四个分组、六项设置与带锁的「语法文件管理」占位，各行控件先置灰）。钉子：新增 `EditorSettingsTest`（5 条）、`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊳。
 

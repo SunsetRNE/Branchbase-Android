@@ -34,7 +34,11 @@ class EditorAppearanceTest {
     @Test
     fun `纯文本排版关行号、用比例字体，默认换行`() {
         val text = view()
-        assertTrue("行号跟着排版走", Regex("showLineNumbers = code").containsMatchIn(text))
+        // 762 起设置页能单独关掉代码排版的行号；纯文本怎么传都不画
+        assertTrue(
+            "行号跟着排版走",
+            Regex("showLineNumbers = EditorTypography\\.showLineNumbers\\(appearance, lineNumbers\\)").containsMatchIn(text),
+        )
         assertTrue(
             "调用方没给换行档时：代码不换行、纯文本换行",
             Regex("wrap = wordWrap \\?: !code").containsMatchIn(text),
@@ -48,16 +52,16 @@ class EditorAppearanceTest {
     @Test
     fun `字号与行高跟着排版走`() {
         // 代码 12 / 16、纯文本 14 / 22：与同一页的只读正文同一套，切换「查看 ↔ 编辑」时字与行不跳
+        // 762 起字号与行距的换算在 EditorTypography（设置页能改了），常量也搬到了那里
         val text = view()
         assertTrue(
-            "代码 12sp × 1.15、纯文本 14sp × 1.35",
-            Regex("""setTextSize\(TypedValue\.COMPLEX_UNIT_SP, if \(code\) CODE_TEXT_SIZE_SP else PLAIN_TEXT_SIZE_SP\)""")
-                .containsMatchIn(text) &&
-                Regex("""setLineSpacing\(0f, if \(code\) CODE_LINE_SPACING_MULTIPLIER else PLAIN_LINE_SPACING_MULTIPLIER\)""")
-                    .containsMatchIn(text),
+            "字号、行距走 EditorTypography 的换算",
+            text.contains("setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorTypography.textSizeSp(appearance, fontSize))") &&
+                text.contains("setLineSpacing(0f, EditorTypography.lineSpacingMultiplier(appearance, lineSpacing))"),
         )
-        assertTrue("代码 12 / 1.15", text.contains("CODE_TEXT_SIZE_SP = 12f") && text.contains("CODE_LINE_SPACING_MULTIPLIER = 1.15f"))
-        assertTrue("纯文本 14 / 1.35", text.contains("PLAIN_TEXT_SIZE_SP = 14f") && text.contains("PLAIN_LINE_SPACING_MULTIPLIER = 1.35f"))
+        val typography = source("EditorTypography.kt")
+        assertTrue("代码 12 / 1.15", typography.contains("CODE_TEXT_SIZE_SP = 12f") && typography.contains("CODE_LINE_SPACING_MULTIPLIER = 1.15f"))
+        assertTrue("纯文本 14 / 1.35", typography.contains("PLAIN_TEXT_SIZE_SP = 14f") && typography.contains("PLAIN_LINE_SPACING_MULTIPLIER = 1.35f"))
     }
 
     @Test
@@ -66,11 +70,12 @@ class EditorAppearanceTest {
         val text = source("BranchbaseCodeEditor.kt")
         assertTrue(
             "update 里按 appliedAppearance / appliedWrap 判是否需要换外观",
-            Regex("if \\(wire\\.appliedAppearance != appearance \\|\\| wire\\.appliedWrap != wordWrap\\)").containsMatchIn(text),
+            Regex("if \\(wire\\.appliedAppearance != appearance \\|\\| wire\\.appliedWrap != wordWrap \\|\\|").containsMatchIn(text) &&
+                text.contains("wire.appliedFontSize != fontSize"),
         )
         assertTrue(
             "factory 里落首次排版并记在 wire 上",
-            Regex("applyAppearance\\(appearance, wordWrap\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
+            Regex("applyAppearance\\(appearance, wordWrap, fontSize, lineSpacing, lineNumbers\\)\\s+wire\\.appliedAppearance = appearance").containsMatchIn(text),
         )
         assertTrue(
             "换排版 / 换行后把最上面那一行留在顶上（旧的像素位置不再对应同一行）",

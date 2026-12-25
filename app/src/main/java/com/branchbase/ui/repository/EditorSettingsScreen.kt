@@ -18,11 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +41,7 @@ import com.branchbase.ui.profile.SubPageScaffold
 import com.branchbase.ui.settings.SettingsDivider
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.uikit.icons.BranchbaseIcons
+import kotlin.math.roundToInt
 
 /**
  * 编辑器设置页（versionCode 761）：文件页「更多」列表里的入口打开，返回键先关它。
@@ -43,7 +49,7 @@ import com.branchbase.uikit.icons.BranchbaseIcons
  * 四个分组按清单 §3.7：字体与排版 / 辅助显示 / 工具与手势 / 语法与补全。
  * 「语法文件管理」按 2026-12-24 的裁决只留一个带小锁的占位。
  *
- * 这一单只搭骨架：各行的控件都在、但都置灰（`enabled = false`），762–765 逐项接上。
+ * 762 起字体大小、行距、显示行号三行接上；其余几行还是置灰的骨架，763–765 逐项接。
  */
 @Composable
 internal fun EditorSettingsScreen(onBack: () -> Unit) {
@@ -61,16 +67,22 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
         SubPageScaffold(stringResource(R.string.editor_settings), onBack) { pv ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pv)) {
                 SettingsSection(stringResource(R.string.editor_settings_group_typography)) {
-                    EditorValueRow(
+                    EditorSliderRow(
                         name = stringResource(R.string.editor_settings_font_size),
-                        value = "${settings.fontSize.toInt()}",
-                        enabled = false,
+                        value = settings.fontSize,
+                        range = EditorSettings.MIN_FONT_SIZE..EditorSettings.MAX_FONT_SIZE,
+                        steps = 13,
+                        valueLabel = { "${it.roundToInt()}" },
                         divider = false,
+                        onCommit = { v -> EditorSettingsStore.update(context) { it.copy(fontSize = v) } },
                     )
-                    EditorValueRow(
+                    EditorSliderRow(
                         name = stringResource(R.string.editor_settings_line_spacing),
-                        value = "×" + "%.1f".format(settings.lineSpacing),
-                        enabled = false,
+                        value = settings.lineSpacing,
+                        range = EditorSettings.MIN_LINE_SPACING..EditorSettings.MAX_LINE_SPACING,
+                        steps = 9,
+                        valueLabel = { "×" + "%.1f".format(it) },
+                        onCommit = { v -> EditorSettingsStore.update(context) { it.copy(lineSpacing = v) } },
                     )
                     EditorSwitchRow(
                         name = stringResource(R.string.editor_settings_wrap_words),
@@ -85,9 +97,9 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                     EditorSwitchRow(
                         name = stringResource(R.string.editor_settings_line_numbers),
                         checked = settings.showLineNumbers,
-                        enabled = false,
+                        enabled = true,
                         divider = false,
-                        onChange = {},
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(showLineNumbers = v) } },
                     )
                     EditorSwitchRow(
                         name = stringResource(R.string.editor_settings_indent_guides),
@@ -153,22 +165,38 @@ private fun EditorSwitchRow(
     }
 }
 
-/** 数值行（字体大小、行距）：名称 + 当前值；接上滑杆之前先这样摆着。 */
+/**
+ * 滑杆行（字体大小、行距）：名称 + 当前值在上，滑杆在下。
+ *
+ * 拖的时候只改本地的 [dragging]，**松手才落盘** —— 拖一下写十几次 prefs 没必要，
+ * 落盘后修订号 +1，文件页那边才重读。
+ */
 @Composable
-private fun EditorValueRow(
+private fun EditorSliderRow(
     name: String,
-    value: String,
-    enabled: Boolean,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    valueLabel: (Float) -> String,
     divider: Boolean = true,
+    onCommit: (Float) -> Unit,
 ) {
+    var dragging by remember(value) { mutableFloatStateOf(value) }
     Column(Modifier.fillMaxWidth()) {
         if (divider) SettingsDivider()
-        Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, fontSize = 15.sp, color = editorRowColor(enabled), modifier = Modifier.weight(1f))
-            Text(value, fontSize = 14.sp, color = if (enabled) Primer.TextSecondary else editorRowColor(false))
+        Column(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontSize = 15.sp, color = Primer.TextPrimary, modifier = Modifier.weight(1f))
+                Text(valueLabel(dragging), fontSize = 14.sp, color = Primer.TextSecondary)
+            }
+            Slider(
+                value = dragging,
+                onValueChange = { dragging = it },
+                valueRange = range,
+                steps = steps,
+                onValueChangeFinished = { onCommit(dragging) },
+                colors = SliderDefaults.colors(thumbColor = Primer.Blue500, activeTrackColor = Primer.Blue500),
+            )
         }
     }
 }

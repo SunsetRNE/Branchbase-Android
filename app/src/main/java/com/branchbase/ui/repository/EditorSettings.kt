@@ -15,11 +15,12 @@ import org.json.JSONObject
  *
  * 「参考应用」里这几项的当前值是：字体大小 15、行距 1 倍、行号开、缩进参考线开、不断词开、快捷功能栏开。
  * 这里只有缩进参考线默认**关**：Branchbase 现状不画它，改观感的事不默认替用户做。
+ * 字体大小默认 12（代码排版的现状）而不是参考应用的 15 —— 没动过设置的用户不该看到字号变化。
  */
 internal data class EditorSettings(
-    /** 字体大小（sp）。 */
+    /** 字体大小（sp）：代码排版的字号，纯文本按 14 : 12 跟着变（见 `EditorTypography`）。 */
     val fontSize: Float = DEFAULT_FONT_SIZE,
-    /** 行距倍数（1 = 字体自带）。 */
+    /** 行距倍数：1 = 排版自带（代码 1.15、纯文本 1.35）。 */
     val lineSpacing: Float = DEFAULT_LINE_SPACING,
     /** 显示行号。 */
     val showLineNumbers: Boolean = true,
@@ -34,7 +35,7 @@ internal data class EditorSettings(
         /** 落盘格式的版本：读到的号不是这个就整份回落默认。 */
         const val SCHEMA = 1
 
-        const val DEFAULT_FONT_SIZE = 15f
+        const val DEFAULT_FONT_SIZE = 12f
         const val MIN_FONT_SIZE = 10f
         const val MAX_FONT_SIZE = 24f
 

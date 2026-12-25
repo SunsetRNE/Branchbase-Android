@@ -50,6 +50,9 @@ enum class EditorAppearance { CODE, PLAIN }
  *   只换字体、字号与行号。
  * @param wordWrap 自动换行（732）：`null` = 跟着排版走（代码不换行、纯文本换行）；非 null = 按调用方给的来，
  *   代码排版也能开自动换行（行号仍按逻辑行画）。切换时最上面那一行留在顶上。
+ * @param fontSize 字体大小（762）：代码排版的字号（sp），纯文本按 14 : 12 跟着变；`null` = 排版自带。
+ * @param lineSpacing 行距倍数（762）：1 = 排版自带；`null` = 排版自带。
+ * @param lineNumbers 显示行号（762）：只在代码排版上生效；`null` = 跟着排版走（代码有、纯文本没有）。
  * @param scrollAnchor 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。
  * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
  *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
@@ -65,6 +68,9 @@ fun BranchbaseCodeEditor(
     textRevision: Int = 0,
     appearance: EditorAppearance = EditorAppearance.CODE,
     wordWrap: Boolean? = null,
+    fontSize: Float? = null,
+    lineSpacing: Float? = null,
+    lineNumbers: Boolean? = null,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
 ) {
@@ -80,9 +86,12 @@ fun BranchbaseCodeEditor(
             BranchbaseEditorView(ctx).apply {
                 onUserTextChanged = { latestOnChange(it) }
                 applyPalette(darkTheme, backgroundColor)
-                applyAppearance(appearance, wordWrap)
+                applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
                 wire.appliedAppearance = appearance
                 wire.appliedWrap = wordWrap
+                wire.appliedFontSize = fontSize
+                wire.appliedLineSpacing = lineSpacing
+                wire.appliedLineNumbers = lineNumbers
                 applyReadOnly(readOnly)
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
@@ -102,10 +111,16 @@ fun BranchbaseCodeEditor(
                 editor.applyPalette(darkTheme, backgroundColor)
             }
             // 排版（代码 ⇄ 纯文本）与自动换行：只换外观，不重建编辑器 —— 光标与滚动位置要留着
-            if (wire.appliedAppearance != appearance || wire.appliedWrap != wordWrap) {
-                editor.applyAppearance(appearance, wordWrap)
+            if (wire.appliedAppearance != appearance || wire.appliedWrap != wordWrap ||
+                wire.appliedFontSize != fontSize || wire.appliedLineSpacing != lineSpacing ||
+                wire.appliedLineNumbers != lineNumbers
+            ) {
+                editor.applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
                 wire.appliedAppearance = appearance
                 wire.appliedWrap = wordWrap
+                wire.appliedFontSize = fontSize
+                wire.appliedLineSpacing = lineSpacing
+                wire.appliedLineNumbers = lineNumbers
             }
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
@@ -134,4 +149,9 @@ private class EditorWire {
 
     /** 已经落到编辑器上的自动换行（null = 跟着排版走）。 */
     var appliedWrap: Boolean? = null
+
+    /** 已经落到编辑器上的字体大小 / 行距 / 行号（762；null = 排版自带）。 */
+    var appliedFontSize: Float? = null
+    var appliedLineSpacing: Float? = null
+    var appliedLineNumbers: Boolean? = null
 }

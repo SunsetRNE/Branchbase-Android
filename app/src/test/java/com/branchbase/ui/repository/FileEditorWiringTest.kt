@@ -387,4 +387,27 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("设置页漏接了：$it", page.contains(it)) }
     }
 
+    @Test
+    fun `字体大小、行距、行号从设置页进到编辑器`() {
+        val text = source(viewerPath)
+        listOf(
+            "val editorSettings = remember(EditorSettingsStore.revision) { EditorSettingsStore.load(context) }",
+            "fontSize = editorSettings.fontSize,",
+            "lineSpacing = editorSettings.lineSpacing,",
+            "lineNumbers = editorSettings.showLineNumbers,",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
+        listOf(
+            "onCommit = { v -> EditorSettingsStore.update(context) { it.copy(fontSize = v) } }",
+            "onCommit = { v -> EditorSettingsStore.update(context) { it.copy(lineSpacing = v) } }",
+            "onChange = { v -> EditorSettingsStore.update(context) { it.copy(showLineNumbers = v) } }",
+        ).forEach { assertTrue("设置页漏接了：$it", page.contains(it)) }
+        val view = source("../editor/src/main/java/com/branchbase/editor/BranchbaseEditorView.kt")
+        listOf(
+            "showLineNumbers = EditorTypography.showLineNumbers(appearance, lineNumbers)",
+            "EditorTypography.textSizeSp(appearance, fontSize)",
+            "EditorTypography.lineSpacingMultiplier(appearance, lineSpacing)",
+        ).forEach { assertTrue("编辑器漏接了：$it", view.contains(it)) }
+    }
+
 }

@@ -332,19 +332,26 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 落排版。代码：等宽 + 行号；纯文本：比例字体 + 无行号。
      * 换行是**独立的一档**（versionCode 732）：[wordWrap] 为 null 时跟着排版走（代码不换行、纯文本换行），
      * 非 null 时按调用方给的来（代码排版也能开自动换行，行号仍按逻辑行画）。
+     * [fontSize] / [lineSpacing] / [lineNumbers] 是设置页里的三项（762）：null = 排版自带（现状）。
      * 只换外观，不重建任何 View。
      */
-    fun applyAppearance(appearance: EditorAppearance, wordWrap: Boolean? = null) {
+    fun applyAppearance(
+        appearance: EditorAppearance,
+        wordWrap: Boolean? = null,
+        fontSize: Float? = null,
+        lineSpacing: Float? = null,
+        lineNumbers: Boolean? = null,
+    ) {
         val code = appearance == EditorAppearance.CODE
         val anchor = firstVisibleLine()
         wrapArrowCache.clear()
-        showLineNumbers = code
+        showLineNumbers = EditorTypography.showLineNumbers(appearance, lineNumbers)
         this.wordWrap = wordWrap
         wrap = wordWrap ?: !code
         editText.typeface = if (code) Typeface.MONOSPACE else Typeface.DEFAULT
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (code) CODE_TEXT_SIZE_SP else PLAIN_TEXT_SIZE_SP)
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorTypography.textSizeSp(appearance, fontSize))
         // 行距用倍数而不是固定 dp：不同 ROM 的字体上下行高不同，倍数跟着字体走
-        editText.setLineSpacing(0f, if (code) CODE_LINE_SPACING_MULTIPLIER else PLAIN_LINE_SPACING_MULTIPLIER)
+        editText.setLineSpacing(0f, EditorTypography.lineSpacingMultiplier(appearance, lineSpacing))
         editText.bracketHighlightEnabled = code
         gutterPaint.typeface = editText.typeface
         gutterPaint.textSize = editText.textSize
@@ -1133,16 +1140,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val Float.dp: Float get() = this * resources.displayMetrics.density
 
     private companion object {
-        /**
-         * 正文字号（sp）与行距倍数。
-         *
-         * 代码（12 / 16）：编辑态与只读预览用同一个字号与行高。纯文本（14 / 22）：与文件页纯文本只读正文同一套。
-         * 行距用倍数：等宽字体 12sp 的上下行高约 14sp，×1.15 ≈ 16sp；比例字体 14sp ≈ 16.4sp，×1.35 ≈ 22sp。
-         */
-        const val CODE_TEXT_SIZE_SP = 12f
-        const val CODE_LINE_SPACING_MULTIPLIER = 1.15f
-        const val PLAIN_TEXT_SIZE_SP = 14f
-        const val PLAIN_LINE_SPACING_MULTIPLIER = 1.35f
+        // 正文字号（sp）与行距倍数在 [EditorTypography]（762 起设置页能改了）。
 
         /** 行号栏左侧留白（dp）。 */
         const val GUTTER_MARGIN_DP = 8f

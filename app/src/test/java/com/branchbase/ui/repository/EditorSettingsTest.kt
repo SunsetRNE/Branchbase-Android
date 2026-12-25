@@ -15,7 +15,7 @@ class EditorSettingsTest {
     @Test
     fun `默认值`() {
         val d = EditorSettings()
-        assertEquals(15f, d.fontSize, 0f)
+        assertEquals(12f, d.fontSize, 0f)
         assertEquals(1f, d.lineSpacing, 0f)
         assertTrue(d.showLineNumbers)
         assertEquals("缩进参考线默认不画（Branchbase 现状）", false, d.indentGuides)
@@ -40,7 +40,7 @@ class EditorSettingsTest {
     fun `落盘的是一段带 schema 的 JSON`() {
         val o = JSONObject(EditorSettings().toJson())
         assertEquals(EditorSettings.SCHEMA, o.getInt("schema"))
-        assertEquals(15.0, o.getDouble("fontSize"), 0.0)
+        assertEquals(12.0, o.getDouble("fontSize"), 0.0)
         assertEquals(1.0, o.getDouble("lineSpacing"), 0.0)
         assertEquals(true, o.getBoolean("showLineNumbers"))
         assertEquals(false, o.getBoolean("indentGuides"))

@@ -294,6 +294,9 @@ fun FileViewerScreen(
         return adopt(EditorEncoding.decode(bytes, charset))
     }
 
+    // 编辑器设置（761 起）：别处改了设置（修订号变了）就重读一遍
+    val editorSettings = remember(EditorSettingsStore.revision) { EditorSettingsStore.load(context) }
+
     // 搜索条（754）：换文件（path 变了）就清掉
     var searchOpen by remember(path) { mutableStateOf(false) }
     var searchQuery by remember(path) { mutableStateOf("") }
@@ -1452,6 +1455,10 @@ fun FileViewerScreen(
                         modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
                         appearance = if (viewMode == FileViewMode.PLAIN) EditorAppearance.PLAIN else EditorAppearance.CODE,
                         wordWrap = wordWrap,
+                        // 字体大小 / 行距 / 行号（762）
+                        fontSize = editorSettings.fontSize,
+                        lineSpacing = editorSettings.lineSpacing,
+                        lineNumbers = editorSettings.showLineNumbers,
                         // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
                         readOnly = viewMode == FileViewMode.MARKDOWN,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
