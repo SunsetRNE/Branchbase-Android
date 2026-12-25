@@ -1,0 +1,23 @@
+-- comment
+local M = {}
+
+local function map(tbl, f)
+  local out = {}
+  for i, v in ipairs(tbl) do
+    out[i] = f(v)
+  end
+  return out
+end
+
+function M.greet(name, greeting)
+  greeting = greeting or "Hello"
+  return string.format("%s, %s!", greeting, name)
+end
+
+local nums = { 1, 2, 3, 4 }
+local doubled = map(nums, function(n) return n * 2 end)
+print(table.concat(doubled, ", "))
+
+--[[ block
+comment ]]
+return M

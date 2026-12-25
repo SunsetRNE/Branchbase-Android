@@ -1,0 +1,25 @@
+# 构建配置
+name: build
+on:
+  push:
+    branches: [main]
+
+env:
+  JAVA_HOME: /opt/java
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译
+        run: |
+          set -euo pipefail
+          ./gradlew assembleDebug
+      - name: 打包
+        run: >
+          tar -czf out.tgz
+          build/outputs
+      - id: meta
+        with:
+          version: ${{ steps.ver.outputs.version }}

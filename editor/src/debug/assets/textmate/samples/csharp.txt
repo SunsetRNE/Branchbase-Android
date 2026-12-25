@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace App.Models
+{
+    /// <summary>User record.</summary>
+    public sealed class User
+    {
+        public int Id { get; init; }
+        public string Name { get; set; } = string.Empty;
+
+        public override string ToString() => $"{Id}: {Name}";
+    }
+
+    public static class Program
+    {
+        public static async Task<int> Main(string[] args)
+        {
+            var users = new List<User> { new() { Id = 1, Name = "Alice" } };
+            foreach (var u in users.Where(u => u.Id > 0))
+            {
+                Console.WriteLine(u);
+            }
+            await Task.Delay(100);
+            return 0;
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "branchbase",
+  "version": "2.3.5",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build.js --minify",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "vue": "^3.4.0"
+  },
+  "tags": ["a", "b", "c"],
+  "nested": { "flag": true, "count": 42, "ratio": -1.5e3, "nothing": null }
+}

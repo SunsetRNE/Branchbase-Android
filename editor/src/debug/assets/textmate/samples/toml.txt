@@ -1,0 +1,19 @@
+# 项目配置
+[package]
+name = "branchbase"
+version = "2.3.5"
+edition = "2021"
+authors = ["SunsetRNE <dev@example.com>"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+tokio = { version = "1", default-features = false }
+
+[[bin]]
+name = "bb"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+debug = false

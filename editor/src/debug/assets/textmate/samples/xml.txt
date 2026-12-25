@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 注释 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Branchbase</string>
+    <string name="hello">你好，&quot;世界&quot;！</string>
+    <string-array name="tabs">
+        <item>仓库</item>
+        <item>问题</item>
+    </string-array>
+    <color name="brand">#0969DA</color>
+    <bool name="debug">false</bool>
+    <item tools:ignore="UnusedResources">x</item>
+</resources>

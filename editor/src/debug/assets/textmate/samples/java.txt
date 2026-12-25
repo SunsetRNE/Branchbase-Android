@@ -1,0 +1,37 @@
+package com.example.app;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Javadoc comment.
+ *
+ * @param <T> element type
+ */
+public final class Sample<T extends Comparable<T>> implements Runnable {
+
+    private static final int MAX = 100;
+    private final List<T> items = new ArrayList<>();
+
+    public Sample(List<T> initial) {
+        this.items.addAll(Objects.requireNonNull(initial));
+    }
+
+    @Override
+    public void run() {
+        // line comment
+        for (int i = 0; i < MAX; i++) {
+            T item = items.get(i % items.size());
+            if (item != null && item.compareTo(items.get(0)) > 0) {
+                System.out.printf("%d: %s%n", i, item);
+            }
+        }
+        String s = "escaped \"quote\" and \n";
+        char c = '\t';
+        long big = 0xFF_FFL;
+        double d = 1.5e-3;
+    }
+
+    public enum Color { RED, GREEN, BLUE }
+}

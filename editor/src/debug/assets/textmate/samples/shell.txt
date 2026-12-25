@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+name="${1:-world}"
+
+greet() {
+  local who="$1"
+  echo "hello, ${who}! root=${ROOT}"
+}
+
+if [[ -n "$name" && "$name" != "nobody" ]]; then
+  greet "$name"
+else
+  greet "nobody" >&2
+fi
+
+for f in "$ROOT"/*.txt; do
+  [ -e "$f" ] || continue
+  printf '%s: %s\n' "$(basename "$f")" "$(wc -l < "$f")"
+done
+
+cat <<EOF
+done: $(date +%F)
+EOF

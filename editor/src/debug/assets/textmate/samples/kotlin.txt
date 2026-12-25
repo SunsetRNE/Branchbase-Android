@@ -1,0 +1,25 @@
+package com.example.demo
+
+import kotlin.math.max
+
+data class Point(val x: Int, val y: Int) {
+    fun length(): Double = kotlin.math.sqrt((x * x + y * y).toDouble())
+}
+
+sealed interface Shape {
+    fun area(): Double
+}
+
+class Rect(private val w: Double, private val h: Double) : Shape {
+    override fun area(): Double = w * h
+}
+
+fun main(args: Array<String>) {
+    val shapes: List<Shape> = listOf(Rect(2.0, 3.0))
+    val total = shapes.sumOf { it.area() }
+    println("total=$total max=${max(1, 2)}")
+    val text = """
+        多行字符串
+    """.trimIndent()
+    println(text)
+}

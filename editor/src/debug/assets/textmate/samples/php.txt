@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Models;
+
+use JsonSerializable;
+
+/**
+ * @property int $id
+ */
+final class User implements JsonSerializable
+{
+    public function __construct(
+        private readonly int $id,
+        private string $name,
+    ) {}
+
+    public function jsonSerialize(): array
+    {
+        return ['id' => $this->id, 'name' => $this->name];
+    }
+}
+
+$user = new User(1, "Alice");
+echo json_encode($user), PHP_EOL;
+
+$sum = array_reduce([1, 2, 3], fn(int $c, int $i): int => $c + $i, 0);
+var_dump($sum);
+?>

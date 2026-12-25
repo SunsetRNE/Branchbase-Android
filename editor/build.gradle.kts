@@ -45,4 +45,6 @@ dependencies {
 // 不告诉 Gradle 的话，只改了语法文件而测试类没变时测试任务会被判成「无变化」而跳过 —— 上一轮的结果就成了假的绿灯。
 tasks.withType<Test>().configureEach {
     inputs.dir(layout.projectDirectory.dir("src/main/assets/textmate/grammars"))
+    // 高亮自检（771）的样本与期望摘要在调试资产里：改了它们也要让单测重跑
+    inputs.dir(layout.projectDirectory.dir("src/debug/assets"))
 }

@@ -1,0 +1,30 @@
+# frozen_string_literal: true
+
+require 'json'
+
+module Greeter
+  DEFAULT = 'world'.freeze
+
+  class Person
+    attr_reader :name, :age
+
+    def initialize(name, age = 0)
+      @name = name
+      @age = age
+    end
+
+    def greet(greeting = 'Hello')
+      "#{greeting}, #{@name}! You are #{@age} years old."
+    end
+  end
+end
+
+people = [Greeter::Person.new('Ann', 31), Greeter::Person.new('Bob')]
+people.each do |p|
+  puts p.greet
+  puts JSON.generate({ name: p.name, age: p.age })
+end
+
+=begin
+block comment
+=end

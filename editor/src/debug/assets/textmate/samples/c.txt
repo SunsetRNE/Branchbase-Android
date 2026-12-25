@@ -1,0 +1,26 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+#define MAX 100
+
+/* block comment
+   spanning lines */
+typedef struct Node {
+    int value;
+    struct Node *next;
+} Node;
+
+static const char *greeting = "hello, world\n";
+
+int main(int argc, char **argv) {
+    // line comment
+    for (int i = 0; i < MAX; ++i) {
+        Node *n = (Node *)malloc(sizeof(Node));
+        if (!n) return -1;
+        n->value = i * 2 + 0x1F;
+        n->next = NULL;
+        printf("%s %d\n", greeting, n->value);
+        free(n);
+    }
+    return 0;
+}

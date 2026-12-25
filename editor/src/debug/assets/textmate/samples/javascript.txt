@@ -1,0 +1,23 @@
+// 工具函数
+const DEFAULTS = { retries: 3, timeout: 1000 };
+
+export async function fetchJson(url, options = {}) {
+  const { retries, timeout } = { ...DEFAULTS, ...options };
+  for (let i = 0; i < retries; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      if (i === retries - 1) throw err;
+    }
+  }
+}
+
+class Cache extends Map {
+  get(key, fallback = null) {
+    return super.get(key) ?? fallback;
+  }
+}
+
+export default new Cache();

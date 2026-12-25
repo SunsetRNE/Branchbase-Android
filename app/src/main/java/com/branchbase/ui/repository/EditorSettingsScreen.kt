@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,13 +52,20 @@ import kotlin.math.roundToInt
  * 「语法文件管理」按 2026-12-24 的裁决只留一个带小锁的占位。
  *
  * 762 起字体大小、行距、显示行号接上，763 起缩进参考线接上，765 起快捷功能栏开关接上；
- * 「语法文件管理」按裁决只留带锁的占位。
+ * 「语法文件管理」按裁决只留带锁的占位。771 起调试包里多一行「高亮自检」（正式包没有）。
  */
 @Composable
 internal fun EditorSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val revision = EditorSettingsStore.revision
     val settings = remember(revision) { EditorSettingsStore.load(context) }
+    // 只在调试包里有的那一段：点开后整页让给它，返回键回到这一页
+    val debugSection = rememberDebugOnlyEditorSection()
+    var debugPage by remember { mutableStateOf(false) }
+    if (debugSection != null && debugPage) {
+        debugSection.Page(onBack = { debugPage = false })
+        return
+    }
 
     Box(
         modifier = Modifier
@@ -131,6 +139,7 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         // 2026-12-24 裁决：短期内不允许用户导入自己的语法规则，点了只提示一句
                         onClick = { Toast.makeText(context, R.string.editor_settings_grammar_locked, Toast.LENGTH_SHORT).show() },
                     )
+                    debugSection?.Row(onClick = { debugPage = true })
                 }
 
                 Spacer(Modifier.height(12.dp))

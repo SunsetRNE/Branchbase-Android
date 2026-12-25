@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>示例页</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <!-- 注释 -->
+  <main class="card" data-id="42">
+    <h1>标题</h1>
+    <p>一段文字，带 <a href="https://example.com" title="链接">链接</a> 与 <code>行内代码</code>。</p>
+    <ul>
+      <li>第一项</li>
+      <li>第二项</li>
+    </ul>
+  </main>
+  <script>
+    const items = document.querySelectorAll('li');
+    items.forEach((el, i) => { el.dataset.index = String(i); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+"""模块说明。"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Config:
+    name: str
+    retries: int = 3
+    tags: list[str] = field(default_factory=list)
+
+    def merge(self, other: "Config") -> "Config":
+        return Config(self.name, max(self.retries, other.retries), self.tags + other.tags)
+
+
+def load(path: str) -> Config:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    return Config(**data)
+
+
+if __name__ == "__main__":
+    cfg = load("config.json")
+    print(f"{cfg.name}: {cfg.retries}", cfg.tags or ["none"])

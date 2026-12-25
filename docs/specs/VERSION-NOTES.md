@@ -666,6 +666,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：与对照基准逐行逐 token 比对 24 份样本 20714 行：21 个语种完全一致（C# 由差 2 行、Markdown 由差 2663 行变为全对）；Shell 差 7 行、XML 差 1 行是 769 已记下的口径差；Ruby 的基准自身报错（joni 编不过它的一条后顾）、没有对照。JVM 上热分词合计 118 µs/行（Markdown 由 1047 降到 105 µs/行）。
    已知边界：`injections` 不实现；捕获里打开的 begin-end / begin-while 到捕获结束为止，不跨行；真机 ICU 的核对留给 771。
 
+㊼ **文本编辑器高亮引擎 · 高亮自检入口与包 D**（2026-12-26，versionCode 771）：
+   `versionCode` 770 → 771。
+   为什么：768 的翻译层只在 JDK 上编过，769 / 770 的分词器只在 JVM 上对过；安卓底下的 `java.util.regex` 是 ICU —— 译文编不编得过、分出来的 token 对不对、每行多慢，都得在真机上量。
+   改了什么：
+   - `:editor` 的调试源集新增 `EditorSelfCheck.kt`：把 24 个语种在这台设备的正则引擎上跑一遍 —— 分词器用得到的每条正则、每份译文都编一遍（`end` / `while` 的占位符先填一个占位值），样本冷一遍、热一遍量每行耗时，每行 token 算一个摘要与 JVM 上录下来的期望逐行比对；出报告。
+   - 调试资产 `editor/src/debug/assets/textmate/`：24 份样本（12 份沿用单测里的手写片段，另写 12 份）与期望摘要 `selfcheck-expected.txt`；只在调试变体里，正式包不带。
+   - 壳的调试源集新增 `HighlightSelfCheckSection.kt`：编辑器设置页「语法与补全」里多一行「高亮自检」，点进去整页跑一遍并显示报告（可复制、可重跑）；主源集只留一个接口与按类名取实现的 `rememberDebugOnlyEditorSection`，正式包取不到、那一行不存在。
+   - 钉子：`EditorSelfCheckTest`（3 条，只进 `testDebugUnitTest`）：24 个语种都跑完、只有 Ruby 那一条后顾翻不出来、逐行摘要与期望文件一致。
+   实测：JVM 上分词器用得到的正则 18081 条（跨语种重复计）、译文 20008 份全部编得过，2 条翻不出来（Ruby 的后顾长度无上限，Markdown 内嵌的 Ruby 规则里还有一份同样的）；608 行样本的逐行摘要与期望一致。真机（ICU）上的结果要装包后看报告。
+   已知边界：自检只在调试包里；报告文案是写死在调试源集里的中文，没有进字符串资源。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5887,13 +5898,15 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：770 → 424）
+## 三、`versionCode` 流水（当前：771 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
 - **769**：**文本编辑器高亮引擎 · 扫描器与行分词器** —— `:editor` 新增 `EditorSyntax.kt`（include 展开、`$N` 作用域）与 `EditorTokenizer.kt`（最靠左匹配、begin-end 压层弹层、捕获、`\G` 锚点、零长度规则、步数上限）。钉子：新增 `EditorTokenizerTest`（25 条）。与对照基准逐行比对 20714 行：20 个语种完全一致，其余是 `while` 规则（770）与 7 行 Shell、1 行 XML 的口径差。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊺。
 
 - **770**：**文本编辑器高亮引擎 · while 规则与 end / while 的反向引用** —— `:editor` 的 `EditorTokenizer.kt` 接入 begin-while：begin 压层、每行开头从外到里拿 `while` 问一遍、不中就退出来；`while` 里的 `\N` 与 `end` 一样换成 begin 捕获的文本。钉子：`EditorTokenizerTest` 25 → 30 条。与对照基准比对：C#、Markdown 由差 2 行、2663 行变为全对，21 个语种完全一致。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊻。
+
+- **771**：**文本编辑器高亮引擎 · 高亮自检入口与包 D** —— `:editor` 调试源集新增 `EditorSelfCheck.kt`（真机上把 24 个语种的每份译文编一遍、样本分词量耗时、逐行与 JVM 录的摘要比对），壳的调试源集新增「高亮自检」页（编辑器设置页里的一行，正式包没有）。钉子：`EditorSelfCheckTest`（3 条）。JVM 上 20008 份译文全部编得过、608 行全对；真机结果装包后看报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊼。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 

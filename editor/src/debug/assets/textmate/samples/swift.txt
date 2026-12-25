@@ -1,0 +1,27 @@
+import Foundation
+
+protocol Describable {
+    var description: String { get }
+}
+
+struct Point: Describable {
+    var x: Double
+    var y: Double
+
+    var description: String { "(\(x), \(y))" }
+
+    func distance(to other: Point) -> Double {
+        let dx = x - other.x
+        let dy = y - other.y
+        return (dx * dx + dy * dy).squareRoot()
+    }
+}
+
+@available(iOS 15, *)
+func run() async throws {
+    let p = Point(x: 3, y: 4)
+    print("distance: \(p.distance(to: Point(x: 0, y: 0)))")
+    guard let url = URL(string: "https://example.com") else { return }
+    let (data, _) = try await URLSession.shared.data(from: url)
+    print(data.count)
+}
