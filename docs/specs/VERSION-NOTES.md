@@ -708,8 +708,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorThemeTest`（8 条）、`EditorHighlightSessionTest`（10 条，含 400 轮随机改动后与从头逐行分词逐段比对、真实 Kotlin 语法冒烟）、
      `EditorHighlightWiringTest`（5 条，源码级）；`EditorSearchWiringTest` 的源码钉子跟着 `onContentInvalidated` 那一行更新，`FileEditorWiringTest` 加 1 条。
    实测：`:editor` 363 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机上颜色的样子要装包看。
-   已知边界：设置项（三枚开关 + 24 语种勾选）在 775，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
-   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 774；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
+   已知边界：设置项（三枚开关 + 24 语种勾选）在 776，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
+   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 775；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
+
+㊿ **文本编辑器高亮引擎 · 拖动时把光标锁住**（2026-12-26，versionCode 774）：
+   `versionCode` 773 → 774。
+   为什么：773 的包在真机上，手指在编辑器里拖着滚内容，光标会跟着跑到别处去 —— 录屏里三次都落在视口底部那一行的行尾
+   （第 98 行行首 → 第 96 行行尾 → 第 88 行行尾 → 第 82 行行尾），外层「横向滚动条跟着光标走」再把整篇正文往右带偏。
+   框架里把光标带走的是哪一条路随系统版本与厂商实现而变（这台机器上「任意位置拖动光标」是系统默认开着的），
+   读源码没能把落点对上，所以不去猜它，只守一条规矩：手指拖动只滚内容，光标一步不动。
+   改了什么：
+   - `:editor` 新增 `EditorDragGuard.kt`（纯状态机，不碰 Android 运行时）：按下记起点与当时的光标；手指离起点超过触摸容差就上锁，
+     之后的挪动返回跟手位移、由输入框自己滚；抬手或手势被收走时，光标要是被动过就给出上锁时的位置。
+     长按、双击拖出来的选区（按下之后才有、或变过）不上锁；鼠标、触控笔、按住 Shift 也不上锁。
+   - `CodeEditText.onTouchEvent`：挪动先问光标锁，上锁后自己 `scrollTo(0, …)`（只动纵向，横向仍归外层），刚上锁那一下
+     `cancelLongPress()`（取消长按，同时让框架在抬手时不再把光标挪到手指处）；抬手 / 取消时把被带跑的光标摆回去，再让框架收尾。
+   - 钉子：`EditorDragGuardTest`（19 条）、`EditorDragGuardWiringTest`（3 条，源码级）。
+   实测：`:editor` 385 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：光标锁只管手指拖动；点按挪光标、长按选词、选区手柄、输入法全是框架自带的行为，没动。
 
 ### 2.3.4
 
@@ -5932,7 +5948,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：773 → 424）
+## 三、`versionCode` 流水（当前：774 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
@@ -5943,6 +5959,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 - **771**：**文本编辑器高亮引擎 · 高亮自检入口与包 D** —— `:editor` 调试源集新增 `EditorSelfCheck.kt`（真机上把 24 个语种的每份译文编一遍、样本分词量耗时、逐行与 JVM 录的摘要比对），壳的调试源集新增「高亮自检」页（编辑器设置页里的一行，正式包没有）。钉子：`EditorSelfCheckTest`（3 条）。JVM 上 20008 份译文全部编得过、608 行全对；真机结果装包后看报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊼。
 - **772**：**文本编辑器高亮引擎 · 真机 ICU 上编不过的 24 份译文** —— 翻译层四处「永不匹配」的占位从 `(?!)` 换成 `[^\s\S]`（ICU 不许零宽断言带量词，递归封顶的 `\g<1>?` 之类正好踩上）。钉子：`EditorRegexTranslatorTest` 26 → 27 条，`EditorRegexGrammarTest` 静态守卫加「零宽断言带量词」。本机 ICU 79 探针 20008 份 0 失败（改前 24 份，与真机同一批），JVM 快速回路 62 条全绿、608 行摘要不变；真机复验看自检报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊽。
 - **773**：**文本编辑器高亮引擎 · 主题映射与 token 上屏** —— `:editor` 新增 `EditorTheme.kt`（603 的 12 条规则与 5 个令牌色，作用域栈 → 前景色 / 粗斜体）、`EditorHighlightSession.kt`（行索引、行末状态缓存、改动后重算到收敛、每次 6 毫秒的时间预算）与 `EditorSyntaxCache.kt`（后台线程加载语法，失败只降级）；`BranchbaseEditorView` 给可见行附近挂前景色 / 字形 span；`BranchbaseCodeEditor` 加 `highlightLanguage` / `highlightColors`，文件页按扩展名传语种、令牌色取自 `CodeSyntax`。钉子：`EditorThemeTest` 8 条、`EditorHighlightSessionTest` 10 条、`EditorHighlightWiringTest` 5 条。`:editor` 363 条、`:app` 1935 条单测全绿；真机效果装包看。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊾。
+- **774**：**文本编辑器高亮引擎 · 拖动时把光标锁住** —— 773 真机验收第一条：手指拖着滚内容时光标会跑到视口底部那一行的行尾，整篇正文被横向带偏。`:editor` 新增 `EditorDragGuard.kt`（纯状态机：越过触摸容差即上锁，之后自己滚，抬手把被带跑的光标摆回去），`CodeEditText.onTouchEvent` 接入。钉子：`EditorDragGuardTest` 19 条、`EditorDragGuardWiringTest` 3 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊿。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 

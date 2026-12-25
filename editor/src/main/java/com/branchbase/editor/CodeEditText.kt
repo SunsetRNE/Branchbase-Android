@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * 打底的 [EditText]：只加四件 `TextView` 自己没有对外接口的事。
+ * 打底的 [EditText]：只加五件 `TextView` 自己没有对外接口的事。
  *
  * 1. **把变化告诉外层**：滚动 / 文本 / 选区 / 布局变了就回调，[BranchbaseEditorView] 据此重画行号栏；
  *    光标动了另外回调一次，外层把横向滚动条带到光标处。
@@ -26,6 +26,7 @@ import kotlin.math.max
  * 3. **纵向甩动**：EditText 只能拖动滚动、没有惯性；这里补一个最朴素的 `OverScroller`。
  * 4. **回车与 Tab**：交给外层换行并补缩进 / 加减缩进，不让 Tab 把焦点带出编辑器；软键盘直接递进来的
  *    换行符与制表符在输入连接上换成同一个结果（versionCode 735）。
+ * 5. **拖动光标锁**：手指拖动只滚内容、光标一步不动（[EditorDragGuard]，versionCode 774）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -82,6 +83,9 @@ internal class CodeEditText(context: Context) : EditText(context) {
     private val flingScroller = OverScroller(context)
     private var velocityTracker: VelocityTracker? = null
     private var trackingTouch = false
+
+    /** 拖动光标锁：手指拖动越过触摸容差之后，挪动由输入框自己滚、光标不许动（versionCode 774）。 */
+    private val dragGuard = EditorDragGuard(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
@@ -210,10 +214,13 @@ internal class CodeEditText(context: Context) : EditText(context) {
     // ───────────────────── 纵向甩动 ─────────────────────
 
     /**
-     * 触摸事件：记速度（抬手起甩用），并守住「横向只归外层」这条线。
+     * 触摸事件：记速度（抬手起甩用）、守住「横向只归外层」这条线，并给手指拖动上光标锁。
      *
      * 框架的拖动滚动会顺手把输入框横向也带着走；不换行档正文比视口宽，横向滚动只该由外层的
      * 横向滚动容器管（光标跟随、跳到某一行都按它的位置算），所以每次处理完把输入框的横向滚动按回 0。
+     *
+     * 手指拖动越过触摸容差之后，挪动改由 [dragScroll] 自己滚（光标不动）；抬手 / 取消时要是发现光标
+     * 被什么带跑了，先摆回上锁时的位置，再让框架收尾。
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -222,6 +229,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
                 trackingTouch = true
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
+                dragGuard.onDown(event.x, event.y, selectionStart, selectionEnd)
             }
             MotionEvent.ACTION_MOVE -> if (trackingTouch) velocityTracker?.addMovement(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -237,9 +245,51 @@ internal class CodeEditText(context: Context) : EditText(context) {
                 }
             }
         }
-        val handled = super.onTouchEvent(event)
+        val handled = when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (trackingTouch) dragScroll(event) else super.onTouchEvent(event)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val finish = dragGuard.onFinish(selectionStart, selectionEnd)
+                if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)
+                super.onTouchEvent(event)
+            }
+            else -> super.onTouchEvent(event)
+        }
         if (scrollX != 0) scrollTo(0, scrollY)
         return handled
+    }
+
+    /**
+     * 手指挪动：上锁之后自己滚（纵向跟手），没上锁照常交给框架。
+     *
+     * 上锁的那一下要 [cancelLongPress]：之后的挪动框架收不到了，长按得取消；它同时让框架在抬手时
+     * 不再把光标挪到手指处 —— 拖动只滚内容。
+     */
+    private fun dragScroll(event: MotionEvent): Boolean {
+        val move = dragGuard.onMove(
+            event.x,
+            event.y,
+            isFinger(event),
+            (event.metaState and KeyEvent.META_SHIFT_ON) != 0,
+            selectionStart,
+            selectionEnd,
+        )
+        return when (move) {
+            is EditorDragGuard.Move.Forward -> super.onTouchEvent(event)
+            is EditorDragGuard.Move.Scroll -> {
+                if (move.first) cancelLongPress()
+                scrollTo(0, (scrollY + move.dy.toInt()).coerceIn(0, maxScrollY()))
+                true
+            }
+        }
+    }
+
+    /** 这一下是不是手指（鼠标、触控笔各有各的规矩，不上锁）。 */
+    private fun isFinger(event: MotionEvent): Boolean {
+        if (event.pointerCount <= 0) return false
+        return when (event.getToolType(0)) {
+            MotionEvent.TOOL_TYPE_FINGER, MotionEvent.TOOL_TYPE_UNKNOWN -> true
+            else -> false
+        }
     }
 
     /**

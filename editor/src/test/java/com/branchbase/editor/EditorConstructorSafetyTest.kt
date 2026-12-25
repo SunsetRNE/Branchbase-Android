@@ -68,7 +68,7 @@ class EditorConstructorSafetyTest {
     private companion object {
         val PRIMITIVE_TYPES = setOf("Boolean", "Int", "Long", "Float")
 
-        /** 只在 `onTouchEvent` / `computeScroll` 里用，构造期间不会被调到。 */
-        val USED_ONLY_AFTER_CONSTRUCTION = setOf("flingScroller")
+        /** 只在 `onTouchEvent`（含它调用的 `dragScroll`）/ `computeScroll` 里用，构造期间不会被调到。 */
+        val USED_ONLY_AFTER_CONSTRUCTION = setOf("flingScroller", "dragGuard")
     }
 }
