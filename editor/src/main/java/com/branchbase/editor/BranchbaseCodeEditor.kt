@@ -55,6 +55,10 @@ enum class EditorAppearance { CODE, PLAIN }
  * @param lineNumbers 显示行号（762）：只在代码排版上生效；`null` = 跟着排版走（代码有、纯文本没有）。
  * @param indentGuides 显示缩进参考线（763）：每级缩进一条竖线；默认关。
  * @param scrollAnchor 滚动位置（按行）的读写口：页面切换视图时用它对齐位置（606）。不传 = 不关心。
+ * @param highlightLanguage 语法高亮的语种（773）：`null` = 不高亮。语法在后台线程加载，就绪前显示无高亮的文本，
+ *   就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
+ * @param highlightColors 语法高亮的五种令牌色（ARGB）：`null` = 不高亮。调用方从主题给（App 的 `CodeSyntax`），
+ *   明暗切换时换一组，编辑器只换主题、不重新加载语法。
  * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
  *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
  */
@@ -75,6 +79,8 @@ fun BranchbaseCodeEditor(
     indentGuides: Boolean = false,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
+    highlightLanguage: EditorLanguage? = null,
+    highlightColors: EditorHighlightColors? = null,
 ) {
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
@@ -88,6 +94,7 @@ fun BranchbaseCodeEditor(
             BranchbaseEditorView(ctx).apply {
                 onUserTextChanged = { latestOnChange(it) }
                 applyPalette(darkTheme, backgroundColor)
+                applyHighlight(highlightLanguage, highlightColors)
                 applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
                 wire.appliedAppearance = appearance
                 wire.appliedWrap = wordWrap
@@ -114,6 +121,8 @@ fun BranchbaseCodeEditor(
             if (editor.appliedDark != darkTheme || editor.appliedSurface != backgroundColor) {
                 editor.applyPalette(darkTheme, backgroundColor)
             }
+            // 语法高亮（773）：语种或颜色变了才动 —— 排在配色之后，明暗切换时底色与令牌色一起换
+            editor.applyHighlight(highlightLanguage, highlightColors)
             // 排版（代码 ⇄ 纯文本）与自动换行：只换外观，不重建编辑器 —— 光标与滚动位置要留着
             if (wire.appliedAppearance != appearance || wire.appliedWrap != wordWrap ||
                 wire.appliedFontSize != fontSize || wire.appliedLineSpacing != lineSpacing ||

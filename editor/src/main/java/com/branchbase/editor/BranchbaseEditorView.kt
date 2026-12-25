@@ -19,6 +19,8 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -30,6 +32,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -209,6 +212,45 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      */
     private var searchStale = false
 
+    // ── 语法高亮（versionCode 773）──
+
+    /** 语法加载的线程：加载是阻塞的（读资产、解析 JSON），不能占主线程。 */
+    private val highlightExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "branchbase-syntax").apply { isDaemon = true }
+    }
+
+    /** 当前要高亮的语种；null = 不高亮。 */
+    private var highlightLanguage: EditorLanguage? = null
+
+    /** 当前用的五种令牌色；null = 不高亮。 */
+    private var highlightColors: EditorHighlightColors? = null
+
+    /** 第几次换语种：后台加载回来时对不上，就说明期间又换过，丢掉。 */
+    private var highlightRequest = 0
+
+    /** 语法就绪后的会话；null = 不高亮 / 还没加载好 / 加载失败。 */
+    private var highlightSession: EditorHighlightSession? = null
+
+    /** 文本正在变（`onTextChanged` 与 `afterTextChanged` 之间）：这段时间里不碰高亮的 span（同 [searchStale]）。 */
+    private var highlightStale = false
+
+    /** 已经排了续算（一次没算完，隔一会儿接着算）。 */
+    private var highlightPending = false
+
+    /** 这一次文本变化：起点、删了几个字符、插了几个字符、删 / 插的文本里各有几个换行符。 */
+    private var highlightChangeStart = 0
+    private var highlightChangeRemoved = 0
+    private var highlightChangeInserted = 0
+    private var highlightRemovedNewlines = 0
+    private var highlightInsertedNewlines = 0
+
+    /** 已挂上前景色 / 字形的行：行号 → 那一行的 span 与当时算出来的 token。 */
+    private val highlightGroups = HashMap<Int, HighlightGroup>()
+
+    private class HighlightGroup(val tokens: List<EditorToken>, val theme: EditorTheme, val spans: List<Any>)
+
+    private val highlightContinue = Runnable { updateHighlightSpans() }
+
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
         val start: Int,
@@ -220,6 +262,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     private val textWatcher = object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+            highlightRemovedNewlines = countNewlines(s, start, count)
             if (suppressUserChange || applyingHistory) return
             pendingStart = start
             pendingRemoved = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
@@ -230,6 +273,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             gutterCacheLayout = null
             wrapArrowCache.clear(); indentGuideCache.clear()
             searchStale = true
+            highlightChangeStart = start
+            highlightChangeRemoved = before
+            highlightChangeInserted = count
+            highlightInsertedNewlines = countNewlines(s, start, count)
+            highlightStale = true
             if (suppressUserChange || applyingHistory) return
             pendingInserted = if (s != null && count > 0) s.subSequence(start, start + count).toString() else ""
         }
@@ -238,6 +286,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             updateGutterWidth()
             publishCursor()
             publishLineCount()
+            onHighlightTextChanged(s)
             // 文本变了命中位置跟着变：重找一遍，但**不**动光标与滚动位置（用户可能正在别处打字）
             if (searchQuery.isNotEmpty()) rerunSearch(searchOrigin, select = false)
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
@@ -275,8 +324,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
         addView(horizontalScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         editText.addTextChangedListener(textWatcher)
-        // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色
-        editText.onContentInvalidated = { invalidate(); updateSearchSpans() }
+        // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色与语法颜色
+        editText.onContentInvalidated = { invalidate(); updateSearchSpans(); updateHighlightSpans() }
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
         editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
@@ -312,8 +361,53 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             clearSearchSpans()
             updateSearchSpans()
         }
+        // 语法颜色不跟这一层走（主题只用调用方给的五种令牌色）：换没换由 applyHighlight 判
         editText.invalidate()
         invalidate()
+    }
+
+    /**
+     * 语法高亮（versionCode 773）：[language] 或 [colors] 为空 = 不高亮。
+     *
+     * 语法在后台线程加载，就绪前显示无高亮的文本，就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
+     * 只换颜色（明暗切换）不重新加载：主题重建，token 缓存照用。
+     */
+    fun applyHighlight(language: EditorLanguage?, colors: EditorHighlightColors?) {
+        val wanted = if (language != null && colors != null) language else null
+        val colorsChanged = colors != highlightColors
+        highlightColors = colors
+        if (wanted == highlightLanguage) {
+            if (wanted != null && colorsChanged) rethemeHighlight()
+            return
+        }
+        highlightLanguage = wanted
+        highlightRequest++
+        clearHighlightSpans()
+        highlightSession = null
+        highlightStale = false
+        if (wanted == null) return
+        val request = highlightRequest
+        highlightExecutor.execute {
+            val syntax = EditorSyntaxCache.load(context, wanted)
+            post {
+                if (released || request != highlightRequest) return@post
+                val theme = highlightColors?.let { EditorTheme(it) } ?: return@post
+                val session = syntax?.let { EditorHighlightSession(it, theme) } ?: return@post
+                session.reset(editText.text ?: "")
+                highlightSession = session
+                updateHighlightSpans()
+            }
+        }
+    }
+
+    /** 配色换了（明暗切换）：主题重建，已有的 token 直接重画。 */
+    private fun rethemeHighlight() {
+        val session = highlightSession ?: return
+        val colors = highlightColors ?: return
+        if (session.theme.colors == colors) return
+        session.theme = EditorTheme(colors)
+        clearHighlightSpans()
+        updateHighlightSpans()
     }
 
     /**
@@ -400,6 +494,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     /** 调用方主动换整段文本：回灌、回到开头，并且**不**当作用户输入上报。 */
     fun setTextFromCaller(text: String) {
+        // 整段换过之后是新的一段正文：旧正文上的语法颜色先摘掉（监听里那次变化会把会话从第 0 行起重算）
+        clearHighlightSpans()
         suppressUserChange = true
         try {
             editText.setText(text)
@@ -436,6 +532,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchMatches = IntArray(0)
         searchCurrent = -1
         searchSpans.clear()
+        highlightExecutor.shutdownNow()
+        highlightSession = null
+        highlightGroups.clear()
     }
 
     // ───────────────────── 对外：撤销 / 重做 ─────────────────────
@@ -759,6 +858,147 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchSpanFrom = -1
         searchSpanTo = -1
         editText.invalidate()
+    }
+
+    // ───────────────────── 语法高亮：可见行的 span（versionCode 773）─────────────────────
+
+    /** [s] 的 [start] 起 [count] 个字符里有几个换行符。 */
+    private fun countNewlines(s: CharSequence?, start: Int, count: Int): Int {
+        if (s == null || count <= 0) return 0
+        val end = min(s.length, start + count)
+        var newlines = 0
+        for (i in max(0, start) until end) if (s[i] == '\n') newlines++
+        return newlines
+    }
+
+    /** 文本变完了：会话从改动所在的行起重算，已挂的 span 按行号记账。 */
+    private fun onHighlightTextChanged(text: Editable?) {
+        highlightStale = false
+        val session = highlightSession ?: return
+        if (text == null) return
+        try {
+            val changedLine = session.lineAt(highlightChangeStart)
+            val delta = highlightInsertedNewlines - highlightRemovedNewlines
+            if (delta != 0) shiftHighlightGroups(text, changedLine, delta)
+            session.onTextChanged(
+                text,
+                highlightChangeStart,
+                highlightChangeRemoved,
+                highlightChangeInserted,
+                highlightRemovedNewlines,
+                highlightInsertedNewlines,
+            )
+        } catch (t: Throwable) {
+            disableHighlight()
+            return
+        }
+        updateHighlightSpans()
+    }
+
+    /** 改动点之后那些行的行号整体挪 [delta]（插了几行 / 删了几行）；撞到一起的那一组摘掉。 */
+    private fun shiftHighlightGroups(text: Spannable, changedLine: Int, delta: Int) {
+        val moved = HashMap<Int, HighlightGroup>(highlightGroups.size)
+        for ((line, group) in highlightGroups) {
+            val target = if (line >= changedLine) line + delta else line
+            val previous = moved.put(target, group)
+            if (previous != null) previous.spans.forEach { text.removeSpan(it) }
+        }
+        highlightGroups.clear()
+        highlightGroups.putAll(moved)
+    }
+
+    /**
+     * 给可见行附近（上下各多半屏）的行挂上前景色 / 字形 —— **只挂这一段，不整篇挂**。
+     *
+     * 一次最多算 [HIGHLIGHT_BUDGET_NANOS]，没算完就排一次续算：跳进大文件时颜色慢慢补上，主线程不卡死。
+     */
+    private fun updateHighlightSpans() {
+        val session = highlightSession ?: return
+        if (highlightStale || released) return
+        highlightPending = false
+        val layout = editText.layout ?: return
+        val text = editText.text ?: return
+        if (text !is Spannable) return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        val length = text.length
+        val pad = viewport / 2
+        // 排版可能比正文旧（不换行档要等下一次量尺才重排）：量出来的行边界一律夹在正文长度之内
+        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad))).coerceIn(0, length)
+        val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
+            .coerceIn(from, length)
+        val window = try {
+            session.highlight(session.lineAt(from), session.lineAt(to), System.nanoTime() + HIGHLIGHT_BUDGET_NANOS)
+        } catch (t: Throwable) {
+            disableHighlight()
+            return
+        }
+        applyHighlightWindow(session, text, window)
+        if (!window.complete) scheduleHighlightContinuation()
+    }
+
+    /**
+     * 按窗口结果挂 / 摘 span。
+     *
+     * 滚出窗口的行摘掉；算好的行里 token 列表变了的重挂，没变的（还是同一个列表对象）不动 ——
+     * 打字时收敛之后下面那些行原样留着，span 跟着正文走，不用重挂。
+     */
+    private fun applyHighlightWindow(session: EditorHighlightSession, text: Spannable, window: EditorHighlightWindow) {
+        val requested = window.requested ?: return
+        val iterator = highlightGroups.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.key in requested) continue
+            entry.value.spans.forEach { text.removeSpan(it) }
+            iterator.remove()
+        }
+        val ready = window.ready ?: return
+        for (line in ready) {
+            val tokens = window.tokensOf(line) ?: continue
+            val current = highlightGroups[line]
+            if (current != null && current.tokens === tokens && current.theme === session.theme) continue
+            if (current != null) current.spans.forEach { text.removeSpan(it) }
+            val spans = ArrayList<Any>()
+            for (range in session.theme.styledRanges(tokens, window.startOf(line))) {
+                if (range.end > text.length) continue
+                val style = range.style
+                val first = spans.size
+                if (style.color != null) spans.add(ForegroundColorSpan(style.color))
+                if (style.bold || style.italic) {
+                    spans.add(
+                        StyleSpan(
+                            when {
+                                style.bold && style.italic -> Typeface.BOLD_ITALIC
+                                style.bold -> Typeface.BOLD
+                                else -> Typeface.ITALIC
+                            },
+                        ),
+                    )
+                }
+                for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            highlightGroups[line] = HighlightGroup(tokens, session.theme, spans)
+        }
+    }
+
+    private fun scheduleHighlightContinuation() {
+        if (highlightPending) return
+        highlightPending = true
+        postDelayed(highlightContinue, HIGHLIGHT_CONTINUE_DELAY_MS)
+    }
+
+    /** 摘掉全部语法颜色。 */
+    private fun clearHighlightSpans() {
+        val text = editText.text
+        if (text is Spannable) for (group in highlightGroups.values) group.spans.forEach { text.removeSpan(it) }
+        highlightGroups.clear()
+    }
+
+    /** 高亮出过错（某个式子把分词器搞崩了）：这一页退回无高亮，不重试、不崩。 */
+    private fun disableHighlight() {
+        clearHighlightSpans()
+        highlightSession = null
     }
 
     /**
@@ -1248,6 +1488,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 换排版 / 换行后等布局量完再对齐位置，量不出来就隔这么久再试一次（毫秒）。 */
         const val SCROLL_RETRY_DELAY_MS = 120L
+
+        /** 语法高亮一次最多算这么久（纳秒）；算不完就排一次续算。 */
+        const val HIGHLIGHT_BUDGET_NANOS = 6_000_000L
+
+        /** 两次续算之间隔这么久（毫秒）：把主线程让出来给滚动与输入。 */
+        const val HIGHLIGHT_CONTINUE_DELAY_MS = 24L
 
         /** 写进剪贴板时的标签。 */
         const val CLIP_LABEL = "Branchbase"

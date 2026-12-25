@@ -79,6 +79,30 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `代码视图按扩展名传语种与五种令牌色`() {
+        val text = code(viewerPath)
+        // 语法高亮（773）：只在代码视图里按扩展名认语种，纯文本视图与 Markdown 预览不高亮；
+        // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），少传一个就少一种颜色
+        assertTrue(
+            "代码视图必须按扩展名认语种",
+            Regex("""val highlightLanguage = if \(viewMode == FileViewMode\.CODE\) EditorLanguage\.forPath\(path\) else null""")
+                .containsMatchIn(text),
+        )
+        val tokens = listOf(
+            "keyword" to "Keyword", "string" to "StringLit", "comment" to "Comment",
+            "function" to "Function", "number" to "Number",
+        )
+        for ((argument, name) in tokens) {
+            assertTrue(
+                "令牌色 $name 没接",
+                Regex("""$argument = CodeSyntax\.$name\.toArgb\(\)""").containsMatchIn(text),
+            )
+        }
+        assertTrue("语种要传给编辑器", Regex("""highlightLanguage = highlightLanguage,""").containsMatchIn(text))
+        assertTrue("令牌色要传给编辑器", Regex("""highlightColors = highlightColors,""").containsMatchIn(text))
+    }
+
+    @Test
     fun `编辑态顶栏有撤销与重做两枚图标`() {
         val text = source(viewerPath)
         listOf(

@@ -79,6 +79,8 @@ import com.branchbase.editor.EditorAppearance
 import com.branchbase.editor.EditorEncoding
 import com.branchbase.editor.EditorEncodingDetector
 import com.branchbase.editor.EditorEol
+import com.branchbase.editor.EditorHighlightColors
+import com.branchbase.editor.EditorLanguage
 import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.EditorStats
@@ -1336,6 +1338,16 @@ fun FileViewerScreen(
     val ready = !loading && error == null
     val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
     val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
+    // 语法高亮（773）：只在代码视图里按扩展名认语种，纯文本视图与 Markdown 预览不高亮；
+    // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），编辑器那边在后台线程加载语法
+    val highlightLanguage = if (viewMode == FileViewMode.CODE) EditorLanguage.forPath(path) else null
+    val highlightColors = EditorHighlightColors(
+        keyword = CodeSyntax.Keyword.toArgb(),
+        string = CodeSyntax.StringLit.toArgb(),
+        comment = CodeSyntax.Comment.toArgb(),
+        function = CodeSyntax.Function.toArgb(),
+        number = CodeSyntax.Number.toArgb(),
+    )
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
 
     Box(Modifier.fillMaxSize()) {
@@ -1465,6 +1477,8 @@ fun FileViewerScreen(
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
                         darkTheme = LocalIsDarkTheme.current,
                         backgroundColor = editorSurface.toArgb(),
+                        highlightLanguage = highlightLanguage,
+                        highlightColors = highlightColors,
                         // 正文到位 / 恢复草稿 / 放弃草稿回到原文会 +1（见 draftRevision 的注释）
                         textRevision = draftRevision,
                         scrollAnchor = editAnchor,

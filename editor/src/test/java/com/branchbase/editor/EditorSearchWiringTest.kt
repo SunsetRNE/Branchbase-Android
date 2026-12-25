@@ -29,8 +29,8 @@ class EditorSearchWiringTest {
             "if (visibleFrom >= searchSpanFrom && visibleTo <= searchSpanTo) return",
             // 从「第一处与这段有交集的命中」开始挂，不是从第 0 处
             "EditorSearch.firstOverlapping(searchMatches, from, to)",
-            // 滚动 / 选区 / 文本 / 布局变了都要补挂（onContentInvalidated）
-            "editText.onContentInvalidated = { invalidate(); updateSearchSpans() }",
+            // 滚动 / 选区 / 文本 / 布局变了都要补挂（onContentInvalidated；773 起同一处也刷新语法颜色）
+            "editText.onContentInvalidated = { invalidate(); updateSearchSpans(); updateHighlightSpans() }",
             // 底色烤在 span 里，换配色要重挂
             "clearSearchSpans()\n            updateSearchSpans()",
         ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }

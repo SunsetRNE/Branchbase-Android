@@ -690,6 +690,27 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    JVM 上快速回路 62 条全绿（与 joni 对照 383970 次搜索 0 处不一致），608 行样本的逐行摘要不变。真机上是否全对，看修一版的自检报告。
    已知边界：2 条翻不出来的（Ruby 的后顾长度无上限）不变；真机每行耗时（冷 7069 / 热 1961 µs）留给「增量与后台」那一单。
 
+㊾ **文本编辑器高亮引擎 · 主题映射与 token 上屏**（2026-12-26，versionCode 773）：
+   `versionCode` 772 → 773。
+   为什么：772 之后内核（语法 → 译文 → 分词）在真机上逐行对过了，但用户还看不到颜色 —— 这一单把 token 画到编辑器上。
+   改了什么：
+   - `:editor` 新增 `EditorTheme.kt`：603 的十二条规则与五种令牌色原样搬回（颜色由调用方从 `CodeSyntax` 给，明暗两套跟着主题走）。
+     一段 token 的作用域栈 → 前景色 / 粗斜体：最里层有规则命中的作用域说了算，越具体越优先，一样具体时后写的赢。
+   - `:editor` 新增 `EditorHighlightSession.kt`：行索引 + 行末状态缓存 + 窗口 token 缓存。正文变了只从改动所在的行起重算；
+     算到某一行发现它的行末状态与改动前对应那一行的状态「是同一个」就停（打字通常只重算这一行）。
+     一次最多算 6 毫秒，没算完排一次续算：跳进大文件时颜色慢慢补上，主线程不卡死。
+   - `:editor` 新增 `EditorSyntaxCache.kt`：按语种在后台线程加载语法（连它 `include` 的那几个一起读进同一个注册表），最近 6 份；
+     加载失败只把该语种记成不可用，不弹提示、不崩。
+   - `BranchbaseEditorView`：给可见行附近（上下各多半屏）的行挂 `ForegroundColorSpan` / `StyleSpan`，滚出去就摘；
+     文本变化时已挂的 span 按行号跟着增删的行平移；只换颜色不重新加载；分词出任何错退回无高亮。
+   - `BranchbaseCodeEditor` 新增 `highlightLanguage` / `highlightColors` 两个参数；文件页在代码视图里按扩展名传语种（`EditorLanguage.forPath`），
+     五种令牌色取自 `CodeSyntax`。
+   - 钉子：`EditorThemeTest`（8 条）、`EditorHighlightSessionTest`（10 条，含 400 轮随机改动后与从头逐行分词逐段比对、真实 Kotlin 语法冒烟）、
+     `EditorHighlightWiringTest`（5 条，源码级）；`EditorSearchWiringTest` 的源码钉子跟着 `onContentInvalidated` 那一行更新，`FileEditorWiringTest` 加 1 条。
+   实测：`:editor` 363 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机上颜色的样子要装包看。
+   已知边界：设置项（三枚开关 + 24 语种勾选）在 775，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
+   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 774；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5911,7 +5932,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：772 → 424）
+## 三、`versionCode` 流水（当前：773 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
@@ -5921,6 +5942,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 - **771**：**文本编辑器高亮引擎 · 高亮自检入口与包 D** —— `:editor` 调试源集新增 `EditorSelfCheck.kt`（真机上把 24 个语种的每份译文编一遍、样本分词量耗时、逐行与 JVM 录的摘要比对），壳的调试源集新增「高亮自检」页（编辑器设置页里的一行，正式包没有）。钉子：`EditorSelfCheckTest`（3 条）。JVM 上 20008 份译文全部编得过、608 行全对；真机结果装包后看报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊼。
 - **772**：**文本编辑器高亮引擎 · 真机 ICU 上编不过的 24 份译文** —— 翻译层四处「永不匹配」的占位从 `(?!)` 换成 `[^\s\S]`（ICU 不许零宽断言带量词，递归封顶的 `\g<1>?` 之类正好踩上）。钉子：`EditorRegexTranslatorTest` 26 → 27 条，`EditorRegexGrammarTest` 静态守卫加「零宽断言带量词」。本机 ICU 79 探针 20008 份 0 失败（改前 24 份，与真机同一批），JVM 快速回路 62 条全绿、608 行摘要不变；真机复验看自检报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊽。
+- **773**：**文本编辑器高亮引擎 · 主题映射与 token 上屏** —— `:editor` 新增 `EditorTheme.kt`（603 的 12 条规则与 5 个令牌色，作用域栈 → 前景色 / 粗斜体）、`EditorHighlightSession.kt`（行索引、行末状态缓存、改动后重算到收敛、每次 6 毫秒的时间预算）与 `EditorSyntaxCache.kt`（后台线程加载语法，失败只降级）；`BranchbaseEditorView` 给可见行附近挂前景色 / 字形 span；`BranchbaseCodeEditor` 加 `highlightLanguage` / `highlightColors`，文件页按扩展名传语种、令牌色取自 `CodeSyntax`。钉子：`EditorThemeTest` 8 条、`EditorHighlightSessionTest` 10 条、`EditorHighlightWiringTest` 5 条。`:editor` 363 条、`:app` 1935 条单测全绿；真机效果装包看。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊾。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 
