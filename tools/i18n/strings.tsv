@@ -208,6 +208,9 @@ LF（Unix）	LF (Unix)	editor_eol_lf
 CRLF（Windows）	CRLF (Windows)	editor_eol_crlf
 CR（旧版 Mac）	CR (classic Mac)	editor_eol_cr
 保存时整篇统一成所选的一种。	On save, all line endings are unified to the selected one.	editor_eol_note
+编码	Encoding	editor_encoding
+自动识别（%1$s）	Auto-detect (%1$s)	editor_encoding_auto
+换一种编码会从来源重新读取，未保存的改动会丢掉。	Changing the encoding re-reads the file from its source; unsaved changes will be lost.	editor_encoding_note
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

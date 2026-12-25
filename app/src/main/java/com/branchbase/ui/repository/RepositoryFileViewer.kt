@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -274,6 +277,9 @@ fun FileViewerScreen(
     // 编码（758）：读入时按字节猜一种；用户手动选过（759）就以用户的为准
     var encoding by remember(path) { mutableStateOf("UTF-8") }
     var encodingTouched by remember(path) { mutableStateOf(false) }
+    var showEncodingPicker by remember { mutableStateOf(false) }
+    /** 选好编码、还没确认丢掉改动的那个："" = 没有，[ENCODING_AUTO] = 自动识别，别的就是编码名。 */
+    var pendingEncoding by remember(path) { mutableStateOf("") }
 
     /** 读进来的字节 → 编辑器里的正文：按编码解码（用户没选过就先猜），再认换行符。 */
     fun adoptBytes(bytes: ByteArray): String {
@@ -397,12 +403,17 @@ fun FileViewerScreen(
     /** 草稿旁挂的换行符（757）：只有用户手动选过换行符才会写。 */
     fun draftEolFile() = draftFile().sidecar(DRAFT_EOL_SUFFIX)
 
+    /** 草稿旁挂的编码（759）：只有用户手动选过编码才会写。 */
+    fun draftEncFile() = draftFile().sidecar(DRAFT_ENC_SUFFIX)
+
     fun saveDraft() = runCatching {
         draftFile().parentFile?.mkdirs()
         draftFile().writeText(draft)
         if (sha.isNotBlank()) draftBaseFile().writeText(sha)
         // 用户手动选过换行符：跟着草稿留一份，下次恢复草稿时接着用
         if (eolTouched) draftEolFile().writeText(eol.name)
+        // 用户手动选过编码：跟着草稿留一份，下次恢复草稿时接着用
+        if (encodingTouched) draftEncFile().writeText(encoding)
     }.isSuccess
 
     /**
@@ -415,6 +426,7 @@ fun FileViewerScreen(
         draftFile().delete()
         draftBaseFile().delete()
         draftEolFile().delete()
+        draftEncFile().delete()
         pruneEmptyDirs(draftFile().parentFile, draftRoot())
     }.isSuccess
 
@@ -424,6 +436,11 @@ fun FileViewerScreen(
     /** 草稿旁挂的换行符；没有或认不出来返回 null（调用方据此判断要不要「以用户的为准」）。 */
     fun loadDraftEol(): EditorEol? =
         runCatching { draftEolFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()?.let { EditorEol.ofName(it) }
+
+    /** 草稿旁挂的编码；没有、或本机不认这个名字返回 null（调用方据此判断要不要「以用户的为准」）。 */
+    fun loadDraftEnc(): String? =
+        runCatching { draftEncFile().takeIf { it.exists() }?.readText()?.trim() }.getOrNull()
+            ?.takeIf { EditorEncoding.isSupported(it) }
 
     /** 某一份草稿写回时该用的换行符：旁挂文件里记着的；没有就是 LF。 */
     fun loadEolOf(draft: File): EditorEol =
@@ -539,6 +556,36 @@ fun FileViewerScreen(
             } finally {
                 reloading = false
             }
+        }
+    }
+
+    /** 确认丢掉改动（或本来就没改动）之后才真正换编码并重读。 */
+    fun applyEncoding(name: String) {
+        pendingEncoding = ""
+        if (name == ENCODING_AUTO) {
+            encodingTouched = false
+        } else {
+            encoding = name
+            encodingTouched = true
+        }
+        reload()
+    }
+
+    /**
+     * 手动选一种编码（versionCode 759）。
+     *
+     * 内存里的正文已经是按旧编码解过的，换编码只能**从来源重读**（走 [reload]：本地读工作树、
+     * 远端绕过缓存回源）。有没保存的改动先问一句；点的就是当前那一种就只关弹窗，不重读。
+     */
+    fun pickEncoding(name: String) {
+        showEncodingPicker = false
+        val unchanged = if (name == ENCODING_AUTO) !encodingTouched else encodingTouched && name == encoding
+        if (unchanged) return
+        if (draft != content) {
+            pendingEncoding = name
+            showReloadConfirm = true
+        } else {
+            applyEncoding(name)
         }
     }
 
@@ -694,7 +741,19 @@ fun FileViewerScreen(
                     runCatching { EditorEol.ofName(f.readText().trim()) != null }.getOrDefault(false)
                 }
                 .keys
-            val drafts = stagedDraftPaths(byRel.keys.toList(), currentPath = path, shaLike = shaLike, eolLike = eolLike)
+            // 孤儿 `.enc`（原草稿已删）靠内容认：里面只有一个本机认得的编码名
+            val encLike = byRel.filterKeys { it.endsWith(DRAFT_ENC_SUFFIX) }
+                .filterValues { f ->
+                    runCatching { EditorEncoding.isSupported(f.readText().trim()) }.getOrDefault(false)
+                }
+                .keys
+            val drafts = stagedDraftPaths(
+                byRel.keys.toList(),
+                currentPath = path,
+                shaLike = shaLike,
+                eolLike = eolLike,
+                encLike = encLike,
+            )
             drafts.forEach { rel ->
                 val f = byRel.getValue(rel)
                 out[rel] = StageFile(rel, "M", size = "${f.length()} B", checked = true)
@@ -1020,6 +1079,12 @@ fun FileViewerScreen(
                     icon = BranchbaseIcons.Filled.SwapHoriz,
                     enabled = !loading && error == null && draftReady,
                 ) { showEolPicker = true },
+                FileViewerAction(
+                    labelRes = R.string.editor_encoding,
+                    icon = BranchbaseIcons.Filled.Language,
+                    // 换编码要从来源重读：新文件没处可重读，重读进行中不接
+                    enabled = !isNew && !loading && error == null && draftReady && !reloading,
+                ) { showEncodingPicker = true },
             ),
         )
     }
@@ -1028,7 +1093,10 @@ fun FileViewerScreen(
     }
     if (showReloadConfirm) {
         AlertDialog(
-            onDismissRequest = { showReloadConfirm = false },
+            onDismissRequest = {
+                showReloadConfirm = false
+                pendingEncoding = ""
+            },
             title = {
                 Text(
                     stringResource(R.string.editor_reload_title),
@@ -1048,11 +1116,15 @@ fun FileViewerScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showReloadConfirm = false
-                    reload()
+                    // 759：为了换编码才弹的（pendingEncoding 有值）按新编码重读，否则是普通重新加载
+                    if (pendingEncoding.isNotEmpty()) applyEncoding(pendingEncoding) else reload()
                 }) { Text(stringResource(R.string.editor_reload)) }
             },
             dismissButton = {
-                TextButton(onClick = { showReloadConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
+                TextButton(onClick = {
+                    showReloadConfirm = false
+                    pendingEncoding = ""
+                }) { Text(stringResource(R.string.action_cancel)) }
             },
         )
     }
@@ -1065,6 +1137,14 @@ fun FileViewerScreen(
                 showEolPicker = false
             },
             onDismiss = { showEolPicker = false },
+        )
+    }
+    if (showEncodingPicker) {
+        FileEditorEncodingDialog(
+            current = encoding,
+            auto = !encodingTouched,
+            onPick = { picked -> pickEncoding(picked) },
+            onDismiss = { showEncodingPicker = false },
         )
     }
     if (showGoToLine) {
@@ -1208,6 +1288,10 @@ fun FileViewerScreen(
                     eol = eol,
                     onPickEol = { showEolPicker = true },
                     encoding = encoding,
+                    // 换编码要从来源重读：新文件没处可重读，重读进行中不接
+                    onPickEncoding = {
+                        if (!isNew && !loading && error == null && draftReady && !reloading) showEncodingPicker = true
+                    },
                 )
 
                 // 搜索条（754）：工具顶栏下面、副栏下面、编辑器上面；关掉就摘掉命中底色
@@ -1440,6 +1524,11 @@ fun FileViewerScreen(
                             eol = restored
                             eolTouched = true
                         }
+                        // 草稿旁挂的编码（用户手动选过才有）：接着用
+                        loadDraftEnc()?.let { restored ->
+                            encoding = restored
+                            encodingTouched = true
+                        }
                         // 外部替换整段文本：必须显式告诉编辑器（只靠 text 比较会打断输入）
                         draftRevision++
                     }
@@ -1568,6 +1657,10 @@ private sealed interface FilePage {
 internal const val DRAFT_BASE_SUFFIX = ".base"
 internal const val DRAFT_REMOTE_SUFFIX = ".remote"
 internal const val DRAFT_EOL_SUFFIX = ".eol"
+internal const val DRAFT_ENC_SUFFIX = ".enc"
+
+/** 「自动识别」在编码弹窗里的取值（不是编码名）。 */
+private const val ENCODING_AUTO = "AUTO"
 
 /** 草稿文件的旁挂文件（`<draft>.base` / `<draft>.remote`）。 */
 internal fun File.sidecar(suffix: String): File = File(absolutePath + suffix)
@@ -1603,18 +1696,21 @@ private val SHA1_RE = Regex("^[0-9a-f]{40}$")
  * 旁挂文件是 `Foo.base.base` —— 只看后缀会把前者一起误杀。
  * `.base` 再兜一层内容判据（里面只有一条 40 位 hex 的 sha），这样连「旧版本批量提交留下的
  * 孤儿 `.base`（原草稿已删）」也能识别出来。`.eol`（757，用户选的换行符）同样成对 + 内容判据
- * （里面只有 `LF` / `CRLF` / `CR`）。
+ * （里面只有 `LF` / `CRLF` / `CR`）。`.enc`（759，用户选的编码）同样成对 + 内容判据
+ * （里面只有一个本机认得的编码名）。
  *
  * @param all 草稿目录内的全部相对路径
  * @param currentPath 当前正在编辑、可能还没落盘的文件相对路径
  * @param shaLike 内容确实是 40 位 hex 的 `.base` 相对路径（读盘在调用方做，这里保持纯函数）
  * @param eolLike 内容确实是换行符名字的 `.eol` 相对路径
+ * @param encLike 内容确实是编码名的 `.enc` 相对路径
  */
 internal fun stagedDraftPaths(
     all: List<String>,
     currentPath: String = "",
     shaLike: Set<String> = emptySet(),
     eolLike: Set<String> = emptySet(),
+    encLike: Set<String> = emptySet(),
 ): List<String> {
     if (all.isEmpty()) return all
     val known = all.toSet()
@@ -1631,6 +1727,10 @@ internal fun stagedDraftPaths(
             rel.endsWith(DRAFT_EOL_SUFFIX) -> {
                 val draft = rel.removeSuffix(DRAFT_EOL_SUFFIX)
                 draft in known || draft == currentPath || rel in eolLike
+            }
+            rel.endsWith(DRAFT_ENC_SUFFIX) -> {
+                val draft = rel.removeSuffix(DRAFT_ENC_SUFFIX)
+                draft in known || draft == currentPath || rel in encLike
             }
             else -> false
         }
@@ -1721,6 +1821,7 @@ private fun FileEditorStatusBar(
     eol: EditorEol,
     onPickEol: () -> Unit,
     encoding: String,
+    onPickEncoding: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1739,7 +1840,12 @@ private fun FileEditorStatusBar(
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.editor_status_column, column), fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
-        Text(encoding, fontSize = 12.sp, color = Primer.TextSecondary)
+        Text(
+            encoding,
+            fontSize = 12.sp,
+            color = Primer.TextSecondary,
+            modifier = Modifier.clickable { onPickEncoding() },
+        )
         Spacer(Modifier.width(12.dp))
         Text(
             eol.name,
@@ -1808,6 +1914,74 @@ private fun FileEditorEolDialog(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.editor_eol_note),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = Primer.TextSecondary,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/**
+ * 编码弹窗（versionCode 759）：「自动识别」+ 常用编码一行一个，当前行尾打勾；底下写明换编码会从来源重读。
+ *
+ * 选一种只是定下「按哪种编码重新读」，正文要等重读回来才换（见 `FileViewerScreen` 里的 `pickEncoding`）。
+ * 列表比换行符的长得多：限个高、自己滚。
+ */
+@Composable
+private fun FileEditorEncodingDialog(
+    current: String,
+    auto: Boolean,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val options = remember { listOf(ENCODING_AUTO) + EditorEncoding.COMMON.filter { EditorEncoding.isSupported(it) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.editor_encoding),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            Column {
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(options) { name ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(name) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (name == ENCODING_AUTO) {
+                                    stringResource(R.string.editor_encoding_auto, current)
+                                } else {
+                                    name
+                                },
+                                fontSize = 14.sp,
+                                color = Primer.TextPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (if (name == ENCODING_AUTO) auto else name == current) {
+                                Icon(
+                                    BranchbaseIcons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = Primer.Blue500,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.editor_encoding_note),
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = Primer.TextSecondary,

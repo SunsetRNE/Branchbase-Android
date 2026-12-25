@@ -102,7 +102,7 @@ class FileEditorWiringTest {
             "R.string.editor_status_line",
             "R.string.editor_status_column",
             // 编码不再是写死的 UTF-8：显示读入时猜出来的那一种（758）
-            "Text(encoding, fontSize = 12.sp",
+            "Text(\n            encoding,\n            fontSize = 12.sp,",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
             "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
@@ -306,6 +306,30 @@ class FileEditorWiringTest {
             // 统计里的字节数按这个文件的编码算
             "FileEditorStatsDialog(text = draft, encoding = encoding",
             "EditorStats.of(text, EditorEncoding.charsetOrNull(encoding)",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
+    @Test
+    fun `指定编码要从来源重读，有改动先问`() {
+        val text = source(viewerPath)
+        listOf(
+            // 副栏的编码可点；弹窗里「自动识别」+ 常用编码
+            "modifier = Modifier.clickable { onPickEncoding() }",
+            "private fun FileEditorEncodingDialog(",
+            "listOf(ENCODING_AUTO) + EditorEncoding.COMMON.filter { EditorEncoding.isSupported(it) }",
+            "R.string.editor_encoding",
+            "R.string.editor_encoding_auto",
+            "R.string.editor_encoding_note",
+            // 选了就以用户的为准，并从来源重读
+            "fun pickEncoding(name: String)",
+            "if (draft != content) {\n            pendingEncoding = name\n            showReloadConfirm = true",
+            "encoding = name\n            encodingTouched = true\n        }\n        reload()",
+            "if (pendingEncoding.isNotEmpty()) applyEncoding(pendingEncoding) else reload()",
+            // 新文件没处可重读、重读进行中不接
+            "enabled = !isNew && !loading && error == null && draftReady && !reloading,\n                ) { showEncodingPicker = true }",
+            // 手动选过的编码跟着草稿留一份
+            "if (encodingTouched) draftEncFile().writeText(encoding)",
+            "loadDraftEnc()?.let { restored ->",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 

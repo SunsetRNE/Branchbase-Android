@@ -468,6 +468,9 @@
     <string name="editor_eol_crlf">CRLF (Windows)</string>
     <string name="editor_eol_cr">CR (classic Mac)</string>
     <string name="editor_eol_note">On save, all line endings are unified to the selected one.</string>
+    <string name="editor_encoding">Encoding</string>
+    <string name="editor_encoding_auto">Auto-detect (%1$s)</string>
+    <string name="editor_encoding_note">Changing the encoding re-reads the file from its source; unsaved changes will be lost.</string>
     <string name="label_system_notifications">System notifications</string>
     <string name="nav_account">Account</string>
     <string name="label_current">Current</string>

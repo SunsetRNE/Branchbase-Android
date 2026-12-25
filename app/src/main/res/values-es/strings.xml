@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF (Windows)</string>
     <string name="editor_eol_cr">CR (Mac clásico)</string>
     <string name="editor_eol_note">Al guardar, todos los fines de línea se unifican al elegido.</string>
+    <string name="editor_encoding">Codificación</string>
+    <string name="editor_encoding_auto">Detección automática (%1$s)</string>
+    <string name="editor_encoding_note">Al cambiar la codificación, el archivo se vuelve a leer desde el origen; se perderán los cambios no guardados.</string>
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>

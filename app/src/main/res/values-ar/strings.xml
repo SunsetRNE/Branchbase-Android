@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF (ويندوز)</string>
     <string name="editor_eol_cr">CR (ماك القديم)</string>
     <string name="editor_eol_note">عند الحفظ تُوحَّد كل نهايات الأسطر على النوع المختار.</string>
+    <string name="editor_encoding">الترميز</string>
+    <string name="editor_encoding_auto">اكتشاف تلقائي (%1$s)</string>
+    <string name="editor_encoding_note">عند تغيير الترميز يُعاد قراءة الملف من المصدر، وستُفقد التغييرات غير المحفوظة.</string>
     <string name="label_system_notifications">إشعارات النظام</string>
     <string name="nav_account">الحساب</string>
     <string name="label_current">الحالي</string>

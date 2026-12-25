@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF (Windows)</string>
     <string name="editor_eol_cr">CR (Mac lama)</string>
     <string name="editor_eol_note">Saat disimpan, semua akhir baris diseragamkan ke pilihan.</string>
+    <string name="editor_encoding">Pengodean</string>
+    <string name="editor_encoding_auto">Deteksi otomatis (%1$s)</string>
+    <string name="editor_encoding_note">Mengubah pengodean akan membaca ulang berkas dari sumber; perubahan yang belum disimpan akan hilang.</string>
     <string name="label_system_notifications">Notifikasi sistem</string>
     <string name="nav_account">Akun</string>
     <string name="label_current">Saat ini</string>

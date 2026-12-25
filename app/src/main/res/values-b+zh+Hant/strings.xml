@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF（Windows）</string>
     <string name="editor_eol_cr">CR（舊版 Mac）</string>
     <string name="editor_eol_note">儲存時整篇統一成所選的一種。</string>
+    <string name="editor_encoding">編碼</string>
+    <string name="editor_encoding_auto">自動辨識（%1$s）</string>
+    <string name="editor_encoding_note">換一種編碼會從來源重新讀取，未儲存的變更會遺失。</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF (Windows)</string>
     <string name="editor_eol_cr">CR (старый Mac)</string>
     <string name="editor_eol_note">При сохранении все переводы строк приводятся к выбранному виду.</string>
+    <string name="editor_encoding">Кодировка</string>
+    <string name="editor_encoding_auto">Автоопределение (%1$s)</string>
+    <string name="editor_encoding_note">При смене кодировки файл читается заново из источника; несохранённые изменения будут потеряны.</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>

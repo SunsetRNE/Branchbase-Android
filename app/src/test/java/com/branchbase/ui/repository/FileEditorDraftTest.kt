@@ -54,6 +54,30 @@ class FileEditorDraftTest {
     }
 
     @Test
+    fun `草稿的 enc 旁挂文件不进待提交清单`() {
+        // 成对出现：跟着草稿一起滤掉
+        assertEquals(
+            listOf("src/Foo.kt", "README.md"),
+            stagedDraftPaths(listOf("src/Foo.kt", "src/Foo.kt.enc", "README.md")),
+        )
+        // 仓库里真有一个叫 Foo.enc 的文件：它的草稿也叫 Foo.enc，旁挂是 Foo.enc.enc —— 只滤旁挂
+        assertEquals(
+            listOf("Foo.enc"),
+            stagedDraftPaths(listOf("Foo.enc", "Foo.enc.enc")),
+        )
+        // 孤儿旁挂（原草稿已删）：内容是编码名的也滤掉
+        assertEquals(
+            listOf("a.txt"),
+            stagedDraftPaths(listOf("a.txt", "b.md.enc"), encLike = setOf("b.md.enc")),
+        )
+        // 孤儿但内容不是编码名（仓库里真有这么一个文件）：留着
+        assertEquals(
+            listOf("a.txt", "b.md.enc"),
+            stagedDraftPaths(listOf("a.txt", "b.md.enc")),
+        )
+    }
+
+    @Test
     fun `草稿的 base 与 remote 旁挂文件不进待提交清单`() {
         val all = listOf("src/Foo.kt", "src/Foo.kt.base", "src/Foo.kt.remote", "README.md")
         assertEquals(

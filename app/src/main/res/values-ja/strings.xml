@@ -446,6 +446,9 @@
     <string name="editor_eol_crlf">CRLF（Windows）</string>
     <string name="editor_eol_cr">CR（旧 Mac）</string>
     <string name="editor_eol_note">保存時に全体を選択した種類に統一します。</string>
+    <string name="editor_encoding">文字コード</string>
+    <string name="editor_encoding_auto">自動判定（%1$s）</string>
+    <string name="editor_encoding_note">文字コードを変更すると、取得元から再読み込みします。保存されていない変更は失われます。</string>
     <string name="label_system_notifications">システム通知</string>
     <string name="nav_account">アカウント</string>
     <string name="label_current">現在</string>
