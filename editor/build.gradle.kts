@@ -34,6 +34,8 @@ dependencies {
 
     // 配色的「浅色深黑 / 深色亮白」契约靠纯数据单测钉住（EditorPaletteTest）
     testImplementation(libs.junit)
+    // 语法加载器用 `org.json`（主源集由 android.jar 提供）；JVM 单测里 android.jar 的 org.json 是空壳，补真实实现
+    testImplementation(libs.org.json)
 }
 
 // 单测直接按文件读 `src/main/assets` 里的语法（EditorLanguageTest：语法文件在不在、scopeName 对不对），
