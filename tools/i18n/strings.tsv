@@ -215,6 +215,19 @@ CR（旧版 Mac）	CR (classic Mac)	editor_eol_cr
 %1$d 个字符在 %2$s 里存不下，保存后会变成问号。	%1$d characters cannot be stored in %2$s and will be saved as question marks.	editor_encoding_lossy
 仍然保存	Save anyway	editor_encoding_lossy_save
 这个安装包的内核还不能按所选编码保存。请先用 UTF-8 保存，或换新版本的安装包。	This build's core cannot save with the selected encoding yet. Save as UTF-8, or use a newer build.	editor_encoding_need_new_core
+编辑器设置	Editor settings	editor_settings
+字体与排版	Font and layout	editor_settings_group_typography
+辅助显示	Display aids	editor_settings_group_display
+工具与手势	Tools and gestures	editor_settings_group_tools
+语法与补全	Syntax and completion	editor_settings_group_syntax
+字体大小	Font size	editor_settings_font_size
+自定义行距	Custom line spacing	editor_settings_line_spacing
+自动换行不断词	Keep words whole when wrapping	editor_settings_wrap_words
+显示行号	Show line numbers	editor_settings_line_numbers
+显示缩进参考线	Show indent guides	editor_settings_indent_guides
+快捷功能栏	Quick access bar	editor_settings_symbol_bar
+语法文件管理	Grammar files	editor_settings_grammar_files
+暂未开放	Not available yet	editor_settings_grammar_locked
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

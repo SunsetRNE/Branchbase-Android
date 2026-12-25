@@ -127,6 +127,9 @@ object SettingsKeys {
     /** 提交模式，值为 [com.branchbase.ui.profile.CommitMode] 的 `name`；缺失 = 未配置。 */
     const val COMMIT_MODE = "commit_mode"
 
+    /** 编辑器设置，一段带 `schema` 的 JSON（见 `com.branchbase.ui.repository.EditorSettings`）；缺失 = 默认。 */
+    const val EDITOR_SETTINGS = "editor_settings"
+
     /**
      * libgit2（本地仓库 clone / pull / push）的 HTTP 代理；空串 = 不使用代理。
      *

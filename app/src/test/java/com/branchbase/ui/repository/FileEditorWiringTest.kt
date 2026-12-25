@@ -360,4 +360,31 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
+    @Test
+    fun `更多列表里有编辑器设置入口，决策页里开着设置页`() {
+        val text = source(viewerPath)
+        listOf(
+            "labelRes = R.string.editor_settings",
+            "page = FilePage.EditorSettings",
+            "data object EditorSettings : FilePage",
+            "is FilePage.EditorSettings -> {",
+            "EditorSettingsScreen(onBack = { page = FilePage.None })",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
+        listOf(
+            "R.string.editor_settings_group_typography",
+            "R.string.editor_settings_group_display",
+            "R.string.editor_settings_group_tools",
+            "R.string.editor_settings_group_syntax",
+            "R.string.editor_settings_font_size",
+            "R.string.editor_settings_line_spacing",
+            "R.string.editor_settings_wrap_words",
+            "R.string.editor_settings_line_numbers",
+            "R.string.editor_settings_indent_guides",
+            "R.string.editor_settings_symbol_bar",
+            "R.string.editor_settings_grammar_files",
+            "BranchbaseIcons.Filled.Lock",
+        ).forEach { assertTrue("设置页漏接了：$it", page.contains(it)) }
+    }
+
 }

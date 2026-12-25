@@ -1167,6 +1167,10 @@ fun FileViewerScreen(
                     // 换编码要从来源重读：新文件没处可重读，重读进行中不接
                     enabled = !isNew && !loading && error == null && draftReady && !reloading,
                 ) { showEncodingPicker = true },
+                FileViewerAction(
+                    labelRes = R.string.editor_settings,
+                    icon = BranchbaseIcons.Filled.Settings,
+                ) { page = FilePage.EditorSettings },
             ),
         )
     }
@@ -1567,6 +1571,10 @@ fun FileViewerScreen(
 
     // ── 决策页分发（覆盖主界面，处理完回主流程） ──
     when (val p = page) {
+        is FilePage.EditorSettings -> {
+            EditorSettingsScreen(onBack = { page = FilePage.None })
+            return
+        }
         is FilePage.Sensitive -> {
             SensitiveWarningScreen(
                 hits = p.hits,
@@ -1746,6 +1754,8 @@ internal fun shouldAutosaveDraft(draft: String, content: String): Boolean = draf
 /** 文件查看器页内决策状态机。 */
 private sealed interface FilePage {
     data object None : FilePage
+    /** 编辑器设置页（「更多」列表里的入口）。 */
+    data object EditorSettings : FilePage
     data class Sensitive(val hits: List<com.branchbase.ui.decision.SensitiveHit>) : FilePage
     /**
      * 提交页（「编辑 → 保存」进来的，提交信息在那一页填）。
