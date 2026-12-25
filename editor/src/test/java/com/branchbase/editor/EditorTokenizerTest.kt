@@ -240,6 +240,75 @@ class EditorTokenizerTest {
         assertEquals(listOf("0-1 source.t"), tokens[1])
     }
 
+    // ───────────────── while ─────────────────
+
+    @Test
+    fun `while 规则：每行开头问一次，不中就退出来`() {
+        val (tokens, depths) = tokenizer(
+            grammar("""{"begin":"///","while":"^///","name":"comment.doc","patterns":[{"match":"TODO","name":"keyword.todo"}]}"""),
+        ).run("/// a", "/// b TODO", "x")
+        assertEquals(listOf("0-5 source.t comment.doc"), tokens[0])
+        assertEquals(
+            listOf("0-6 source.t comment.doc", "6-10 source.t comment.doc keyword.todo"),
+            tokens[1],
+        )
+        assertEquals(listOf("0-1 source.t"), tokens[2])
+        assertEquals(listOf(1, 1, 0), depths)
+    }
+
+    @Test
+    fun `while 匹配的那一段按该层的作用域出 token，whileCaptures 叠在上面`() {
+        val (tokens, depths) = tokenizer(
+            grammar("""{"begin":"#","while":"\\s*(\\w+)","name":"block","whileCaptures":{"1":{"name":"tag"}},"patterns":[{"match":"end","name":"keyword.end"}]}"""),
+        ).run("#", "  abc x", "  ", "  def")
+        assertEquals(listOf("0-1 source.t block"), tokens[0])
+        assertEquals(listOf("0-2 source.t block", "2-5 source.t block tag", "5-7 source.t block"), tokens[1])
+        // 这一行 `while` 不中：退出来，后面的行从头按外层扫
+        assertEquals(listOf("0-2 source.t"), tokens[2])
+        assertEquals(listOf("0-5 source.t"), tokens[3])
+        assertEquals(listOf(1, 1, 0, 0), depths)
+    }
+
+    @Test
+    fun `while 里的 N 用 begin 捕获的文本`() {
+        val (tokens, depths) = tokenizer(
+            grammar("""{"begin":"(?=(>+)x)","while":"^\\1","name":"quote","patterns":[{"match":"\\w","name":"word"}]}"""),
+        ).run(">x a", "> b", " c")
+        assertEquals(
+            listOf("0-1 source.t quote", "1-2 source.t quote word", "2-3 source.t quote", "3-4 source.t quote word"),
+            tokens[0],
+        )
+        assertEquals(listOf("0-2 source.t quote", "2-3 source.t quote word"), tokens[1])
+        assertEquals(listOf("0-2 source.t"), tokens[2])
+        assertEquals(listOf(1, 1, 0), depths)
+    }
+
+    @Test
+    fun `嵌套的 while 层从外到里问：外层不中就全退，内层不中只退内层`() {
+        val (tokens, depths) = tokenizer(
+            grammar("""{"begin":"A","while":"^A","name":"outer","patterns":[{"begin":"B","while":"^B","name":"inner"}]}"""),
+        ).run("A B", "A B", "A", "B", "A B")
+        assertEquals(listOf("0-2 source.t outer", "2-3 source.t outer inner"), tokens[0])
+        assertEquals(tokens[0], tokens[1])
+        assertEquals(listOf("0-1 source.t outer"), tokens[2])
+        assertEquals(listOf("0-1 source.t"), tokens[3])
+        assertEquals(tokens[0], tokens[4])
+        assertEquals(listOf(2, 2, 1, 0, 2), depths)
+    }
+
+    @Test
+    fun `begin 吃到换行的 while 层，下一行行首的 G 成立`() {
+        val eaten = tokenizer(grammar("""{"begin":"x\\n","while":"\\G","name":"outer"}""")).run("x", "y")
+        assertEquals(listOf("0-1 source.t outer"), eaten.first[0])
+        assertEquals(listOf("0-1 source.t outer"), eaten.first[1])
+        assertEquals(listOf(1, 1), eaten.second)
+
+        val notEaten = tokenizer(grammar("""{"begin":"x","while":"\\G","name":"outer"}""")).run("x", "y")
+        assertEquals(listOf("0-1 source.t outer"), notEaten.first[0])
+        assertEquals(listOf("0-1 source.t"), notEaten.first[1])
+        assertEquals(listOf(1, 0), notEaten.second)
+    }
+
     // ───────────────── 行尾 ─────────────────
 
     @Test
@@ -370,7 +439,7 @@ class EditorTokenizerTest {
         val expected = mapOf(
             EditorLanguage.C to 186,
             EditorLanguage.CPP to 381,
-            EditorLanguage.CSHARP to 235,
+            EditorLanguage.CSHARP to 251,
             EditorLanguage.DOCKERFILE to 45,
             EditorLanguage.GO to 216,
             EditorLanguage.JAVA to 312,

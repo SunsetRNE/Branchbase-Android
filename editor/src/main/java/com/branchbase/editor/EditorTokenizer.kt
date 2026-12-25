@@ -9,7 +9,8 @@ import java.util.Locale
  * - 每一步在当前层的候选规则里找**最靠左**的匹配（一样靠左时取排在前面的）；`end` 默认排在最前，
  *   `applyEndPatternLast` 的规则排在最后；
  * - `match` 命中就出一段 token；begin-end 命中就压一层，begin 与 end 之间另挂 `contentName`，
- *   `end` 命中就弹一层；
+ *   `end` 命中就弹一层；begin-while 命中也压一层，这一层没有 `end`，每行开头拿 `while` 问一次
+ *   （从外到里逐层问），不中就退出来；
  * - 捕获组（`captures` / `beginCaptures` / `endCaptures`）按组号把作用域叠在那一段上，捕获里挂了
  *   `patterns` 的把那一段交给子规则再分一遍；
  * - `\G` 只在「当前位置正好是锚点」时成立，`\A` 只在文件的第一行行首成立。锚点跟着 begin 匹配走：begin
@@ -32,7 +33,6 @@ import java.util.Locale
  *
  * 已知边界：
  * - 单行最多 [MAX_STEPS] 步，超过就把剩下的按当前作用域输出（防语法写错导致死循环）。
- * - `while` 规则在 versionCode 770 接入，这一版里不当候选。
  * - 捕获里挂的子规则里打开的 begin-end 到捕获结束为止，不跨行。
  */
 internal class EditorTokenizer(private val syntax: EditorSyntax) {
@@ -43,7 +43,10 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
         val out = LineTokens(line.length)
         // 标记「这一行」：栈帧里记的锚点只在压栈的那一行里算数（见 [scan]）
         val lineMark = Any()
-        val end = scan(line + "\n", 0, line.length, stack, state == null, out, 0, lineMark)
+        val text = line + "\n"
+        // 每行开头先把还开着的 begin-while 层问一遍（第一行没有状态，无从问起）
+        val start = if (state == null) WhileStart(stack, 0, -1, true) else checkWhile(text, line.length, stack, out, lineMark)
+        val end = scan(text, start.pos, line.length, start.stack, start.isFirstLine, out, 0, lineMark, start.anchor)
         // 空行没有字符可画，还是给一个零长度的 token：这一行的作用域（块注释里的空行仍是注释）
         val tokens = if (out.tokens.isEmpty()) listOf(EditorToken(0, 0, end.scopes)) else out.tokens
         return EditorTokenizeResult(tokens, end)
@@ -63,12 +66,13 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
         out: LineTokens,
         depth: Int,
         lineMark: Any,
+        anchor: Int,
     ): EditorStateStack {
         var stack = initial
         var pos = from
         // 锚点：`\G` 只在这里成立。行首一般没有锚点（-1）；上一行的 begin 匹配把换行也吃掉了时，
-        // 这一行从那次匹配的结束处接着扫，锚点落在行首（0）。
-        var anchor = if (initial.beginCapturedEol) 0 else -1
+        // 这一行从那次匹配的结束处接着扫，锚点落在行首（0）；while 检查里中了的话是那次匹配的结束处。
+        var anchor = anchor
         // 在本轮起点上已经零长度压过层的规则；匹配一旦越过起点就清空
         //（只在起点上记：零长度的 begin 出现在起点右边时不算数 —— TextMate 引擎里没有这道闸，
         //  它在那个位置上还能再压一次；真来回个没完由步数上限兜底）
@@ -95,8 +99,7 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
 
             if (found.isEnd) {
                 // `end` 命中：end 那一下用这一层不含 contentName 的作用域（规则名里的 `$N` 按 begin 那次匹配算），然后弹层
-                val rule = top.rule!!
-                emitCaptures(rule.endCaptures, groups, top.nameScopes, start, end, text, isFirstLine, out, depth, lineMark)
+                emitCaptures(top.endRule!!.endCaptures, groups, top.nameScopes, start, end, text, isFirstLine, out, depth, lineMark)
                 stack = top.parent!!
                 // 弹层之后锚点回到被弹掉的那一层压栈时的锚点（不是 end 的结束处）：C 的函数规则靠
                 // `(?<!\G)(?<=\))` 在参数表右括号后面收尾，Swift 的继承子句靠 `(?<!\G)` 在类型名后面收尾。
@@ -123,13 +126,80 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
                     }
                     anchor = rawEnd
                 }
-                is EditorBeginWhileRule -> Unit // 770 接入
+                is EditorBeginWhileRule -> {
+                    val nameScopes = stack.scopes.push(substitute(rule.name, text, groups))
+                    emitCaptures(rule.beginCaptures, groups, nameScopes, start, end, text, isFirstLine, out, depth, lineMark)
+                    val contentScopes = nameScopes.push(substitute(rule.contentName, text, groups))
+                    stack = EditorStateStack.whileFrame(
+                        stack, rule, capturesOf(rule.whileRegex, rule.begin.groupCount, groups, text), contentScopes, nameScopes,
+                        anchor, rawEnd == text.length, lineMark,
+                    )
+                    if (rawEnd <= pos) {
+                        val begun = zeroBegun ?: HashSet<EditorCompiledRule>().also { zeroBegun = it }
+                        begun += rule
+                    }
+                    anchor = rawEnd
+                }
             }
             pos = rawEnd
         }
     }
 
     private class Found(val rule: EditorCompiledRule, val groups: IntArray, val isEnd: Boolean)
+
+    /** 每行开头 while 检查之后的状态：从哪儿接着扫、锚点在哪、还算不算首行。 */
+    private class WhileStart(val stack: EditorStateStack, val pos: Int, val anchor: Int, val isFirstLine: Boolean)
+
+    /**
+     * 每行开头：栈里还开着的 begin-while 层从外到里各拿 `while` 问一次（从当前位置往后搜）。
+     *
+     * 中了：这一段按该层的作用域出 token（`whileCaptures` 照常叠），位置挪到匹配结束处，锚点也在那儿；
+     * 不中：这一层连同它里面的层一起退出来，剩下的行从它的外一层接着扫。
+     */
+    private fun checkWhile(
+        text: String,
+        to: Int,
+        initial: EditorStateStack,
+        out: LineTokens,
+        lineMark: Any,
+    ): WhileStart {
+        // 行首一般没有锚点（-1）；上一行的 begin 匹配把换行也吃掉了时，锚点落在行首（0）
+        var anchor = if (initial.beginCapturedEol) 0 else -1
+        val frames = ArrayList<EditorStateStack>()
+        var node: EditorStateStack? = initial
+        while (node != null) {
+            if (node.whileRule != null) frames.add(node)
+            node = node.parent
+        }
+        if (frames.isEmpty()) return WhileStart(initial, 0, anchor, false)
+        var stack = initial
+        var pos = 0
+        var isFirstLine = false
+        for (i in frames.indices.reversed()) {
+            val frame = frames[i]
+            val rule = frame.whileRule!!
+            val captures = frame.whileCaptures
+            val groups = if (captures != null) {
+                rule.whileRegex.findWithCaptures(text, pos, isFirstLine, pos == anchor, captures)
+            } else {
+                rule.whileRegex.find(text, pos, isFirstLine, pos == anchor)
+            }
+            if (groups == null) {
+                stack = frame.parent!!
+                break
+            }
+            val start = minOf(groups[0], to)
+            val end = minOf(groups[1], to)
+            if (start > pos) out.produce(frame.scopes, pos, start)
+            emitCaptures(rule.whileCaptures, groups, frame.scopes, start, end, text, isFirstLine, out, 0, lineMark)
+            anchor = groups[1]
+            if (groups[1] > pos) {
+                pos = groups[1]
+                isFirstLine = false
+            }
+        }
+        return WhileStart(stack, pos, anchor, isFirstLine)
+    }
 
     /**
      * 当前层的候选里最靠左的匹配（一样靠左取排在前面的）。
@@ -199,13 +269,12 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
                 if (groups[1] <= at) return null
                 return Found(rule, groups, false)
             }
-            is EditorBeginEndRule -> {
+            is EditorBeginEndRule, is EditorBeginWhileRule -> {
                 val groups = rule.regex.matchHere(text, at, isFirstLine, allowG) ?: return null
                 // 零长度的 begin：同一个位置上同一条规则只许压一次
                 if (isStart && groups[1] <= at && zeroBegun != null && rule in zeroBegun) return null
                 return Found(rule, groups, false)
             }
-            is EditorBeginWhileRule -> return null
         }
     }
 
@@ -227,10 +296,13 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
     }
 
     /** `end` 里的 `\N` 要用的捕获文本（begin 那次匹配捕获到的）；`end` 没有反向引用时返回 null。 */
-    private fun endCapturesOf(rule: EditorBeginEndRule, groups: IntArray, text: String): ((Int) -> String?)? {
-        val end = rule.end ?: return null
-        if (!end.hasBackrefs) return null
-        val texts = arrayOfNulls<String>(rule.begin.groupCount + 1)
+    private fun endCapturesOf(rule: EditorBeginEndRule, groups: IntArray, text: String): ((Int) -> String?)? =
+        capturesOf(rule.end ?: return null, rule.begin.groupCount, groups, text)
+
+    /** `end` / `while` 里的 `\N` 要用的捕获文本（begin 那次匹配捕获到的）；没有反向引用时返回 null。 */
+    private fun capturesOf(regex: EditorRegex, groupCount: Int, groups: IntArray, text: String): ((Int) -> String?)? {
+        if (!regex.hasBackrefs) return null
+        val texts = arrayOfNulls<String>(groupCount + 1)
         for (i in texts.indices) {
             val start = groups[i * 2]
             if (start >= 0) texts[i] = text.substring(start, groups[i * 2 + 1])
@@ -359,7 +431,7 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
                     // （C++ 的类头 `meta.head.class.cpp` 在 TextMate 引擎里因此只盖住 `class` 那个词）。
                     val nestedScopes = base.push(substitute(capture.name, text, groups)).push(substitute(capture.contentName, text, groups))
                     val nested = EditorStateStack.capture(capture.patterns.get(), nestedScopes)
-                    scan(text.substring(0, end), start, end, nested, isFirstLine, out, depth + 1, lineMark)
+                    scan(text.substring(0, end), start, end, nested, isFirstLine, out, depth + 1, lineMark, -1)
                     cursor = end
                 } else {
                     val captureScopes = under.push(substitute(capture.name, text, groups)).push(substitute(capture.contentName, text, groups))
@@ -453,13 +525,17 @@ internal class EditorStateStack private constructor(
     val parent: EditorStateStack?,
     val depth: Int,
     /** 这一层是哪条规则打开的；根与「捕获里挂的子规则」那一层是 null。 */
-    val rule: EditorBeginEndRule?,
+    val rule: EditorCompiledRule?,
     /** 这一层要扫的候选规则。 */
     val patterns: List<EditorCompiledRule>,
     /** 离开这一层要匹配的 `end`；没有 `end`（根、捕获、进去就出不来的规则）是 null。 */
     val endRule: EditorBeginEndRule?,
     /** `end` 里的 `\N` 要用的捕获文本；`end` 没有反向引用时是 null。 */
     val endCaptures: ((Int) -> String?)?,
+    /** begin-while 层：每行开头要拿 `while` 问一次；别的层是 null。 */
+    val whileRule: EditorBeginWhileRule?,
+    /** `while` 里的 `\N` 要用的捕获文本；`while` 没有反向引用时是 null。 */
+    val whileCaptures: ((Int) -> String?)?,
     /** 这一层正文的作用域。 */
     val scopes: EditorScopeStack,
     /** 这一层 begin 那一下的作用域（父层 + 规则名）；`end` 那一下也用它（不含 `contentName`）。 */
@@ -474,11 +550,14 @@ internal class EditorStateStack private constructor(
     companion object {
 
         fun root(syntax: EditorSyntax): EditorStateStack =
-            EditorStateStack(null, 0, null, syntax.rootPatterns.get(), null, null, syntax.rootScopes, syntax.rootScopes, -1, false, null)
+            EditorStateStack(
+                null, 0, null, syntax.rootPatterns.get(), null, null, null, null,
+                syntax.rootScopes, syntax.rootScopes, -1, false, null,
+            )
 
         /** 捕获里挂的子规则：独立的一层，扫完就丢。 */
         fun capture(patterns: List<EditorCompiledRule>, scopes: EditorScopeStack): EditorStateStack =
-            EditorStateStack(null, 0, null, patterns, null, null, scopes, scopes, -1, false, null)
+            EditorStateStack(null, 0, null, patterns, null, null, null, null, scopes, scopes, -1, false, null)
 
         fun frame(
             parent: EditorStateStack,
@@ -490,7 +569,23 @@ internal class EditorStateStack private constructor(
             beginCapturedEol: Boolean,
             lineMark: Any?,
         ): EditorStateStack = EditorStateStack(
-            parent, parent.depth + 1, rule, rule.patterns.get(), rule, endCaptures, scopes, nameScopes, anchorPos, beginCapturedEol, lineMark,
+            parent, parent.depth + 1, rule, rule.patterns.get(), rule, endCaptures, null, null,
+            scopes, nameScopes, anchorPos, beginCapturedEol, lineMark,
+        )
+
+        /** begin-while 压的一层：没有 `end`，每行开头拿 `while` 问一次。 */
+        fun whileFrame(
+            parent: EditorStateStack,
+            rule: EditorBeginWhileRule,
+            whileCaptures: ((Int) -> String?)?,
+            scopes: EditorScopeStack,
+            nameScopes: EditorScopeStack,
+            anchorPos: Int,
+            beginCapturedEol: Boolean,
+            lineMark: Any?,
+        ): EditorStateStack = EditorStateStack(
+            parent, parent.depth + 1, rule, rule.patterns.get(), null, null, rule, whileCaptures,
+            scopes, nameScopes, anchorPos, beginCapturedEol, lineMark,
         )
     }
 }

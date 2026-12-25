@@ -656,6 +656,16 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：与对照基准（tm4e 0.14.1 + joni 2.2.6，JVM 上）逐行逐 token 比对 24 份样本 20714 行：20 个语种完全一致；C# 差 2 行、Markdown 差 2663 行，都是 `while` 规则还没接入（770）；Shell 差 7 行（基准在「零长度压层又零长度弹层」时把这层留到下一行，这里按 TextMate 的规矩弹掉）；XML 差 1 行（基准在非 BMP 字符后的偏移口径不同）；Ruby 的基准自身报错、没有对照。JVM 上热分词合计 257 µs/行。
    已知边界：`while` 规则这一版不当候选（770）；`injections` 不实现；捕获里打开的 begin-end 不跨行；真机 ICU 的核对留给 771。
 
+㊻ **文本编辑器高亮引擎 · while 规则与 end / while 的反向引用**（2026-12-25，versionCode 770）：
+   `versionCode` 769 → 770。
+   为什么：769 的分词器把 begin-while 规则整个跳过了 —— C# 的 `///` 文档注释、Markdown 的列表与引用、Ruby 的 15 条都是这种写法，这些语种的高亮缺一大块。
+   改了什么：
+   - `:editor` 的 `EditorTokenizer.kt` 接入 begin-while：命中 `begin` 照样压层（这一层没有 `end`）；每行开头把还开着的 while 层从外到里各拿 `while` 问一次（从当前位置往后搜），中了就按该层的作用域出 token（`whileCaptures` 照常叠）、位置挪到匹配结束处，不中就这一层连同它里面的层一起退出来，剩下的行从它的外一层接着扫。
+   - `while` 里的 `\N` 与 `end` 一样，运行时换成 begin 那次匹配捕获到的文本（`end` 的反向引用在 769 已随分词器做好，这一单把同一套用到 `while` 上）。
+   - 钉子：`EditorTokenizerTest` 加 5 条 while 的用例（25 → 30 条）；C# 样本的 token 条数 235 → 251。
+   实测：与对照基准逐行逐 token 比对 24 份样本 20714 行：21 个语种完全一致（C# 由差 2 行、Markdown 由差 2663 行变为全对）；Shell 差 7 行、XML 差 1 行是 769 已记下的口径差；Ruby 的基准自身报错（joni 编不过它的一条后顾）、没有对照。JVM 上热分词合计 118 µs/行（Markdown 由 1047 降到 105 µs/行）。
+   已知边界：`injections` 不实现；捕获里打开的 begin-end / begin-while 到捕获结束为止，不跨行；真机 ICU 的核对留给 771。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5877,11 +5887,13 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：769 → 424）
+## 三、`versionCode` 流水（当前：770 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
 - **769**：**文本编辑器高亮引擎 · 扫描器与行分词器** —— `:editor` 新增 `EditorSyntax.kt`（include 展开、`$N` 作用域）与 `EditorTokenizer.kt`（最靠左匹配、begin-end 压层弹层、捕获、`\G` 锚点、零长度规则、步数上限）。钉子：新增 `EditorTokenizerTest`（25 条）。与对照基准逐行比对 20714 行：20 个语种完全一致，其余是 `while` 规则（770）与 7 行 Shell、1 行 XML 的口径差。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊺。
+
+- **770**：**文本编辑器高亮引擎 · while 规则与 end / while 的反向引用** —— `:editor` 的 `EditorTokenizer.kt` 接入 begin-while：begin 压层、每行开头从外到里拿 `while` 问一遍、不中就退出来；`while` 里的 `\N` 与 `end` 一样换成 begin 捕获的文本。钉子：`EditorTokenizerTest` 25 → 30 条。与对照基准比对：C#、Markdown 由差 2 行、2663 行变为全对，21 个语种完全一致。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊻。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 

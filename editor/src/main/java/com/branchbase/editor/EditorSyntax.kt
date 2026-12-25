@@ -262,7 +262,7 @@ internal class EditorBeginEndRule(
     override val regex: EditorRegex get() = begin
 }
 
-/** `{"begin": …, "while": …}`：每行开头拿 `while` 问一次，不中就退出来。扫描在 versionCode 770 接入。 */
+/** `{"begin": …, "while": …}`：每行开头拿 `while` 问一次，不中就退出来。 */
 internal class EditorBeginWhileRule(
     override val syntax: EditorSyntax,
     val begin: EditorRegex,
