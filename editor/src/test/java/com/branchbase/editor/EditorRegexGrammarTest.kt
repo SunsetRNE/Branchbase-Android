@@ -65,7 +65,7 @@ class EditorRegexGrammarTest {
         assertEquals(89, translated.count { it.depthCapped })
         assertEquals(912, translated.maxOf { it.groupCount })
         assertEquals(11987, unique.maxOf { it.source.length })
-        assertEquals(31728, translated.maxOf { t -> EditorRegexMode.entries.maxOf { t.variant(true, it).length } })
+        assertEquals(31737, translated.maxOf { t -> EditorRegexMode.entries.maxOf { t.variant(true, it).length } })
     }
 
     /**
@@ -92,10 +92,15 @@ class EditorRegexGrammarTest {
                 '[' -> if (text.getOrNull(i + 1) == ':') return "POSIX 类"
                 '(' -> if (text.getOrNull(i + 1) == '?') {
                     when (val next = text.getOrNull(i + 2)) {
-                        '<' -> if (text.getOrNull(i + 3)?.let { it != '=' && it != '!' } == true) return "命名组"
+                        '<' -> if (text.getOrNull(i + 3)?.let { it != '=' && it != '!' } == true) {
+                            return "命名组"
+                        } else if (quantified(text, i)) {
+                            return "零宽断言带量词"
+                        }
                         '\'', 'P' -> return "命名组"
                         's', 'm', 'x' -> return "行内标志 (?$next"
                         '-' -> if (text.getOrNull(i + 3) != 'i') return "行内标志 (?-"
+                        '=', '!' -> if (quantified(text, i)) return "零宽断言带量词"
                         null -> return "空分组"
                     }
                 }
@@ -103,5 +108,34 @@ class EditorRegexGrammarTest {
             i++
         }
         return null
+    }
+
+    /**
+     * [start] 处的分组后面是不是直接跟了量词。
+     *
+     * ICU 不许零宽断言带量词（`(?!)?`、`(?=a)*` 都是语法错，JDK 肯编），772 之前递归封顶的占位
+     * `(?!)` 就栽在这上面（真机自检：20008 份译文里 24 份编不过）。
+     */
+    private fun quantified(text: String, start: Int): Boolean {
+        var depth = 0
+        var i = start
+        while (i < text.length) {
+            when (text[i]) {
+                '\\' -> i++
+                '[' -> {
+                    i++
+                    while (i < text.length && text[i] != ']') {
+                        if (text[i] == '\\') i++
+                        i++
+                    }
+                }
+                '(' -> depth++
+                ')' -> if (--depth == 0) {
+                    return text.getOrNull(i + 1)?.let { it == '*' || it == '+' || it == '?' || it == '{' } == true
+                }
+            }
+            i++
+        }
+        return false
     }
 }

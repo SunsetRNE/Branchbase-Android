@@ -677,6 +677,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：JVM 上分词器用得到的正则 18081 条（跨语种重复计）、译文 20008 份全部编得过，2 条翻不出来（Ruby 的后顾长度无上限，Markdown 内嵌的 Ruby 规则里还有一份同样的）；608 行样本的逐行摘要与期望一致。真机（ICU）上的结果要装包后看报告。
    已知边界：自检只在调试包里；报告文案是写死在调试源集里的中文，没有进字符串资源。
 
+㊽ **文本编辑器高亮引擎 · 真机 ICU 上编不过的 24 份译文**（2026-12-26，versionCode 772）：
+   `versionCode` 771 → 772。
+   为什么：771 的包 D 在真机上跑「高亮自检」，20008 份译文里有 24 份编不过（ICU 报语法错），连带 C# 3 行、Markdown 1 行的 token 与 JVM 上录的期望对不上。
+   24 份全是同一处：翻译层「永不匹配」的占位 `(?!)` 后面跟着量词 —— ICU 不许零宽断言带量词（`(?!)?`、`(?!)*+` 一律是语法错），JDK 肯编，所以 768 的单测没拦住。
+   改了什么：
+   - `EditorRegexTranslator.kt`：四处「永不匹配」的占位（递归调用封顶、不成立的 `\A` 与 `\G`、负向前瞻里的组）从 `(?!)` 换成 `[^\s\S]` ——
+     哪个字符都不匹配的字符类，带任何量词在 ICU / JDK / joni / Oniguruma 上都合法，语义一样（下限为 0 的量词匹配空，其余永远匹配不上）。
+   - 钉子：`EditorRegexTranslatorTest` 26 → 27 条（新的一条钉住占位后面带 `?` / `*` / `+` 时的译文与匹配结果）；
+     `EditorRegexGrammarTest` 的静态守卫加一条「零宽断言带量词」（把占位换回 `(?!)` 这条会红），`统计` 的最长译文 31728 → 31737。
+   实测：本机 ICU 79 探针把 20008 份译文逐条编一遍：改前 24 份失败（与真机同一批），改后 0 份失败；改前改后的译文逐条比对，1717 份有差别，全部只是 `(?!)` 换成 `[^\s\S]`。
+   JVM 上快速回路 62 条全绿（与 joni 对照 383970 次搜索 0 处不一致），608 行样本的逐行摘要不变。真机上是否全对，看修一版的自检报告。
+   已知边界：2 条翻不出来的（Ruby 的后顾长度无上限）不变；真机每行耗时（冷 7069 / 热 1961 µs）留给「增量与后台」那一单。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5898,7 +5911,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：771 → 424）
+## 三、`versionCode` 流水（当前：772 → 424）
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
@@ -5907,6 +5920,7 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 - **770**：**文本编辑器高亮引擎 · while 规则与 end / while 的反向引用** —— `:editor` 的 `EditorTokenizer.kt` 接入 begin-while：begin 压层、每行开头从外到里拿 `while` 问一遍、不中就退出来；`while` 里的 `\N` 与 `end` 一样换成 begin 捕获的文本。钉子：`EditorTokenizerTest` 25 → 30 条。与对照基准比对：C#、Markdown 由差 2 行、2663 行变为全对，21 个语种完全一致。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊻。
 
 - **771**：**文本编辑器高亮引擎 · 高亮自检入口与包 D** —— `:editor` 调试源集新增 `EditorSelfCheck.kt`（真机上把 24 个语种的每份译文编一遍、样本分词量耗时、逐行与 JVM 录的摘要比对），壳的调试源集新增「高亮自检」页（编辑器设置页里的一行，正式包没有）。钉子：`EditorSelfCheckTest`（3 条）。JVM 上 20008 份译文全部编得过、608 行全对；真机结果装包后看报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊼。
+- **772**：**文本编辑器高亮引擎 · 真机 ICU 上编不过的 24 份译文** —— 翻译层四处「永不匹配」的占位从 `(?!)` 换成 `[^\s\S]`（ICU 不许零宽断言带量词，递归封顶的 `\g<1>?` 之类正好踩上）。钉子：`EditorRegexTranslatorTest` 26 → 27 条，`EditorRegexGrammarTest` 静态守卫加「零宽断言带量词」。本机 ICU 79 探针 20008 份 0 失败（改前 24 份，与真机同一批），JVM 快速回路 62 条全绿、608 行摘要不变；真机复验看自检报告。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊽。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 

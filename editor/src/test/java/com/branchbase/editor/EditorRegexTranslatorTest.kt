@@ -79,14 +79,14 @@ class EditorRegexTranslatorTest {
     fun `A 与 G 按变体给`() {
         val g = EditorRegexTranslator.translate("\\G", EditorRegexKind.MATCH)
         assertTrue(g.hasMatchAnchor)
-        assertEquals("(?!)", g.variant(allowA = true, mode = EditorRegexMode.FREE))
+        assertEquals("[^\\s\\S]", g.variant(allowA = true, mode = EditorRegexMode.FREE))
         assertEquals("^", g.variant(allowA = true, mode = EditorRegexMode.ANCHORED))
         val a = EditorRegexTranslator.translate("\\A", EditorRegexKind.MATCH)
         assertTrue(a.hasStartAnchor)
         assertEquals("\\A", a.variant(allowA = true, mode = EditorRegexMode.FREE))
-        assertEquals("(?!)", a.variant(allowA = false, mode = EditorRegexMode.FREE))
+        assertEquals("[^\\s\\S]", a.variant(allowA = false, mode = EditorRegexMode.FREE))
         assertEquals("(?<![\\s\\S])", a.variant(allowA = true, mode = EditorRegexMode.ANCHORED))
-        assertEquals("(?!)", a.variant(allowA = false, mode = EditorRegexMode.ANCHORED))
+        assertEquals("[^\\s\\S]", a.variant(allowA = false, mode = EditorRegexMode.ANCHORED))
         // 锚定变体里 region 的起点是 \G，真正的行首与 \A 只能认输入真正的开头
         assertEquals(
             "(?=[\\s\\S])(?:(?<![\\s\\S])|(?<=\\n))(?<![\\s\\S])^",
@@ -95,7 +95,7 @@ class EditorRegexTranslatorTest {
         // 式首后顾里的 \G：多一份「只在起点求值」的起点变体
         val lead = EditorRegexTranslator.translate("(?<=\\G|\\.)x", EditorRegexKind.MATCH)
         assertTrue(lead.gInLeadingLookbehind)
-        assertEquals("(?<=(?!)|\\.)x", lead.variant(allowA = true, mode = EditorRegexMode.FREE))
+        assertEquals("(?<=[^\\s\\S]|\\.)x", lead.variant(allowA = true, mode = EditorRegexMode.FREE))
         assertEquals("(?<=^|\\.)x", lead.variant(allowA = true, mode = EditorRegexMode.ANCHORED))
         assertEquals("(?<=(?:)|\\.)x", lead.variant(allowA = true, mode = EditorRegexMode.START))
         // 不在式首的后顾里带 \G：翻不出来
@@ -179,6 +179,33 @@ class EditorRegexTranslatorTest {
     }
 
     @Test
+    fun `永不匹配的占位不带零宽断言`() {
+        // ICU 不许零宽断言带量词（(?!)?、(?!)*+ 一律是语法错），占位一律用「什么都不匹配」的字符类：
+        // 带下限为 0 的量词时匹配空，其余永远匹配不上 —— 与 (?!) 的语义一样
+        val capped = EditorRegexTranslator.translate("(a\\g<1>?)", EditorRegexKind.MATCH)
+        assertTrue(capped.depthCapped)
+        assertEquals("(a(a(a(a(a[^\\s\\S]?)?)?)?)?)", capped.variant(allowA = true, mode = EditorRegexMode.FREE))
+        // 外层一组加四层内联：五个 a 之后是封顶的占位
+        // 量词是 ?：占位匹配空，五个 a 吃完就完
+        assertArrayEquals(intArrayOf(0, 5, 4, 5), regex("(a\\g<1>?)").find("aaaaaa", 0, true, false))
+        // 量词是 *：占位匹配空，最里那层就等于一个 a，外面套着 * 时照样一个一个 a 地吃下去
+        assertArrayEquals(intArrayOf(0, 6, 5, 6), regex("(a\\g<1>*)").find("aaaaaa", 0, true, false))
+        assertArrayEquals(intArrayOf(0, 5, 4, 5), regex("(a\\g<1>*)").find("aaaaa", 0, true, false))
+        // 下限为 1：封顶的那一层要吃一个不存在的字符，整条匹配不上
+        assertNull(regex("(a\\g<1>+)").find("aaaaaa", 0, true, false))
+        // 不成立的 \G 与 \A、负向前瞻里的组：后面跟量词也是同一个占位
+        assertEquals("[^\\s\\S]b?", text("\\Gb?"))
+        assertNull(find("\\Gb?", "ab", 1, allowG = false))
+        assertEquals("[^\\s\\S]", text("\\A", allowA = false))
+        assertEquals("(?!(a)b)c[^\\s\\S]*", text("(?!(a)b)c\\1*"))
+        assertArrayEquals(intArrayOf(1, 2, -1, -1), find("(?!(a)b)c\\1*", "aca"))
+        // 译文里不该再出现 (?!)：它是零宽断言，后面一旦跟量词 ICU 就编不过
+        for (source in listOf("(a\\g<1>?)", "\\Gb?", "\\A", "(?!(a)b)c\\1*")) {
+            assertTrue(source, !text(source).contains("(?!)"))
+        }
+    }
+
+    @Test
     fun `x 模式自己展开`() {
         assertEquals("abd", text("(?x) a b # c\n d"))
         assertEquals("a\\x20b", text("(?x) a\\ b"))
@@ -245,7 +272,7 @@ class EditorRegexTranslatorTest {
         assertEquals("(?![\\s\\S]*(?:\\*\\/))[\\s\\S]*", text("(?~\\*/)"))
         // C# 的文档注释续行：\G + 「到行尾都不含 */」
         assertEquals(
-            "(?!)" + "(?=" + "(?![\\s\\S]*(?:\\*\\/))[\\s\\S]*" + "(?=\\n?\\z)" + ")",
+            "[^\\s\\S]" + "(?=" + "(?![\\s\\S]*(?:\\*\\/))[\\s\\S]*" + "(?=\\n?\\z)" + ")",
             text("\\G(?=(?~\\*/)$)"),
         )
     }

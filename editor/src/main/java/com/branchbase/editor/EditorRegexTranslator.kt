@@ -37,6 +37,16 @@ internal object EditorRegexTranslator {
     /** 内联展开后的译文长度上限，超过就整条放弃（防止调用链互相套着把式子撑爆）。 */
     private const val MAX_EXPANDED_LENGTH = 64_000
 
+    /**
+     * 「永不匹配」的写法。
+     *
+     * 不能写 `(?!)`：ICU 不许零宽断言带量词（`(?!)?`、`(?!)*+` 一律是语法错），
+     * 而这些占位常常正好被量词限定（递归封顶的 `\g<1>?`、不成立的 `\G*`）。
+     * `[^\s\S]` 是「哪个字符都不匹配」的字符类，带任何量词在 ICU / JDK / joni / Oniguruma 上都合法，
+     * 语义也与 `(?!)` 一样：下限为 0 的量词匹配空，其余永远匹配不上。
+     */
+    private const val NEVER = "[^\\s\\S]"
+
     private const val FLAG_I = 1
     private const val FLAG_M = 2
     private const val FLAG_S = 4
@@ -1125,7 +1135,7 @@ internal object EditorRegexTranslator {
          * 后面拿这个组去比对会命中本不该有的陈旧文本 —— 所以式子外面一律当成永不匹配。
          */
         private fun backrefText(index: Int): String =
-            if (negativeDepth == 0 && index in parser.volatile) "(?!)" else "\\$index"
+            if (negativeDepth == 0 && index in parser.volatile) NEVER else "\\$index"
 
         private fun visitCall(node: CallNode) {
             val target = if (node.name != null) {
@@ -1140,7 +1150,7 @@ internal object EditorRegexTranslator {
             val group = parser.groups[target - 1]
             if (active.count { it == target } >= MAX_CALL_DEPTH) {
                 depthCapped = true
-                out.append("(?!)")
+                out.append(NEVER)
                 return
             }
             // 调用 = 把组的正文原样再执行一遍，组号不变（Oniguruma 就是这样：调用里的捕获会覆盖原来的）
@@ -1181,13 +1191,13 @@ internal object EditorRegexTranslator {
             ANCHOR_END, ANCHOR_Z -> "(?=\\n?\\z)"
             ANCHOR_END_INPUT -> "\\z"
             ANCHOR_A -> when {
-                !allowA -> "(?!)"
+                !allowA -> NEVER
                 // 带锚点的变体里 region 的起点是搜索位置，那时的 \A 只能认输入真正的开头
                 mode != EditorRegexMode.FREE -> "(?<![\\s\\S])"
                 else -> "\\A"
             }
             ANCHOR_G -> when {
-                mode == EditorRegexMode.FREE -> "(?!)"
+                mode == EditorRegexMode.FREE -> NEVER
                 // 起点变体只在搜索起点处求值：式首后顾里的 \G 恒成立，别的 \G 钉在起点
                 mode == EditorRegexMode.START && inLeadingLookbehind -> "(?:)"
                 else -> "^"
