@@ -101,7 +101,8 @@ class FileEditorWiringTest {
             "column = editorController.cursorColumn",
             "R.string.editor_status_line",
             "R.string.editor_status_column",
-            "EDITOR_ENCODING_LABEL = \"UTF-8\"",
+            // 编码不再是写死的 UTF-8：显示读入时猜出来的那一种（758）
+            "Text(encoding, fontSize = 12.sp",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
             "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
@@ -191,7 +192,7 @@ class FileEditorWiringTest {
         // 五个数要扫全文、按编码复制一份字节：大文件上压在主线程会卡一下
         assertTrue(
             "统计必须放到 Dispatchers.Default 上算",
-            Regex("""withContext\(Dispatchers\.Default\) \{ EditorStats\.of\(text\) \}""").containsMatchIn(text),
+            Regex("""withContext\(Dispatchers\.Default\) \{\s*EditorStats\.of\(text,""").containsMatchIn(text),
         )
         val sheet = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
         assertTrue("「更多」列表要接动作行", sheet.contains("actions: List<FileViewerAction>"))
@@ -260,7 +261,7 @@ class FileEditorWiringTest {
             "R.string.editor_reload_done",
             // 远端绕过缓存回源；本地读工作树
             "PageCache.TYPE_FILE, force = true",
-            "readLocalFileText(repoDir, path)",
+            "readLocalFileBytes(repoDir, path)",
             // 有没保存的改动先问
             "if (draft != content) showReloadConfirm = true else reload()",
             // 新文件没处可重读；加载中不重复点
@@ -275,11 +276,10 @@ class FileEditorWiringTest {
         val text = source(viewerPath)
         listOf(
             // 读入的三条路 + 冲突检测 + 重新加载都过一遍
-            "content = adopt(local)",
-            "content = adopt(text)",
-            "content = adopt(parseFileContent(json))",
-            "return adopt(parseFileContent(json))",
-            "readLocalFileText(repoDir, path)?.let { adopt(it) }",
+            "content = adoptBytes(local)",
+            "content = adoptBytes(bytes)",
+            "return parseFileBytes(json)?.let { adoptBytes(it) }",
+            "readLocalFileBytes(repoDir, path)?.let { adoptBytes(it) }",
             "if (!eolTouched) eol = EditorEol.detect(raw)",
             "return EditorEol.normalize(raw)",
             // 三条提交路
@@ -290,6 +290,22 @@ class FileEditorWiringTest {
             // 界面
             "R.string.editor_eol",
             "FileEditorEolDialog(",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+    }
+
+    @Test
+    fun `读入按字节走，编码猜出来显示在副栏`() {
+        val text = source(viewerPath)
+        listOf(
+            "fun adoptBytes(bytes: ByteArray): String",
+            "if (!encodingTouched) encoding = EditorEncoding.guess(bytes, EditorEncodingDetector.detect(bytes))",
+            "return adopt(EditorEncoding.decode(bytes, charset))",
+            "parseFileBytes(cached)",
+            "val bytes = parseFileBytes(json)",
+            "encoding = encoding,",
+            // 统计里的字节数按这个文件的编码算
+            "FileEditorStatsDialog(text = draft, encoding = encoding",
+            "EditorStats.of(text, EditorEncoding.charsetOrNull(encoding)",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 

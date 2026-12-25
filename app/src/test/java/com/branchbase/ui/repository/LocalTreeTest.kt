@@ -2,6 +2,7 @@ package com.branchbase.ui.repository
 
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -185,5 +186,17 @@ class LocalTreeTest {
         assertNull("目录不是文件", readLocalFileText(root.path, "empty"))
         assertNull("不存在", readLocalFileText(root.path, "app/b.kt"))
         assertNull("跑出仓库根", readLocalFileText(root.path, "../x"))
+    }
+
+    @Test
+    fun `读本地文件字节`() = runBlocking {
+        val root = workTree {
+            file("app/a.kt", "fun main() {}")
+            dir("empty")
+        }
+        assertArrayEquals("fun main() {}".toByteArray(), readLocalFileBytes(root.path, "app/a.kt"))
+        assertNull("目录不是文件", readLocalFileBytes(root.path, "empty"))
+        assertNull("不存在", readLocalFileBytes(root.path, "app/b.kt"))
+        assertNull("跑出仓库根", readLocalFileBytes(root.path, "../x"))
     }
 }

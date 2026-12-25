@@ -547,7 +547,21 @@ fun parseForks(json: String): List<ForkItem> = runCatching {
     }
 }.getOrDefault(emptyList())
 
-/** 解析 GET /repos/{o}/{r}/contents/{path}（文件）的 {content: base64}，解码为文本 */
+/**
+ * `GET /repos/{o}/{r}/contents/{path}` 响应里的正文**字节**（base64 解开；versionCode 758）。
+ *
+ * 没有 `content` 字段、或 `encoding` 不是 base64（大文件只给 `download_url`）时返回 `null` ——
+ * 调用方据此区分「空文件」（空数组）与「读不到」。
+ */
+fun parseFileBytes(json: String): ByteArray? = runCatching {
+    val o = JSONObject(json)
+    if (!o.has("content")) return@runCatching null
+    val content = o.optNonNullString("content")
+    if (o.optNonNullString("encoding") != "base64") return@runCatching null
+    android.util.Base64.decode(content.replace("\n", ""), android.util.Base64.DEFAULT)
+}.getOrNull()
+
+/** 解析 GET /repos/{o}/{r}/contents/{path}（文件）的 {content: base64}，按 UTF-8 解码为文本 */
 fun parseFileContent(json: String): String = runCatching {
     val o = JSONObject(json)
     val content = o.optNonNullString("content")

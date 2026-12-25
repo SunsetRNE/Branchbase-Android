@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -531,6 +531,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 新增 5 个文案键（十份 `strings.xml` 与文案表）。
    - 钉子：新增 `EditorEolTest`（10 条）；`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。
    已知边界：混用的换行符在保存时被统一成所选的那一种（弹窗里有说明）；老版本留下的草稿文件里可能带 `\r\n`，读回来时统一成 `\n`。
+
+㉟ **文本编辑器：读入按字节 + 编码识别**（2026-12-25，versionCode 758）：
+   `versionCode` 757 → 758。
+   为什么：清单 §3.1 #4 的前半 —— 打开时猜错编码后能换一种重读（759）；前提是正文按**字节**读进来。
+   改了什么：
+   - `:editor` 新增 `EditorEncoding`（纯函数）：`guess` 按「BOM → 合法 UTF-8 → 探测器里置信度 ≥ 50 的首选 → UTF-8」的顺序挑；`decode` 按给定编码解码，坏字节换成 U+FFFD 不抛异常，开头的 BOM 去掉。NUL 字节占五分之一以上的先不当 UTF-8 —— 那是没带 BOM 的 UTF-16（恰好也是「合法 UTF-8」）。
+   - 新增 `EditorEncodingDetector`：自己写的探测器（纯 JVM，单测能钉）。安卓框架里的 ICU `CharsetDetector` 用不了 —— 不在 SDK 的 `android.jar` 里，真机上方法标 `greylist-max-o`、字段标 `blacklist`，反射也调不到（2026-12-25 在一加 12 / Android 16 上核过）。办法是「先严格解码、再看像不像」：开头 16 KiB 每种编码先严格解码，解得出来的按常用字占比打分（中日韩多字节、西欧单字节、四种西里尔单字节、没带 BOM 的 UTF-16 各一套）。
+   - 手动可选的编码从 11 种扩到 25 种：探测器认不出来的单字节编码（希腊文、阿拉伯文、希伯来文…那几种没法只靠结构区分）留着手动选。
+   - 读入的三条路改成出字节：接口的 base64 走新的 `parseFileBytes`，工作树走新的 `readLocalFileBytes`；冲突检测与重新加载同样。副栏的编码不再是写死的 UTF-8，显示猜出来的那一种。统计的字节数也按这个编码算。
+   - 响应里没有可解的正文（大文件接口只给 `download_url`、字段缺失）时：以前是空编辑器，现在有缓存就留缓存，没有就报「读不到」。
+   - 钉子：新增 `EditorEncodingTest`（11 条）、`EditorEncodingDetectorTest`（12 条）、`LocalTreeTest` +1；`FileEditorWiringTest` 改判据 +2。
+   已知边界：猜错编码时整篇乱码（759 提供手动换一种重读）；对中日韩几种编码的区分只是「最像」，置信度不够时退回 UTF-8；希腊文 / 阿拉伯文 / 希伯来文等单字节编码不自动识别。
 
 ### 2.3.4
 
@@ -5753,7 +5765,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：757 → 424）
+## 三、`versionCode` 流水（当前：758 → 424）
+
+- **758**：**文本编辑器读入按字节 + 编码识别** —— `:editor` 新增 `EditorEncoding`（BOM → 合法 UTF-8 → 探测器置信度 ≥ 50 的首选 → UTF-8；解码时坏字节换 U+FFFD、去掉 BOM）与自己写的 `EditorEncodingDetector`（ICU 的探测器在安卓上不是公开 API、反射也调不到；改成「先严格解码、再按常用字占比打分」）；读入的三条路、冲突检测、重新加载都改成出字节（`parseFileBytes` / `readLocalFileBytes`），副栏显示猜出来的编码，统计的字节数按它算；手动可选的编码从 11 种扩到 25 种。钉子：新增 `EditorEncodingTest`（11 条）、`EditorEncodingDetectorTest`（12 条）、`LocalTreeTest` +1；`FileEditorWiringTest` 改判据 +2。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉟。
 
 - **757**：**文本编辑器换行符** —— `:editor` 新增 `EditorEol`（认出现最多的那种、统一成 `\n`、按所选写回）；文件页读入的三条路与冲突检测、重新加载都先统一成 `\n`，三条提交路保存时按所选写回（批量里别的草稿按各自的 `.eol` 旁挂）；「更多」列表与副栏可选 LF / CRLF / CR，手动选过的跟着草稿留一份。钉子：新增 `EditorEolTest`（10 条）；`FileEditorWiringTest` +1、`FileEditorDraftTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㉞。
 

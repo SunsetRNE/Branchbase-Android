@@ -73,6 +73,8 @@ import com.branchbase.core.optNonNullString
 import com.branchbase.editor.BranchbaseCodeEditor
 import com.branchbase.editor.BranchbaseSymbolBar
 import com.branchbase.editor.EditorAppearance
+import com.branchbase.editor.EditorEncoding
+import com.branchbase.editor.EditorEncodingDetector
 import com.branchbase.editor.EditorEol
 import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
@@ -267,6 +269,17 @@ fun FileViewerScreen(
     fun adopt(raw: String): String {
         if (!eolTouched) eol = EditorEol.detect(raw)
         return EditorEol.normalize(raw)
+    }
+
+    // 编码（758）：读入时按字节猜一种；用户手动选过（759）就以用户的为准
+    var encoding by remember(path) { mutableStateOf("UTF-8") }
+    var encodingTouched by remember(path) { mutableStateOf(false) }
+
+    /** 读进来的字节 → 编辑器里的正文：按编码解码（用户没选过就先猜），再认换行符。 */
+    fun adoptBytes(bytes: ByteArray): String {
+        if (!encodingTouched) encoding = EditorEncoding.guess(bytes, EditorEncodingDetector.detect(bytes))
+        val charset = EditorEncoding.charsetOrNull(encoding) ?: Charsets.UTF_8
+        return adopt(EditorEncoding.decode(bytes, charset))
     }
 
     // 搜索条（754）：换文件（path 变了）就清掉
@@ -466,7 +479,7 @@ fun FileViewerScreen(
         if (json.startsWith("ERROR:")) return null
         val remoteSha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrNull() ?: return null
         if (remoteSha == base) return null
-        return adopt(parseFileContent(json))
+        return parseFileBytes(json)?.let { adoptBytes(it) }
     }
 
     /**
@@ -494,14 +507,14 @@ fun FileViewerScreen(
             try {
                 val fresh: String?
                 if (localSource) {
-                    fresh = readLocalFileText(repoDir, path)?.let { adopt(it) }
+                    fresh = readLocalFileBytes(repoDir, path)?.let { adoptBytes(it) }
                 } else {
                     val json = PageCache.refresh(cacheManager(), fileCacheKey(), PageCache.TYPE_FILE, force = true) {
                         RustBridge.getJson(host, token, "/repos/$owner/$repo/contents/${encodePath(path)}${refQuery()}")
                     }
                     // 响应里连 content 字段都没有（被限流、被网关截断）：当作没读到，别把正文清成空
                     val looksLikeFile = json != null && runCatching { JSONObject(json).has("content") }.getOrDefault(false)
-                    fresh = if (looksLikeFile) adopt(parseFileContent(json!!)) else null
+                    fresh = if (looksLikeFile) parseFileBytes(json!!)?.let { adoptBytes(it) } else null
                     if (looksLikeFile) {
                         sha = runCatching { JSONObject(json!!).optNonNullString("sha") }.getOrDefault(sha)
                     }
@@ -547,9 +560,9 @@ fun FileViewerScreen(
         }
         // 本地管理：读工作树（编辑后写回的也是这里）。没有这个文件才回落远端。
         if (localSource) {
-            val local = readLocalFileText(repoDir, path)
+            val local = readLocalFileBytes(repoDir, path)
             if (local != null) {
-                content = adopt(local)
+                content = adoptBytes(local)
                 // 工作树里的文件没有远端 blob sha；本地提交用不到它
                 sha = ""
                 loading = false
@@ -561,15 +574,15 @@ fun FileViewerScreen(
         val manager = cacheManager()
         val key = fileCacheKey()
         val encoded = encodePath(path)
-        // 本次是否确实直出了缓存：空文件的内容也是 ""，所以用「解析成功」判定
-        // （缓存里的值只会是回源成功的响应体，parseFileContent 失败才返回 ""）
+        // 本次是否确实直出了缓存：空文件的内容也是空数组，所以用「解析成功」判定
+        // （缓存里的值只会是回源成功的响应体，parseFileBytes 解析不了才返回 null）
         var shown = false
         var appliedJson: String? = null
 
         // ① 先直出缓存（含过期数据）：同一文件反复查看立即有内容
         PageCache.cachedFirst(manager, key, PageCache.TYPE_FILE)?.let { cached ->
-            runCatching { parseFileContent(cached) }.getOrNull()?.let { text ->
-                content = adopt(text)
+            parseFileBytes(cached)?.let { bytes ->
+                content = adoptBytes(bytes)
                 sha = runCatching { JSONObject(cached).optNonNullString("sha") }.getOrDefault("")
                 appliedJson = cached
                 shown = true
@@ -585,8 +598,14 @@ fun FileViewerScreen(
             // 只有「本次确实直出过缓存」才静默保留旧内容；否则保持原有错误提示
             if (!shown) error = context.getString(R.string.error_file_unreadable)
         } else if (json != appliedJson) {
-            content = adopt(parseFileContent(json))
-            sha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrDefault("")
+            // 响应里没有可解的正文（大文件接口只给 download_url、字段缺失）：有缓存就留着缓存，没有就按读不到处理
+            val bytes = parseFileBytes(json)
+            if (bytes != null) {
+                content = adoptBytes(bytes)
+                sha = runCatching { JSONObject(json).optNonNullString("sha") }.getOrDefault("")
+            } else if (!shown) {
+                error = context.getString(R.string.error_file_unreadable)
+            }
         }
         loading = false
     }
@@ -1005,7 +1024,7 @@ fun FileViewerScreen(
         )
     }
     if (showStats) {
-        FileEditorStatsDialog(text = draft, onDismiss = { showStats = false })
+        FileEditorStatsDialog(text = draft, encoding = encoding, onDismiss = { showStats = false })
     }
     if (showReloadConfirm) {
         AlertDialog(
@@ -1188,6 +1207,7 @@ fun FileViewerScreen(
                     onToggleWrap = { wrapOverride = !wordWrap },
                     eol = eol,
                     onPickEol = { showEolPicker = true },
+                    encoding = encoding,
                 )
 
                 // 搜索条（754）：工具顶栏下面、副栏下面、编辑器上面；关掉就摘掉命中底色
@@ -1685,8 +1705,8 @@ private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(
 /**
  * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」、编码与自动换行开关。
  *
- * 行列都从 1 起，数值来自编辑器句柄（光标每动一下就更新）。编码这一批固定显示 UTF-8：
- * 正文从接口来时已经是字符串，选编码重读与转码保存是 M2 的事。
+ * 行列都从 1 起，数值来自编辑器句柄（光标每动一下就更新）。编码显示读入时猜出来的那一种（758），
+ * 换行符显示读入时认出来的那一种（757）；手动换一种编码重读是 759。
  * 自动换行开关（732）：开着是蓝色、关着是灰的，点一下切换。
  * 底色与下面的编辑器同一块面，不加分隔线。
  */
@@ -1700,6 +1720,7 @@ private fun FileEditorStatusBar(
     onToggleWrap: () -> Unit,
     eol: EditorEol,
     onPickEol: () -> Unit,
+    encoding: String,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1718,7 +1739,7 @@ private fun FileEditorStatusBar(
         Spacer(Modifier.width(12.dp))
         Text(stringResource(R.string.editor_status_column, column), fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
-        Text(EDITOR_ENCODING_LABEL, fontSize = 12.sp, color = Primer.TextSecondary)
+        Text(encoding, fontSize = 12.sp, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
         Text(
             eol.name,
@@ -1799,9 +1820,6 @@ private fun FileEditorEolDialog(
     )
 }
 
-/** 副栏里的编码：这一批固定 UTF-8（见 [FileEditorStatusBar]）。 */
-private const val EDITOR_ENCODING_LABEL = "UTF-8"
-
 /**
  * 统计弹窗（versionCode 751）：字节数 / 字符数 / 单词数 / 中文数 / 总行数，一行一个。
  *
@@ -1809,9 +1827,12 @@ private const val EDITOR_ENCODING_LABEL = "UTF-8"
  * 按编码复制一份字节，大文件上别压在主线程：算完了才把行画出来，没算完先转圈。
  */
 @Composable
-private fun FileEditorStatsDialog(text: String, onDismiss: () -> Unit) {
+private fun FileEditorStatsDialog(text: String, encoding: String, onDismiss: () -> Unit) {
     val stats by produceState<EditorStats?>(null, text) {
-        value = withContext(Dispatchers.Default) { EditorStats.of(text) }
+        // 字节数按这个文件的编码算（758）
+        value = withContext(Dispatchers.Default) {
+            EditorStats.of(text, EditorEncoding.charsetOrNull(encoding) ?: Charsets.UTF_8)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,

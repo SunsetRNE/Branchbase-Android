@@ -101,6 +101,18 @@ internal suspend fun readLocalFileText(repoDir: String, path: String): String? =
 }
 
 /**
+ * 读工作树里 [path] 的**字节**（versionCode 758：正文按字节读进来再按编码解码）；条件同 [readLocalFileText]。
+ *
+ * **阻塞 IO**：内部切到 IO 线程。
+ */
+internal suspend fun readLocalFileBytes(repoDir: String, path: String): ByteArray? = withContext(Dispatchers.IO) {
+    runCatching {
+        val file = localFileIn(repoDir, path) ?: return@runCatching null
+        if (!file.isFile || file.length() > LOCAL_FILE_MAX_BYTES) null else file.readBytes()
+    }.getOrNull()
+}
+
+/**
  * 仓库内相对路径 → 工作树里的 [File]；路径不合法或会跑出仓库根时返回 `null`。
  *
  * 与 `createLocalEntryIn` 同一条口径：`..` 段、绝对路径、指向仓库外的软链接都不认。
