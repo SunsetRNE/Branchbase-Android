@@ -142,7 +142,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ### 2.3.5
 
-测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。
+测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。
 
 ① **本地仓库列表：个人页子页 → 主界面独立页面**（2026-12-24，versionCode 724，用户裁决「本地仓库列表做独立页面处理」「测试版本号 2.3.5」）：
    `versionName` 2.3.4 → **2.3.5**、`versionCode` 723 → 724。
@@ -610,6 +610,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 「语法文件管理」这一行点了只提示「暂未开放」—— 按裁决短期内不允许用户导入自己的语法规则。
    - 钉子：`FileEditorWiringTest` +1。
    已知边界：关掉符号栏只是不画，不动任何设置；语法高亮引擎排在 M2 之后另立一批（§5.1），届时这一行再接。
+
+㊷ **文本编辑器高亮引擎：选型与排期**（2026-12-25，versionCode 766，用户裁决「java.util.regex（推荐）」「原样恢复旧的三枚开关 + 24 语种」「引（推荐）」）：
+   `versionCode` 765 → 766。
+   为什么：高亮引擎排在 M2 之后另立一批（§5.1），「语法选择」也挪到这一单；开工前先定引擎走哪条路。
+   选型取证（详见清单 §5.2）：
+   - tm4e 跑不通：Maven Central 上最新的官方包 0.14.1 有 15 个核心类用 `java.lang.System$Logger`，安卓没有这个类（AOSP 到 android16 与 main 都没有；本机 ART `core-oj` dex 里引用数 0）。
+   - joni 有两处硬伤：Ruby 一条后顾编不过；TOML 一条正则在普通行上要搜几秒到几十秒。
+   - 自写分词器 + `java.util.regex` 可行：6790 条正则原样 290 条编不过；翻译层之外还要把 `\w \d \s \b` 写死成 ASCII（安卓的 ICU 默认按 Unicode）。
+   - 速度（真机，同一套扁平扫描）：joni 比 ICU 快 3–10 倍，ICU 每行 0.05–1.4 毫秒。
+   改了什么：清单加 §5.2（选型结论、取证数字、766 起的排期表、三条裁决）。
+   裁决三条：设置项原样恢复 603 的三枚开关 + 24 语种勾选（放回「Git 行为管理」页）；单测引 joni 做翻译层的对照（不进 APK）；正则引擎留接缝，太慢再换 joni。
+   已知边界：译文在真机 ICU 上还有 174 条报 `Syntax error in regexp pattern`，原因没查（取例子的探针被拒），留给 768。
 
 ### 2.3.4
 
@@ -5832,7 +5844,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：765 → 424）
+## 三、`versionCode` 流水（当前：766 → 424）
+
+- **766**：**文本编辑器高亮引擎选型与排期** —— tm4e 在安卓上跑不通（官方 0.14.1 用 `java.lang.System$Logger`，安卓没有）；joni 有两处硬伤（Ruby 后顾、TOML 灾难性回溯）；裁决自写分词器 + `java.util.regex`（零依赖），设置项原样恢复 603 的三枚开关 + 24 语种，单测引 joni 对照翻译层；排期表 766–775 回写清单 §5.2。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊷。
 
 - **765**：**文本编辑器快捷功能栏开关与语法文件管理占位** —— 设置页「快捷功能栏」开关启用（关掉后文件页不画底部符号栏，默认开）；「语法文件管理」带小锁，点了只提示「暂未开放」（2026-12-24 裁决）。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊶。
 
