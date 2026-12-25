@@ -1,0 +1,37 @@
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace app::detail {
+
+template <typename T, typename Alloc = std::allocator<T>>
+class Buffer {
+public:
+    explicit Buffer(std::size_t n) : data_(n), size_{n} {}
+    virtual ~Buffer() = default;
+
+    T& operator[](std::size_t i) noexcept { return data_[i]; }
+    const T& at(std::size_t i) const { return data_.at(i); }
+
+    auto begin() -> decltype(data_.begin()) { return data_.begin(); }
+    std::size_t size() const noexcept { return size_; }
+
+private:
+    std::vector<T, Alloc> data_;
+    std::size_t size_{0};
+};
+
+}  // namespace app::detail
+
+int main(int argc, char** argv) {
+    using namespace std::string_literals;
+    detail::Buffer<int> buf(16);
+    std::fill(buf.begin(), buf.end(), 0x2A);
+    const auto text = R"(raw "string" with \n escapes)"s;
+    // TODO: handle argc / argv
+    if (argc > 1 && argv[1] != nullptr) {
+        std::printf("%s: %zu\n", text.c_str(), buf.size());
+    }
+    return 0;
+}

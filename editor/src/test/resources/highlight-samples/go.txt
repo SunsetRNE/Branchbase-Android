@@ -1,0 +1,30 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Shape interface {
+	Area() float64
+}
+
+type Rect struct {
+	W, H float64
+}
+
+func (r Rect) Area() float64 { return r.W * r.H }
+
+func main() {
+	names := []string{"a", "b", "c"}
+	for i, n := range names {
+		if strings.HasPrefix(n, "b") {
+			fmt.Fprintf(os.Stderr, "%d: %s\n", i, n)
+			continue
+		}
+		defer fmt.Println(n)
+	}
+	r := Rect{W: 3, H: 4}
+	fmt.Printf("%.2f\n", r.Area())
+}

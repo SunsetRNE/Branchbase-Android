@@ -1,0 +1,30 @@
+import { readFile } from "node:fs/promises";
+
+export interface User {
+  id: number;
+  name: string;
+  tags?: readonly string[];
+}
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: Error };
+
+export async function loadUser(path: string): Promise<Result<User>> {
+  const raw = await readFile(path, "utf8");
+  const user = JSON.parse(raw) as User;
+  if (!user.name) {
+    return { ok: false, error: new Error(`bad user: ${user.id}`) };
+  }
+  return { ok: true, value: user };
+}
+
+const re = /^[a-z]+\/(\d{2,4})$/gi;
+
+export class Store<T extends object> {
+  private readonly items = new Map<string, T>();
+
+  constructor(private readonly name = "default") {}
+
+  get size(): number {
+    return this.items.size;
+  }
+}

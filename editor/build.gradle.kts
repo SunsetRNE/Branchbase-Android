@@ -36,6 +36,9 @@ dependencies {
     testImplementation(libs.junit)
     // 语法加载器用 `org.json`（主源集由 android.jar 提供）；JVM 单测里 android.jar 的 org.json 是空壳，补真实实现
     testImplementation(libs.org.json)
+    // 正则翻译层的对照（versionCode 768）：joni 是 TextMate 引擎用的正则库，单测里拿它逐条对照译文（翻译层的语义按 Oniguruma 对齐）。只在单测里，不进 APK。
+    testImplementation(libs.joni)
+    testImplementation(libs.jcodings)
 }
 
 // 单测直接按文件读 `src/main/assets` 里的语法（EditorLanguageTest：语法文件在不在、scopeName 对不对），

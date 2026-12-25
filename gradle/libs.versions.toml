@@ -6,6 +6,10 @@ junit = "4.13.2"
 junitVersion = "1.1.5"
 # JVM 单测里 android.jar 的 org.json 是空壳，需要真实实现（见 app/build.gradle.kts testImplementation）
 orgJson = "20240303"
+# 正则翻译层的单测对照（versionCode 768）：只进 testImplementation，不进 APK。
+# joni + jcodings —— TextMate 引擎用的正则库，单测里逐条对照译文用（MIT）。
+joni = "2.2.6"
+jcodings = "1.0.63"
 espressoCore = "3.5.1"
 lifecycleRuntimeKtx = "2.6.1"
 # activity 1.9.0 起提供 PredictiveBackHandler（系统手势进度 → Flow<BackEventCompat>）。
@@ -40,6 +44,8 @@ shizuku = "13.1.5"
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+joni = { group = "org.jruby.joni", name = "joni", version.ref = "joni" }
+jcodings = { group = "org.jruby.jcodings", name = "jcodings", version.ref = "jcodings" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }

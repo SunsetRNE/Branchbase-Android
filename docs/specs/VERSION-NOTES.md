@@ -633,6 +633,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - `:editor` 的单测加 `org.json`（主源集由 android.jar 提供，JVM 单测里是空壳）。
    已知边界：HTML 的 `injections` 解析出来但这批不用；套在仓库项里的那层 `repository` 不加载，所以 Ruby 的 `#parens` / `#braces` / `#brackets` / `#params`、HTML 的 `#tags` 等 12 处引用悬空。
 
+㊹ **文本编辑器高亮引擎 · 正则翻译层**（2026-12-25，versionCode 768）：
+   `versionCode` 767 → 768。
+   为什么：767 把 24 个语法原样搬进了内存，分词器要用的正则是 Oniguruma 写法，`java.util.regex`（安卓底下是 ICU、单测里是 JDK）直接吃会编不过或静默变义，得有一层翻译。
+   改了什么：
+   - `:editor` 新增 `EditorRegexTranslator.kt`：把 Oniguruma 写法翻成 JDK 与 ICU 都认、语义与 Oniguruma 一致的文本 —— `\w` `\d` `\s` `\b` 与 POSIX 类换成显式的 Unicode 属性、命名组换数字、子表达式调用就地展开（递归 5 层封顶）、x 模式自己展开、锚点按「首行 / `\G` 成立 / `\G` 不成立」出变体（式首后顾里带 `\G` 的多一份「只在起点求值」）、负向前瞻里的组报「没参与」、后顾长度无上限的整条不认。
+   - `:editor` 新增 `EditorRegexEngine.kt`：编译与匹配的接缝（`EditorRegexEngine` / `JavaUtilRegexEngine` / `EditorRegex`），`end` / `while` 的 `\N` 运行时填捕获文本。
+   - 钉子：新增 `EditorRegexTranslatorTest`（26 条写法与匹配）、`EditorRegexGrammarTest`（翻译失败清单、全部变体在 JDK 编译、译文里没有 ICU 不认的写法、统计数字）、`EditorRegexDiffTest`（与 joni 在 24 个语种的样本行上逐条对照）；样本夹具 `EditorRegexFixtures` 与 `src/test/resources/highlight-samples` 12 个手写片段。
+   - 单测引 joni 2.2.6 与 jcodings 1.0.63（只进测试类路径，不进 APK）。
+   实测：6723 条正则（去重 3188）里 1 条翻不出来（Ruby 的后顾长度无上限，Oniguruma 自己也不认）；用到的变体在 JDK 21 上编译 0 失败；与 joni 对照 383970 次搜索 0 处不一致（joni 编不过而跳过 15 条）；与本机 Oniguruma 6.9.10 一次性对照 385761 次搜索，3 处不一致都出在同一条 TOML 正则的同一行上（Oniguruma 在那一处撞了回溯上限、整次搜索报 -17）。
+   已知边界：真机 ICU 的编译与结果核对这一单没做成（`priv` 探针当时没获允许），留给 771 的「高亮自检」；ICU4J 不带正则引擎，JVM 单测里没有 ICU。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5854,7 +5865,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：767 → 424）
+## 三、`versionCode` 流水（当前：768 → 424）
+
+- **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
 - **767**：**文本编辑器高亮引擎 · 语法加载与规则模型** —— `:editor` 新增 `EditorGrammar.kt`：五种规则形态、捕获、顶层 `patterns` / `repository` / `injections` 与 `EditorGrammarLoader.parse`；正则与 `include` 引用串原样留着。钉子：新增 `EditorGrammarTest`（11 条，按语法钉住七类规则的条数、12 处悬空 `#` 引用、50 个缺失 scope）。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊸。
 
