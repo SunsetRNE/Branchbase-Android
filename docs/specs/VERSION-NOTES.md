@@ -971,6 +971,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+74 **编辑器副栏那一行底色的行高砍掉一半**（2026-12-28，versionCode 798）：
+   `versionCode` 797 → 798。
+   为什么：用户 2026-12-27 在截图上标注，2026-12-28 说清指的是「被框选的那一层底」—— 文件名 / 行 / 列 / 编码 / 换行符 / 自动换行那一行的底色有 32dp 高
+   （文字 12.sp 的自然行盒约 24dp + 上下各 4.dp 内边距；真机截图量得 128px，density 4.0），要砍掉一半。
+   改了什么：
+   - `RepositoryFileViewer.kt` 的 `FileEditorStatusBar`：五个 `Text` 共用一个 `TextStyle`（`fontSize = 12.sp`、`lineHeight = 16.sp`），`Row` 去掉上下内边距 → 底色 32dp → 16dp。
+   - `FileEditorWiringTest`：编码那个 `Text` 的源码钉子同步成 `style = textStyle`（第一次跑就是这条红的），并加钉两处 —— 行高 16.sp、上下不留内边距。
+   - `README.zh.md` / `README.md` 的「已知未修问题」删掉第 1 条（修掉一条就删一条），「行」「列」读数那条顺延成第 1 条。
+   实测：`:app` 1978 条（standard）/ 1978 条（onnx）单测全绿（各 1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）；`:editor` 414 条本轮 UP-TO-DATE、没重跑。
+   已知边界：编码 / 换行符 / 自动换行三个可点项的触控高度跟着从 24dp 变成 16dp（原先也不含上下内边距）；没把触控区往外扩 —— 往外扩会盖到工具顶栏下沿和编辑器第一行。
+     字体放大时行高按 sp 一起涨，底色不会比文字矮。
+
 73 **历史兜底债务按棘轮管：政策入库、上限与台账必须对齐**（2026-12-28，versionCode 797）：
    `versionCode` 796 → 797。
    为什么：用户 2026-12-28 裁决协作模式（有限自主决策 + 批量工程处理 + 关键事项人工审批）并给三项待裁决事项定口径：
@@ -6305,7 +6317,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：797 → 424）
+## 三、`versionCode` 流水（当前：798 → 424）
+
+- **798**：**编辑器副栏那一行底色的行高砍掉一半** —— `FileEditorStatusBar` 五个 `Text` 共用 `TextStyle`（`fontSize = 12.sp`、`lineHeight = 16.sp`）、`Row` 去掉上下各 4.dp 内边距，底色 32dp → 16dp（真机截图量得 128px，density 4.0）；`README.zh.md` / `README.md` 的「已知未修问题」删掉第 1 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 74。
 
 - **797**：**历史兜底债务按棘轮管** —— `agent-constraints.md` §四 加「历史债务用棘轮管」、§七 裁决记录加 4 行（协作模式 / 9 处静默兜底的处置口径 / D 类 98 处 / EXEMPTED 名称）；`SilentCatchRatchetTest` 要求 D 的条数等于 `D_CEILING`（变少没同步调低也红）。**只 +1**：不动 `versionName`。见 §二 2.3.5 73。
 

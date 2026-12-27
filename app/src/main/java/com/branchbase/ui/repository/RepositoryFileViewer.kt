@@ -2009,7 +2009,7 @@ private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(
  * 行列都从 1 起，数值来自编辑器句柄（光标每动一下就更新）。编码显示读入时猜出来的那一种（758），
  * 换行符显示读入时认出来的那一种（757）；手动换一种编码重读是 759。
  * 自动换行开关（732）：开着是蓝色、关着是灰的，点一下切换。
- * 底色与下面的编辑器同一块面，不加分隔线。
+ * 底色与下面的编辑器同一块面，不加分隔线；高度就是文字的行盒（798：16.sp，是原来的一半）。
  */
 @Composable
 private fun FileEditorStatusBar(
@@ -2025,39 +2025,43 @@ private fun FileEditorStatusBar(
     onPickEncoding: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 这一条底色的高度就是文字的行盒。系统字体的自然行盒约 24dp（12.sp 的两倍），原先再加上下各 4.dp
+    // 内边距共 32dp —— 用户 2026-12-27 在截图上标注、2026-12-28 说清「这层底」要砍掉一半。
+    // 行盒钉成 16.sp、不留上下内边距：16dp，是原来的一半。
+    val textStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
     Row(
-        modifier.fillMaxWidth().background(surface).padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier.fillMaxWidth().background(surface).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             fileName,
-            fontSize = 12.sp,
+            style = textStyle,
             color = Primer.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(stringResource(R.string.editor_status_line, line), fontSize = 12.sp, color = Primer.TextSecondary)
+        Text(stringResource(R.string.editor_status_line, line), style = textStyle, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.editor_status_column, column), fontSize = 12.sp, color = Primer.TextSecondary)
+        Text(stringResource(R.string.editor_status_column, column), style = textStyle, color = Primer.TextSecondary)
         Spacer(Modifier.width(12.dp))
         Text(
             encoding,
-            fontSize = 12.sp,
+            style = textStyle,
             color = Primer.TextSecondary,
             modifier = Modifier.clickable { onPickEncoding() },
         )
         Spacer(Modifier.width(12.dp))
         Text(
             eol.name,
-            fontSize = 12.sp,
+            style = textStyle,
             color = Primer.TextSecondary,
             modifier = Modifier.clickable { onPickEol() },
         )
         Spacer(Modifier.width(12.dp))
         Text(
             stringResource(R.string.editor_status_wrap),
-            fontSize = 12.sp,
+            style = textStyle,
             color = if (wrap) Primer.Blue500 else Primer.TextTertiary,
             modifier = Modifier.clickable { onToggleWrap() },
         )

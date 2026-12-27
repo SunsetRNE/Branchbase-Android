@@ -44,11 +44,7 @@ What is known to be coming next:
 
 ### File page · editor
 
-1. **The status row is too tall — halve its height** (2026-12-27, marked by the user on a screenshot).
-   Where: `FileEditorStatusBar` (`app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt`) —
-   the row with file name / line / column / encoding / line ending / word wrap; 4.dp padding top and
-   bottom, 12.sp text.
-2. **The "line" and "column" readouts are inaccurate** (2026-12-27, reported by the user; which case is
+1. **The "line" and "column" readouts are inaccurate** (2026-12-27, reported by the user; which case is
    inaccurate has not been specified yet).
    Lead (unconfirmed): the numbers come from the editor's caret (`EditorController.cursorLine` /
    `cursorColumn`); in the Markdown preview the editor is hidden and read-only (`alpha(0f)` +

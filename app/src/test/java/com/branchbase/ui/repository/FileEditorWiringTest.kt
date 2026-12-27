@@ -143,9 +143,13 @@ class FileEditorWiringTest {
             "column = editorController.cursorColumn",
             "R.string.editor_status_line",
             "R.string.editor_status_column",
-            // 编码不再是写死的 UTF-8：显示读入时猜出来的那一种（758）
-            "Text(\n            encoding,\n            fontSize = 12.sp,",
+            // 编码不再是写死的 UTF-8：显示读入时猜出来的那一种（758）；字号与行高走副栏共用的 textStyle（798）
+            "Text(\n            encoding,\n            style = textStyle,",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        // 底色行高砍掉一半（798）：行盒钉成 16.sp、上下不再留内边距
+        val bar = text.substringAfter("private fun FileEditorStatusBar(").substringBefore("private fun FileEditorEolDialog(")
+        assertTrue("副栏底色的行高没钉成 16.sp", bar.contains("TextStyle(fontSize = 12.sp, lineHeight = 16.sp)"))
+        assertFalse("副栏底色还留着上下内边距", bar.contains("vertical = 4.dp"))
         assertTrue(
             "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
             Regex("""FileViewerToolBar\([\s\S]{0,3200}?FileEditorStatusBar\(""").containsMatchIn(text),
