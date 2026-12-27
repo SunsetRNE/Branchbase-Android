@@ -1222,6 +1222,7 @@
     <string name="state_device_code_title">أدخل رمز الجهاز هذا في GitHub</string>
     <string name="note_vault_unavailable">مخزن المفاتيح على هذا الجهاز غير متاح: لا يمكن تشفير بيانات تسجيل الدخول وحفظها. سيعمل تسجيل الدخول في هذه الجلسة، لكن قد تحتاج إلى إعادة تسجيل الدخول بعد إعادة التشغيل.</string>
     <string name="note_device_code_copied">تم النسخ إلى الحافظة · اضغط على الرمز لنسخه مرة أخرى</string>
+    <string name="note_device_code_copy_failed">تعذّر النسخ. اضغط على الرمز للمحاولة مرة أخرى</string>
     <string name="note_device_code_tap_to_copy">اضغط على رمز الجهاز لنسخه</string>
     <string name="note_device_code_expiry">رمز الجهاز صالح لمدة %1$d دقيقة؛ وستكمل هذه الشاشة تلقائيًا بعد إتمام التفويض في الويب.</string>
     <string name="error_oauth_device_flow_disabled">تدفق الأجهزة غير مفعّل لتطبيق OAuth هذا، لذا فالدخول بالتفويض غير متاح. استخدم الدخول بالمفتاح، أو تواصل مع مشرف التطبيق.</string>

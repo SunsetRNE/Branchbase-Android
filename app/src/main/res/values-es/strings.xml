@@ -1213,6 +1213,7 @@
     <string name="state_device_code_title">Introduce este código de dispositivo en GitHub</string>
     <string name="note_vault_unavailable">El almacén de claves de este dispositivo no está disponible: las credenciales no se pueden guardar cifradas. Puedes iniciar sesión esta vez, pero es posible que tengas que volver a iniciarla tras reiniciar.</string>
     <string name="note_device_code_copied">Copiado al portapapeles · pulsa el código para volver a copiarlo</string>
+    <string name="note_device_code_copy_failed">No se pudo copiar. Pulsa el código para reintentar</string>
     <string name="note_device_code_tap_to_copy">Pulsa el código para copiarlo</string>
     <string name="note_device_code_expiry">El código de dispositivo es válido %1$d minutos; esta pantalla continúa automáticamente cuando completes la autorización en la web.</string>
     <string name="error_oauth_device_flow_disabled">Esta OAuth app no tiene Device Flow activado, así que el inicio de sesión con OAuth no está disponible. Usa una clave de acceso o contacta con quien mantiene la app.</string>

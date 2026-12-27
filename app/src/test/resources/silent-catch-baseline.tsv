@@ -23,8 +23,6 @@ app/src/main/java/com/branchbase/core/update/ShizukuInstaller.kt	mainHandler.pos
 app/src/main/java/com/branchbase/ui/auth/CommitModeGuide.kt	runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) } #1	D	拉起权限框失败静默；无注释
 app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #2	D	拉起浏览器失败静默；无注释
-app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { clipboard.setText(AnnotatedString(userCode)) } #1	D	疑似假成功：复制设备码失败也提示已复制；待裁决
-app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { clipboard.setText(AnnotatedString(userCode)) } #2	D	疑似假成功：复制设备码失败也提示已复制；待裁决
 app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #3	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/decision/CollabScreens.kt	runCatching { #1	D	删草稿与旁挂失败静默（随后按文件是否还在计数）；无注释
 app/src/main/java/com/branchbase/ui/decision/PrMemory.kt	runCatching { #1	D	写 PR 记忆库失败静默；无注释

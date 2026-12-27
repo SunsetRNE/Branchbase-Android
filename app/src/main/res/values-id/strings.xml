@@ -1207,6 +1207,7 @@
     <string name="state_device_code_title">Masukkan kode perangkat ini di GitHub</string>
     <string name="note_vault_unavailable">Brankas kunci perangkat ini tidak tersedia: kredensial login tidak dapat disimpan terenkripsi. Login kali ini tetap berfungsi, tetapi mungkin perlu masuk lagi setelah menyalakan ulang.</string>
     <string name="note_device_code_copied">Disalin ke papan klip · ketuk kode perangkat untuk menyalin lagi</string>
+    <string name="note_device_code_copy_failed">Gagal menyalin. Ketuk kode perangkat untuk mencoba lagi</string>
     <string name="note_device_code_tap_to_copy">Ketuk kode perangkat untuk menyalin</string>
     <string name="note_device_code_expiry">Kode perangkat berlaku %1$d menit; setelah otorisasi selesai di web, halaman ini otomatis melanjutkan.</string>
     <string name="error_oauth_device_flow_disabled">Aplikasi OAuth ini tidak mengaktifkan Device Flow, jadi login dengan OAuth tidak tersedia. Pakai login dengan kunci, atau hubungi pemelihara aplikasi.</string>

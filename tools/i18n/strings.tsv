@@ -1670,3 +1670,4 @@ CI / 构建	CI / builds	notif_focus_ci
 预发行版	Pre-releases	release_filter_prereleases
 当前筛选下没有发布	No releases match the current filter	state_no_releases_in_filter
 暂无标签	No tags yet	state_no_tags
+复制失败，点设备码重试	Could not copy. Tap the code to try again	note_device_code_copy_failed

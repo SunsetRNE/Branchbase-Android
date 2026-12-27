@@ -1238,6 +1238,7 @@
     <string name="state_device_code_title">Enter this device code on GitHub</string>
     <string name="note_vault_unavailable">This device\'s keystore is unavailable, so credentials cannot be encrypted. Sign-in still works for this session, but you may need to sign in again after restarting.</string>
     <string name="note_device_code_copied">Copied to clipboard · tap the code to copy again</string>
+    <string name="note_device_code_copy_failed">Could not copy. Tap the code to try again</string>
     <string name="note_device_code_tap_to_copy">Tap the code to copy it</string>
     <string name="note_device_code_expiry">The code is valid for %1$d minutes; this screen continues automatically after you approve on the web.</string>
     <string name="error_oauth_device_flow_disabled">Device Flow is not enabled for this OAuth app, so OAuth sign-in is unavailable. Use an access key, or contact the app maintainer.</string>

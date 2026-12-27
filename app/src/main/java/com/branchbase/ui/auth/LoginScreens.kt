@@ -885,14 +885,17 @@ fun DeviceAuthorizingScreen(
     val clipboard = LocalClipboardManager.current
     val authUrl = remember(verificationUri, userCode) { deviceAuthUrl(verificationUri, userCode) }
     var copied by remember(userCode) { mutableStateOf(false) }
+    // 写剪贴板失败（系统拒绝 / 剪贴板服务异常）时不能报「已复制」：793 起按结果给状态，失败有单独的提示
+    var copyFailed by remember(userCode) { mutableStateOf(false) }
     val minutes = remember(expiresAtMs) {
         ((expiresAtMs - System.currentTimeMillis()) / 60_000L).coerceIn(1L, 15L)
     }
 
     // 进这一屏就复制设备码并拉起浏览器；userCode 变了（重新发起）会再来一次
     LaunchedEffect(userCode) {
-        runCatching { clipboard.setText(AnnotatedString(userCode)) }
-        copied = true
+        val ok = runCatching { clipboard.setText(AnnotatedString(userCode)) }.isSuccess
+        copied = ok
+        copyFailed = !ok
         openAuthPage(context, authUrl)
     }
 
@@ -938,8 +941,9 @@ fun DeviceAuthorizingScreen(
                         interactionSource = press.interaction,
                         indication = LocalIndication.current,
                     ) {
-                        runCatching { clipboard.setText(AnnotatedString(userCode)) }
-                        copied = true
+                        val ok = runCatching { clipboard.setText(AnnotatedString(userCode)) }.isSuccess
+                        copied = ok
+                        copyFailed = !ok
                     }
                     // 横向收到 16dp：8 个 30dp 的字符格 + 间隔 + 短横在 296dp 内放得下（18dp 会挤掉 1–2dp）
                     .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -949,8 +953,11 @@ fun DeviceAuthorizingScreen(
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                if (copied) stringResource(R.string.note_device_code_copied)
-                else stringResource(R.string.note_device_code_tap_to_copy),
+                when {
+                    copyFailed -> stringResource(R.string.note_device_code_copy_failed)
+                    copied -> stringResource(R.string.note_device_code_copied)
+                    else -> stringResource(R.string.note_device_code_tap_to_copy)
+                },
                 fontSize = 12.sp,
                 color = Primer.TextTertiary,
                 lineHeight = 18.sp,

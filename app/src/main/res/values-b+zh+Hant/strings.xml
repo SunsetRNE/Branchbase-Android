@@ -1207,6 +1207,7 @@
     <string name="state_device_code_title">在 GitHub 輸入此裝置碼</string>
     <string name="note_vault_unavailable">本機金鑰庫無法使用：登入憑證無法加密儲存。本次登入仍可用，但下次啟動可能需要重新登入。</string>
     <string name="note_device_code_copied">已複製到剪貼簿 · 點裝置碼可再複製</string>
+    <string name="note_device_code_copy_failed">複製失敗，點裝置碼重試</string>
     <string name="note_device_code_tap_to_copy">點裝置碼可複製</string>
     <string name="note_device_code_expiry">裝置碼 %1$d 分鐘內有效；在網頁完成授權後，這裡會自動繼續。</string>
     <string name="error_oauth_device_flow_disabled">這個 OAuth 應用程式沒有啟用 Device Flow，授權登入無法使用。請改用金鑰登入，或聯絡應用程式維護者。</string>

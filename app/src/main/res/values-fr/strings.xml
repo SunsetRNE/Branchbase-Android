@@ -1213,6 +1213,7 @@
     <string name="state_device_code_title">Saisissez ce code d\'appareil sur GitHub</string>
     <string name="note_vault_unavailable">Le coffre de clés de cet appareil est indisponible : les identifiants de connexion ne peuvent pas être chiffrés. La connexion fonctionne pour cette session, mais vous devrez peut-être vous reconnecter au prochain démarrage.</string>
     <string name="note_device_code_copied">Copié dans le presse-papiers · appuyez sur le code pour le copier de nouveau</string>
+    <string name="note_device_code_copy_failed">Échec de la copie. Appuyez sur le code pour réessayer</string>
     <string name="note_device_code_tap_to_copy">Appuyez sur le code pour le copier</string>
     <string name="note_device_code_expiry">Le code est valide %1$d minutes ; cet écran continue automatiquement une fois l\'autorisation accordée sur le site.</string>
     <string name="error_oauth_device_flow_disabled">Le flux d\'appareil (Device Flow) n\'est pas activé pour cette application OAuth : la connexion OAuth est indisponible. Utilisez une clé d\'accès ou contactez le mainteneur de l\'application.</string>

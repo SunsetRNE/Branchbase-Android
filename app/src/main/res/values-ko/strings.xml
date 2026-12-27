@@ -1207,6 +1207,7 @@
     <string name="state_device_code_title">GitHub에 이 기기 코드를 입력하세요</string>
     <string name="note_vault_unavailable">이 기기의 키 저장소를 사용할 수 없어 로그인 자격 증명을 암호화해 저장할 수 없습니다. 이번 로그인은 사용할 수 있지만, 다음 실행 때 다시 로그인해야 할 수 있습니다.</string>
     <string name="note_device_code_copied">클립보드에 복사됨 · 기기 코드를 누르면 다시 복사됩니다</string>
+    <string name="note_device_code_copy_failed">복사하지 못했습니다. 기기 코드를 눌러 다시 시도하세요</string>
     <string name="note_device_code_tap_to_copy">기기 코드를 누르면 복사됩니다</string>
     <string name="note_device_code_expiry">기기 코드는 %1$d분 동안 유효합니다. 웹에서 인증을 마치면 여기서 자동으로 계속됩니다.</string>
     <string name="error_oauth_device_flow_disabled">이 OAuth 앱은 Device Flow가 활성화되어 있지 않아 인증 로그인을 사용할 수 없습니다. 키 로그인을 사용하거나 앱 관리자에게 문의하세요.</string>

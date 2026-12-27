@@ -1207,6 +1207,7 @@
     <string name="state_device_code_title">GitHub にこのデバイスコードを入力</string>
     <string name="note_vault_unavailable">本端末のキーストアが利用できないため、ログイン情報を暗号化して保存できません。今回のログインは利用できますが、次回起動時に再度ログインが必要になる場合があります。</string>
     <string name="note_device_code_copied">クリップボードにコピーしました · デバイスコードをタップすると再度コピーできます</string>
+    <string name="note_device_code_copy_failed">コピーできませんでした。デバイスコードをタップして再試行してください</string>
     <string name="note_device_code_tap_to_copy">デバイスコードをタップするとコピーできます</string>
     <string name="note_device_code_expiry">デバイスコードの有効期限は %1$d 分です。ウェブで認可を完了すると、この画面は自動的に続行します。</string>
     <string name="error_oauth_device_flow_disabled">この OAuth アプリでは Device Flow が有効になっていないため、認可ログインは利用できません。キーログインに切り替えるか、アプリの管理者に連絡してください。</string>

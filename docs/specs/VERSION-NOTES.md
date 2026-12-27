@@ -971,6 +971,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+69 **复制设备码失败不再提示「已复制」—— 两处假成功按结果给状态**（2026-12-28，versionCode 793）：
+   `versionCode` 792 → 793。
+   为什么：787 的静默兜底盘点把这两处标成「疑似假成功」：`runCatching { clipboard.setText(…) }` 之后无条件 `copied = true`，
+   写剪贴板失败（系统拒绝 / 剪贴板服务异常）时界面照样显示「已复制到剪贴板」，用户去粘贴的是上一个内容。
+   用户 2026-12-28 裁决：失败却向用户显示成功的，修错误反馈。
+   改了什么：
+   - `LoginScreens.kt` 的 `DeviceAuthorizingScreen`：进屏自动复制与点卡片复制两处都读 `runCatching { … }.isSuccess`，
+     `copied` / `copyFailed` 按结果给；提示三选一（失败 / 已复制 / 点设备码可复制）。
+   - 新增文案 `note_device_code_copy_failed`（十份 `strings.xml` + `tools/i18n/strings.tsv`；不用「·」连接）。
+   - 钉子：新增 `LoginDeviceCodeCopyTest`（3 条，源码级：两处都读结果、不许回到无条件 `copied = true`、三个键都在）。
+   - 静默兜底基线删掉这两行（结果被用掉，不再扫描得到），`D_CEILING` 98 → 96。
+   实测：`python3 tools/i18n/check-i18n.py --min-coverage 100` 通过；`:editor` 414 条、`:app` 1972 条（standard）/ 1972 条（onnx）单测全绿（各 1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：写剪贴板失败在真机上多罕见没有数据（`setPrimaryClip` 走 binder，失败时抛）；失败提示只在设备码那一屏，没弹 Toast。
+
 68 **提交契约的版本号部分进 CI —— 标题 / versionCode +1 / VERSION-NOTES 回写 / 正文分点有了执行者**（2026-12-28，versionCode 792）：
    `versionCode` 791 → 792。
    为什么：§12 有效性试验（791）的 C9 在隔离副本里造了一个 versionCode 不动 / 标题不合规 / 不回写 / 顺手改无关文件的提交，
@@ -6229,7 +6243,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：792 → 424）
+## 三、`versionCode` 流水（当前：793 → 424）
+
+- **793**：**复制设备码失败不再提示「已复制」** —— `LoginScreens.kt` 两处复制按 `runCatching { … }.isSuccess` 给状态，新增文案 `note_device_code_copy_failed`（十份 + tsv）与钉子 `LoginDeviceCodeCopyTest`；静默兜底基线删两行、`D_CEILING` 98 → 96。**只 +1**：不动 `versionName`。见 §二 2.3.5 69。
 
 - **792**：**提交契约的版本号部分进 CI** —— 新增 `tools/build/check-commit-version.sh`（标题带 `（<versionName> / versionCode N）` 且等于该提交的 `version.properties`、`N` 比上一条 +1、`VERSION-NOTES` §二 / §三 回写、正文 ①②③ 分点；合并提交不查）与行为钉子 `check-commit-version-test.sh`；`ci.yml` 的 `commit-msg` job 加校验（`--since 2026-12-28`）与自检两步；`BUILD-NOTES.md`、§一.2 / §一.5、`docs/specs/agent-constraints.md` §三 / §八、`review/` 记录同步。旧的提交按旧规则走、不动它。**只 +1**：不动 `versionName`。见 §二 2.3.5 68。
 

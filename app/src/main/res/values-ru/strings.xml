@@ -1216,6 +1216,7 @@
     <string name="state_device_code_title">Введите этот код устройства на GitHub</string>
     <string name="note_vault_unavailable">Хранилище ключей на устройстве недоступно: учётные данные нельзя зашифровать. Вход в этой сессии работает, но после перезапуска может потребоваться войти снова.</string>
     <string name="note_device_code_copied">Скопировано в буфер обмена · нажмите на код, чтобы скопировать снова</string>
+    <string name="note_device_code_copy_failed">Не удалось скопировать. Нажмите на код, чтобы повторить</string>
     <string name="note_device_code_tap_to_copy">Нажмите на код устройства, чтобы скопировать</string>
     <string name="note_device_code_expiry">Код устройства действует %1$d мин.; после подтверждения на сайте этот экран продолжит работу автоматически.</string>
     <string name="error_oauth_device_flow_disabled">Для этого OAuth-приложения не включён Device Flow, вход через OAuth недоступен. Используйте вход по ключу или свяжитесь с разработчиком приложения.</string>
