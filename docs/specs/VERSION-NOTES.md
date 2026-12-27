@@ -971,6 +971,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+70 **本地仓库平铺迁移：改名失败不再写标记 —— 搬不走的仓库下次再试**（2026-12-28，versionCode 794）：
+   `versionCode` 793 → 794。
+   为什么：787 的静默兜底盘点把 `migrateFlatLayout` 的两处标成「疑似掩盖失败」：`runCatching { f.renameTo(dest) }` 的结果被忽略，
+   循环结束无条件 `runCatching { mark.writeText("v2") }`。`renameTo` 失败（返回 false 或抛）时标记照样写下，
+   搬不走的仓库留在旧根目录、账号目录里找不到它 —— 用户眼里这个仓库（可能有未推送的提交）就永远消失了。
+   同一文件里另外两条迁移（外部存储 → 内部存储、`{login}/{repo}` → `{login}/{owner}/{repo}`）都写着「有失败就不写标记」，这一条漏了。
+   用户 2026-12-28 裁决：可能影响数据完整性的，优先保护数据，不得静默丢弃。
+   改了什么：
+   - `LocalRepos.migrateFlatLayout`：读 `renameTo` 的结果（`runCatching { … }.getOrDefault(false)`），有失败就不写标记；
+     `private` → `internal`（与 `migrateOwnerLayout` 一致，单测能直接喂临时目录）。
+   - 全新安装那条 `runCatching { mark.writeText("v2") }` 加注释，基线里 D → B。
+   - 钉子：`LocalReposMigrationTest` 新增 3 条（全部搬完才写标记 / 有失败不写标记、旧目录留着、挡住的东西没了下次再试 / 目标已存在不覆盖）。
+   - 静默兜底基线删两行、一行 D → B，`D_CEILING` 96 → 93。
+   实测：`:editor` 414 条、`:app` 1975 条（standard）/ 1975 条（onnx）单测全绿（各 1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：标记没写下之前，搬不走的仓库仍然不在账号目录里（与之前一样看不见），只是变成下次再试；哪类失败会真的搬不动没有真机数据。
+
 69 **复制设备码失败不再提示「已复制」—— 两处假成功按结果给状态**（2026-12-28，versionCode 793）：
    `versionCode` 792 → 793。
    为什么：787 的静默兜底盘点把这两处标成「疑似假成功」：`runCatching { clipboard.setText(…) }` 之后无条件 `copied = true`，
@@ -6243,7 +6259,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：793 → 424）
+## 三、`versionCode` 流水（当前：794 → 424）
+
+- **794**：**本地仓库平铺迁移：改名失败不再写标记** —— `LocalRepos.migrateFlatLayout` 读 `renameTo` 的结果，有失败就不写 v2 标记（搬不走的仓库下次再试，不再从账号目录里消失）；`LocalReposMigrationTest` 新增 3 条；静默兜底基线删两行、一行 D → B，`D_CEILING` 96 → 93。**只 +1**：不动 `versionName`。见 §二 2.3.5 70。
 
 - **793**：**复制设备码失败不再提示「已复制」** —— `LoginScreens.kt` 两处复制按 `runCatching { … }.isSuccess` 给状态，新增文案 `note_device_code_copy_failed`（十份 + tsv）与钉子 `LoginDeviceCodeCopyTest`；静默兜底基线删两行、`D_CEILING` 98 → 96。**只 +1**：不动 `versionName`。见 §二 2.3.5 69。
 

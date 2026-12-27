@@ -187,27 +187,33 @@ object LocalRepos {
      *
      * 只搬「含 `.git` 子目录」的目录 —— 旧布局的仓库一定带 `.git`，
      * 而账号目录本身不会有，因此不会把别的账号目录误搬进来。
-     * 标记文件保证只执行一次。
+     *
+     * **全部搬完才写标记；有失败就不写** —— 与 [migrateFromExternal] / [migrateOwnerLayout] 同一条口径。
+     * 794 之前这里忽略 `renameTo` 的结果、失败也照样写标记：搬不走的仓库留在旧根目录，
+     * 而账号目录里找不到它，用户眼里这个仓库（可能有未推送的提交）就永远消失了。
      */
-    private fun migrateFlatLayout(base: File, target: File) {
+    internal fun migrateFlatLayout(base: File, target: File) {
         val mark = File(base, LAYOUT_MARK)
         if (!base.exists()) {
             base.mkdirs()
+            // 尽力而为：全新安装没有可搬的东西，标记写不进去下次再写（幂等）
             runCatching { mark.writeText("v2") }
             return
         }
         if (mark.exists()) return
 
+        var failed = 0
         base.listFiles()?.forEach { f ->
             if (!f.isDirectory || f.name == target.name || f.name == GUEST) return@forEach
             if (!File(f, ".git").exists()) return@forEach
             val dest = File(target, f.name)
             if (!dest.exists()) {
                 if (!target.exists()) target.mkdirs()
-                runCatching { f.renameTo(dest) }
+                if (!runCatching { f.renameTo(dest) }.getOrDefault(false)) failed++
             }
         }
-        runCatching { mark.writeText("v2") }
+        // 有失败就不写标记：下一次 rootFor 再扫一遍（几次 stat 的代价），搬不走的仓库下次还有机会
+        if (failed == 0) runCatching { mark.writeText("v2") }
     }
 
     /**

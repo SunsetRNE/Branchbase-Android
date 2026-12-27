@@ -222,6 +222,72 @@ class LocalReposMigrationTest {
         assertFalse("有一份搬不动就不写标记，下次启动接着试", File(root, ".layout-owner").exists())
     }
 
+    // ── v2：平铺 `{repo}` → `{login}/{repo}` ─────────────────────────────────
+    //
+    // 这一族守的是「搬不走的仓库不能被标记成搬完了」：标记一旦写下，账号目录里找不到的仓库
+    // 在用户眼里就永远消失了（里面可能有未推送的提交）。口径与另外两条迁移一致：有失败就不写标记。
+
+    /** 造一个平铺仓库：`{base}/{repoName}/.git/HEAD`。 */
+    private fun seedFlatRepo(base: File, repoName: String): File {
+        val dir = File(base, repoName)
+        File(dir, ".git").mkdirs()
+        File(dir, ".git/HEAD").writeText("ref: refs/heads/main")
+        File(dir, "README.md").writeText("内容：$repoName")
+        return dir
+    }
+
+    @Test
+    fun `平铺迁移全部搬完才写标记`() {
+        val base = tempDir("flat-ok")
+        seedFlatRepo(base, "a")
+        seedFlatRepo(base, "b")
+        val target = File(base, "SunsetRNE")
+
+        LocalRepos.migrateFlatLayout(base, target)
+
+        assertEquals("内容：a", File(target, "a/README.md").readText())
+        assertEquals("内容：b", File(target, "b/README.md").readText())
+        assertTrue("全部搬完应写标记", File(base, ".layout-v2").isFile)
+    }
+
+    @Test
+    fun `平铺迁移有失败时不写标记，旧目录留着，下次再试`() {
+        val base = tempDir("flat-partial")
+        val a = seedFlatRepo(base, "a")
+        val b = seedFlatRepo(base, "b")
+        // 账号目录的位置被一个同名文件占住：两条都搬不进去（renameTo 返回 false）
+        val blocker = File(base, "SunsetRNE").apply { writeText("占位") }
+        val target = File(base, "SunsetRNE")
+
+        LocalRepos.migrateFlatLayout(base, target)
+
+        assertFalse("搬不动就不写标记", File(base, ".layout-v2").exists())
+        assertTrue("搬不走的仓库必须原地留着", File(a, "README.md").isFile)
+        assertTrue("搬不走的仓库必须原地留着", File(b, "README.md").isFile)
+
+        // 挡住的东西没了：下一次再跑，两条都搬进去、标记写上
+        blocker.delete()
+        LocalRepos.migrateFlatLayout(base, target)
+        assertEquals("内容：a", File(target, "a/README.md").readText())
+        assertEquals("内容：b", File(target, "b/README.md").readText())
+        assertTrue("这次全部搬完，标记写上", File(base, ".layout-v2").isFile)
+    }
+
+    @Test
+    fun `平铺迁移目标已存在时不覆盖，两边都留着`() {
+        val base = tempDir("flat-collision")
+        val old = seedFlatRepo(base, "a")
+        val target = File(base, "SunsetRNE")
+        File(target, "a/.git").mkdirs()
+        File(target, "a/README.md").writeText("账号目录里已有的那份")
+
+        LocalRepos.migrateFlatLayout(base, target)
+
+        assertEquals("账号目录里已有的那棵树优先", "账号目录里已有的那份", File(target, "a/README.md").readText())
+        assertEquals("旧根目录里的那份也留着", "内容：a", File(old, "README.md").readText())
+        assertTrue("同名目标已存在不算失败", File(base, ".layout-v2").isFile)
+    }
+
     @Test
     fun `仓库键认新旧两种布局`() {
         val root = loginRoot("keys").apply { mkdirs() }

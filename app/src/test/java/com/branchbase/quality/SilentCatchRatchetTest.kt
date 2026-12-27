@@ -33,7 +33,7 @@ class SilentCatchRatchetTest {
 
     private companion object {
         /** D（未盘点 / 尚未留痕）的上限：基线里 D 变少时同步调低，不许调高。 */
-        const val D_CEILING = 96
+        const val D_CEILING = 93
 
         val MODULES = listOf(
             "app", "core-json", "downloader", "editor", "feature-browse", "fonts", "imageviewer",
