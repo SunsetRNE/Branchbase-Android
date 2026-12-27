@@ -1545,6 +1545,7 @@
     <string name="state_put_contents_ok">نجح PUT /contents</string>
     <string name="label_commit_mode_value">وضع الإيداع: %1$s</string>
     <string name="state_remote_saved_as">حُفظت نسخة البعيد باسم %1$s</string>
+    <string name="state_remote_save_failed">تعذّر حفظ نسخة البعيد</string>
     <string name="label_commit_files_to">إيداع %1$s ملف في %2$s/%3$s</string>
     <string name="state_no_pull_requests">لا توجد طلبات سحب بعد</string>
     <string name="label_issues">المشكلات</string>

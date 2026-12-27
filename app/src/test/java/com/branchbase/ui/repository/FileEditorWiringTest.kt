@@ -487,4 +487,24 @@ class FileEditorWiringTest {
         assertFalse("占位行不许带进功能", page.contains("importGrammar") || page.contains("GrammarImport"))
     }
 
+    @Test
+    fun `远端另存失败要提示失败，不能报成功`() {
+        val text = source(viewerPath)
+        val start = text.indexOf("// 复制远端为新文件：本地草稿保留，远端另存一份")
+        assertTrue("找不到「复制远端为新文件」分支", start >= 0)
+        val branch = text.substring(start, minOf(text.length, start + 1500))
+        assertTrue(
+            "写失败要删掉半截的 .remote（否则下次提交会把它当成远端副本提上去）",
+            Regex("""onFailure \{[\s\S]{0,260}?runCatching \{ side\.delete\(\) \}""").containsMatchIn(branch),
+        )
+        assertTrue(
+            "写成功才报「已另存为」",
+            Regex("""if \(saved\) \{[\s\S]{0,160}?state_remote_saved_as[\s\S]{0,80}?ok = true""").containsMatchIn(branch),
+        )
+        assertTrue(
+            "写失败要报失败",
+            Regex("""else \{[\s\S]{0,160}?state_remote_save_failed[\s\S]{0,80}?ok = false""").containsMatchIn(branch),
+        )
+    }
+
 }

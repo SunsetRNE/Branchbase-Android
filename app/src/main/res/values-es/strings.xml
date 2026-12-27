@@ -1515,6 +1515,7 @@
     <string name="state_put_contents_ok">PUT /contents correcto</string>
     <string name="label_commit_mode_value">Modo de confirmación: %1$s</string>
     <string name="state_remote_saved_as">La versión remota se guardó como %1$s</string>
+    <string name="state_remote_save_failed">No se pudo guardar la versión remota</string>
     <string name="label_commit_files_to">Confirmar %1$s archivos en %2$s/%3$s</string>
     <string name="state_no_pull_requests">Todavía no hay pull requests</string>
     <string name="label_issues">Issues</string>

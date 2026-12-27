@@ -980,6 +980,7 @@ PUT /contents 成功	PUT /contents succeeded	state_put_contents_ok
 提交模式：${effectiveMode?.label ?: "未设置"}	Commit mode: %1$s	label_commit_mode_value
 已载入远端版本，本地草稿已删除	Loaded the remote version; the local draft was deleted	state_loaded_remote_draft_cleared
 远端版本已另存为 ${side.name}	The remote version was saved as %1$s	state_remote_saved_as
+远端版本另存失败	Could not save the remote version	state_remote_save_failed
 提交模式已改为「${mode.label}」（本次编辑立即生效）	Commit mode changed to “%1$s” (takes effect for this edit immediately)	state_commit_mode_changed
 输入关键词搜索	Type a keyword to search	hint_type_keyword
 未找到匹配的代码	No matching code	state_no_code_results

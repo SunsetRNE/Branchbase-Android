@@ -1776,11 +1776,20 @@ fun FileViewerScreen(
                         // 复制远端为新文件：本地草稿保留，远端另存一份
                         else -> {
                             val side = draftFile().sidecar(DRAFT_REMOTE_SUFFIX)
-                            runCatching {
+                            // 786：写失败不许再报「已另存为」（原来写失败也报成功）
+                            val saved = runCatching {
                                 side.parentFile?.mkdirs()
                                 side.writeText(p.remote)
+                            }.onFailure {
+                                // 写失败可能留下半截文件，下次提交会把它当成远端副本提上去 —— 删掉。
+                                // 删除本身失败（极少见）不再兜一层：提示已经告诉用户另存失败，文件由用户自己处理。
+                                runCatching { side.delete() }
+                            }.isSuccess
+                            feedback = if (saved) {
+                                Feedback(context.getString(R.string.state_remote_saved_as, side.name), ok = true)
+                            } else {
+                                Feedback(context.getString(R.string.state_remote_save_failed), ok = false)
                             }
-                            feedback = Feedback(context.getString(R.string.state_remote_saved_as, side.name), ok = true)
                         }
                     }
                 },

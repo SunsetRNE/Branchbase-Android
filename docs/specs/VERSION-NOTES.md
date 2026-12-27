@@ -892,6 +892,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：下载扩展派发（`:downloader`）与退出上报保持原样 —— 前者模块不依赖 App 的日志、留痕方式是代码注释，后者是进程正在死时的有意降级，
      两条都已在 §六 登记 EXEMPTED；`DeviceProfile.logAsync` 外层的 `runCatching { collect(…) }`（采集整体失败）没有留痕，不在本次裁决的范围内，未动。
 
+62 **「已另存为」假成功改提示 —— 远端另存写失败时提示失败**（2026-12-28，versionCode 786）：
+   `versionCode` 785 → 786。
+   为什么：冲突弹窗第三项「复制远端为新文件」写 `.remote` 旁挂文件时用 `runCatching` 包住，写失败也照样提示「远端版本已另存为 X」（假成功）；
+   写失败还可能留下半截文件，下次提交会把它当成远端副本提上去。用户 2026-12-27 裁决「假成功那处改提示」。
+   改了什么：
+   - `RepositoryFileViewer.kt`：写成功才提示「已另存为」；写失败提示「远端版本另存失败」（`ok = false`），并删掉可能留下的半截 `.remote`。
+   - 文案：新增 `state_remote_save_failed` × 10 份 `strings.xml` + `tools/i18n/strings.tsv`。
+   钉子：`FileEditorWiringTest` +1（失败要删半截文件、成功才报成功、失败报失败）。
+   实测：`:editor` 414 条、`:app` 1960 条（standard）/ 1960 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）；`python3 tools/i18n/check-i18n.py` 通过（13 条提示是原有的）。第一次构建红在 aapt2：法语译文里的撇号没转义（`l'enregistrement` 要写成 `l\'enregistrement`），改正后通过。
+   已知边界：只改提示与清理，不改另存本身（仍是直接写文件，没有临时文件 + 改名）；删除半截文件本身失败时不再兜一层（提示已经给出）。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6113,7 +6124,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：785 → 424）
+## 三、`versionCode` 流水（当前：786 → 424）
+
+- **786**：**「已另存为」假成功改提示** —— 冲突弹窗「复制远端为新文件」写 `.remote` 失败时不再报成功：提示「远端版本另存失败」并删掉可能留下的半截文件；新增文案 `state_remote_save_failed` × 10 份 strings + tsv。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 62。
 
 - **785**：**兜底留痕 · 补日志** —— `StartupWork` 9 个启动步骤、`HighlightCrashWatch` 7 处、`FrameWatch` 刷新率监听注册、`DeviceProfile` 3 处结果被忽略的兜底各补一条失败日志（步骤名 + 异常类型，不记消息），产品行为不变。钉子：新增 `SilentFallbackTraceTest` 4 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 61。
 
