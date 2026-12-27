@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,12 +43,45 @@ class EditorDragGuardWiringTest {
     }
 
     @Test
-    fun `抬手与取消时光标被带跑了就摆回去`() {
+    fun `抬手与取消时先让框架收尾再把光标摆回去`() {
         val text = source("CodeEditText.kt")
         listOf(
             "val finish = dragGuard.onFinish(selectionStart, selectionEnd)",
             "if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)",
         ).forEach { assertTrue("CodeEditText 缺 $it", text.contains(it)) }
+        // 抬手 / 取消那一支里，框架收尾必须排在摆回前面：排在后面的话，框架在抬手那一下里挪的光标会把摆回盖掉
+        val branch = text.substringAfterLast("MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {")
+        val framework = branch.indexOf("super.onTouchEvent(event)")
+        val restore = branch.indexOf("dragGuard.onFinish(")
+        assertTrue("抬手 / 取消那一支里应先调框架收尾", framework >= 0)
+        assertTrue("抬手 / 取消那一支里应再问光标锁要不要摆回", restore >= 0)
+        assertTrue("摆回必须排在框架收尾之后（framework=$framework，restore=$restore）", framework < restore)
+    }
+
+    @Test
+    fun `诊断钩子接在触摸、选区、滚动与预绘制上`() {
+        val edit = source("CodeEditText.kt")
+        listOf(
+            "EditorProbes.active?.scrolled(",
+            "probe.selection(",
+            "probe.preDraw(",
+            "probe?.attach(context, width, height, paddingLeft, paddingTop)",
+            "probe.touch(",
+            "EditorProbes.active?.touch(",
+            // 抬手那一下把框架公式算出来的落点也记上：与实际落点对不对得上，一眼可见
+            "lineAndColumnAt(getOffsetForPosition(event.x, event.y))",
+        ).forEach { assertTrue("CodeEditText 缺 $it", edit.contains(it)) }
+
+        val probe = source("EditorProbe.kt")
+        listOf(
+            "private const val IMPLEMENTATION = \"com.branchbase.editor.DebugEditorProbe\"",
+            "Class.forName(IMPLEMENTATION)",
+        ).forEach { assertTrue("EditorProbe.kt 缺 $it", probe.contains(it)) }
+        assertFalse("主源集里不应有探针的实现（它只在调试源集）", probe.contains("class DebugEditorProbe : EditorProbe"))
+
+        val debug = File("src/debug/java/com/branchbase/editor/DebugEditorProbe.kt")
+        assertTrue("调试源集里应有 ${debug.name}", debug.exists())
+        assertTrue("调试源集里应是那个实现类", debug.readText().contains("internal class DebugEditorProbe : EditorProbe"))
     }
 
     @Test

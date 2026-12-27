@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * 打底的 [EditText]：只加五件 `TextView` 自己没有对外接口的事。
+ * 打底的 [EditText]：只加六件 `TextView` 自己没有对外接口的事。
  *
  * 1. **把变化告诉外层**：滚动 / 文本 / 选区 / 布局变了就回调，[BranchbaseEditorView] 据此重画行号栏；
  *    光标动了另外回调一次，外层把横向滚动条带到光标处。
@@ -27,6 +27,8 @@ import kotlin.math.max
  * 4. **回车与 Tab**：交给外层换行并补缩进 / 加减缩进，不让 Tab 把焦点带出编辑器；软键盘直接递进来的
  *    换行符与制表符在输入连接上换成同一个结果（versionCode 735）。
  * 5. **拖动光标锁**：手指拖动只滚内容、光标一步不动（[EditorDragGuard]，versionCode 774）。
+ * 6. **诊断钩子**：触摸 / 选区 / 滚动 / 预绘制各留一个口子给调试包的探针（[EditorProbe]，versionCode 775），
+ *    正式包里全是空操作。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -89,14 +91,38 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
+        EditorProbes.active?.scrolled(t, oldt, Thread.currentThread().stackTrace)
         onContentInvalidated?.invoke()
     }
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
+        EditorProbes.active?.let { probe ->
+            val (line, column) = lineAndColumnAt(selEnd)
+            probe.selection(selStart, selEnd, line, column, scrollY, Thread.currentThread().stackTrace)
+        }
         updateBracketHighlight()
         onCaretMoved?.invoke()
         onContentInvalidated?.invoke()
+    }
+
+    /**
+     * 框架在预绘制里把视口外的光标滚进来。这里只在外面包一层给探针看：框架那一步走完前后的
+     * 滚动位置都记下来。正式包里与不覆写一样。
+     */
+    override fun onPreDraw(): Boolean {
+        val probe = EditorProbes.active ?: return super.onPreDraw()
+        val before = scrollY
+        val result = super.onPreDraw()
+        probe.preDraw(before, selectionStart, selectionEnd, scrollY, Thread.currentThread().stackTrace)
+        return result
+    }
+
+    /** 偏移对应的行列（都从 1 起）；文本还没准备好或偏移越界时是 -1。 */
+    private fun lineAndColumnAt(offset: Int): Pair<Int, Int> {
+        val current = text ?: return -1 to -1
+        if (offset < 0 || offset > current.length) return -1 to -1
+        return EditorLines.lineAndColumnAt(current, offset)
     }
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
@@ -219,10 +245,12 @@ internal class CodeEditText(context: Context) : EditText(context) {
      * 框架的拖动滚动会顺手把输入框横向也带着走；不换行档正文比视口宽，横向滚动只该由外层的
      * 横向滚动容器管（光标跟随、跳到某一行都按它的位置算），所以每次处理完把输入框的横向滚动按回 0。
      *
-     * 手指拖动越过触摸容差之后，挪动改由 [dragScroll] 自己滚（光标不动）；抬手 / 取消时要是发现光标
-     * 被什么带跑了，先摆回上锁时的位置，再让框架收尾。
+     * 手指拖动越过触摸容差之后，挪动改由 [dragScroll] 自己滚（光标不动）；抬手 / 取消时先让框架收尾，
+     * 再看光标有没有被动过，被动过就摆回上锁时的位置（775：摆回排在框架后面 —— 框架要是在抬手
+     * 那一下里把光标挪了，排在它前面的摆回会被盖掉）。
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val probe = EditorProbes.active
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 flingScroller.forceFinished(true)
@@ -230,6 +258,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                 dragGuard.onDown(event.x, event.y, selectionStart, selectionEnd)
+                probe?.attach(context, width, height, paddingLeft, paddingTop)
             }
             MotionEvent.ACTION_MOVE -> if (trackingTouch) velocityTracker?.addMovement(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -248,11 +277,32 @@ internal class CodeEditText(context: Context) : EditText(context) {
         val handled = when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (trackingTouch) dragScroll(event) else super.onTouchEvent(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                super.onTouchEvent(event)
                 val finish = dragGuard.onFinish(selectionStart, selectionEnd)
                 if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)
-                super.onTouchEvent(event)
+                true
             }
             else -> super.onTouchEvent(event)
+        }
+        if (probe != null) {
+            val decision = when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> "down"
+                MotionEvent.ACTION_MOVE -> if (trackingTouch) null else "forward-untracked"
+                MotionEvent.ACTION_UP -> "up"
+                MotionEvent.ACTION_CANCEL -> "cancel"
+                else -> "other"
+            }
+            if (decision != null) {
+                val atTouch = if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    lineAndColumnAt(getOffsetForPosition(event.x, event.y))
+                } else {
+                    -1 to -1
+                }
+                probe.touch(
+                    event.actionMasked, event.x, event.y, event.rawX, event.rawY, event.eventTime,
+                    decision, selectionStart, selectionEnd, scrollY, atTouch.first, atTouch.second,
+                )
+            }
         }
         if (scrollX != 0) scrollTo(0, scrollY)
         return handled
@@ -272,6 +322,14 @@ internal class CodeEditText(context: Context) : EditText(context) {
             (event.metaState and KeyEvent.META_SHIFT_ON) != 0,
             selectionStart,
             selectionEnd,
+        )
+        EditorProbes.active?.touch(
+            event.actionMasked, event.x, event.y, event.rawX, event.rawY, event.eventTime,
+            when (move) {
+                is EditorDragGuard.Move.Forward -> "forward"
+                is EditorDragGuard.Move.Scroll -> if (move.first) "scroll-first" else "scroll"
+            },
+            selectionStart, selectionEnd, scrollY, -1, -1,
         )
         return when (move) {
             is EditorDragGuard.Move.Forward -> super.onTouchEvent(event)

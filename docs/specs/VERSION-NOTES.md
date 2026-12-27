@@ -709,7 +709,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `EditorHighlightWiringTest`（5 条，源码级）；`EditorSearchWiringTest` 的源码钉子跟着 `onContentInvalidated` 那一行更新，`FileEditorWiringTest` 加 1 条。
    实测：`:editor` 363 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机上颜色的样子要装包看。
    已知边界：设置项（三枚开关 + 24 语种勾选）在 776，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
-   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 775；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
+   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 776；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
 
 ㊿ **文本编辑器高亮引擎 · 拖动时把光标锁住**（2026-12-26，versionCode 774）：
    `versionCode` 773 → 774。
@@ -726,6 +726,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorDragGuardTest`（19 条）、`EditorDragGuardWiringTest`（3 条，源码级）。
    实测：`:editor` 385 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机复验装包看。
    已知边界：光标锁只管手指拖动；点按挪光标、长按选词、选区手柄、输入法全是框架自带的行为，没动。
+
+51 **文本编辑器高亮引擎 · 光标锁真机复验：抬手摆回挪到框架收尾之后，触摸 / 选区诊断进调试包**（2026-12-27，versionCode 775）：
+   `versionCode` 774 → 775。
+   为什么：774 的包在真机上没守住 —— 用户的 15 秒录屏里光标跳了 4 次（47:1 → 57:1 → 66:1 → 73:1 → 64:96），四次都在手指抬起的瞬间；
+   7 次拖动里只有「抬手那一刻光标所在行不在视口里」的 4 次跳了，在视口里的 3 次一次没跳。落点不是手指位置：前三次落在顶上第 2 排的行首
+   （光标按下时所在的那一排，按抬手时的滚动位置换算），最后一次落在底下倒数第 2 排那一行的行尾，随后正文被横向带偏、行号压在正文上。
+   按 AOSP android16 源码核对：上锁那一下的 `cancelLongPress()` 会置 `mEditor.mIgnoreActionUpEvent`，框架抬手时不走
+   `Editor.onTouchUpEvent` —— 774 注释里「让抬手不再挪光标」是对的，那条路可以排除；落点位置与框架 `bringPointIntoView`
+   （把视口外的光标行拉到离边缘半排处）吻合。谁改的选区没定位（厂商框架或输入法），所以真机取证优先。
+   改了什么：
+   - `CodeEditText.onTouchEvent`：抬手 / 取消时**先让框架收尾，再**把被带跑的光标摆回上锁时的位置（774 是先摆回再收尾 ——
+     框架要是在抬手那一下里挪了光标，排在它前面的摆回会被盖掉）。
+   - `:editor` 新增 `EditorProbe.kt`（主源集）：触摸 / 选区 / 滚动 / 预绘制四个口子，按类名反射取调试实现（正式包恒为空操作），
+     外加纯函数的日志排版；调试源集新增 `DebugEditorProbe.kt`：后台线程把每次触摸、每次选区变化（带调用栈）、抬手后 600 毫秒内的
+     每次滚动与预绘制（带调用栈）落到 `<外部 files 目录>/editor-probe/touch.log`。
+   - 钉子：`EditorDragGuardWiringTest` 3 → 4 条（先收尾再摆回、诊断接线，源码级），新增 `EditorProbeFormatTest`（5 条）。
+   实测：`:editor` 391 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：诊断只在调试包里；这一版是不是根因修复要看真机日志 —— 日志里若还有选区变化，调用栈会写明是谁。
 
 ### 2.3.4
 
@@ -5948,7 +5966,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：774 → 424）
+## 三、`versionCode` 流水（当前：775 → 424）
+
+- **775**：**文本编辑器高亮引擎 · 光标锁真机复验：抬手摆回挪到框架收尾之后，触摸 / 选区诊断进调试包** —— 774 真机录屏里光标仍跳 4 次（都在抬手瞬间，且光标行不在视口里）；按 AOSP 源码排除了框架抬手那条路，谁改的选区没定位。`CodeEditText` 抬手先让框架收尾再摆回；`:editor` 新增 `EditorProbe.kt` 与调试源集的 `DebugEditorProbe.kt`（触摸 / 选区 / 滚动 / 预绘制带调用栈落盘，正式包为空操作）。钉子：`EditorDragGuardWiringTest` 3 → 4 条、新增 `EditorProbeFormatTest` 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 51。
 
 - **768**：**文本编辑器高亮引擎 · 正则翻译层** —— `:editor` 新增 `EditorRegexTranslator.kt`（Oniguruma → `java.util.regex`：Unicode 字符类与 POSIX 类、命名组换数字、调用就地展开、锚点变体、负向前瞻里的组、后顾上限）与 `EditorRegexEngine.kt`（编译匹配接缝、`end` / `while` 占位符）；6723 条里 1 条翻不出来，JDK 编译 0 失败。钉子：新增 `EditorRegexTranslatorTest`（26 条）、`EditorRegexGrammarTest`（4 条）、`EditorRegexDiffTest`（与 joni 对照 383970 次搜索 0 处不一致）。真机 ICU 的核对留给 771。**只 +1**：不动 `versionName`。见 §二 2.3.5 ㊹。
 
