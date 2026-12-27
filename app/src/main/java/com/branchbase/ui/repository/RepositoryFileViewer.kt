@@ -80,12 +80,15 @@ import com.branchbase.editor.EditorEncoding
 import com.branchbase.editor.EditorEncodingDetector
 import com.branchbase.editor.EditorEol
 import com.branchbase.editor.EditorHighlightColors
+import com.branchbase.editor.EditorHighlightFailure
 import com.branchbase.editor.EditorLanguage
 import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.EditorStats
 import com.branchbase.editor.LineOp
 import com.branchbase.editor.rememberEditorController
+import com.branchbase.ui.settings.HighlightCrashWatch
+import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.ui.decision.AuthorIdentityScreen
 import com.branchbase.ui.decision.DraftInfo
 import com.branchbase.ui.decision.DraftRecoverScreen
@@ -1338,9 +1341,13 @@ fun FileViewerScreen(
     val ready = !loading && error == null
     val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
     val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
-    // 语法高亮（773）：只在代码视图里按扩展名认语种，纯文本视图与 Markdown 预览不高亮；
+    // 语法高亮（773）：只在代码视图里高亮，纯文本视图与 Markdown 预览不高亮；
+    // 语种按用户勾选的定（782，冲突的扩展名取第一个勾着的），别处改了勾选（修订号变了）就重算；
     // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），编辑器那边在后台线程加载语法
-    val highlightLanguage = if (viewMode == FileViewMode.CODE) EditorLanguage.forPath(path) else null
+    val highlightRevision = HighlightPrefs.revision
+    val highlightLanguage = remember(path, viewMode, highlightRevision) {
+        if (viewMode == FileViewMode.CODE) HighlightPrefs.languageFor(context, path) else null
+    }
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),
         string = CodeSyntax.StringLit.toArgb(),
@@ -1348,6 +1355,19 @@ fun FileViewerScreen(
         function = CodeSyntax.Function.toArgb(),
         number = CodeSyntax.Number.toArgb(),
     )
+    // 高亮挂上 / 出错（782）：面包屑记下「这一页正挂着哪个语种」（闪退归因用）、记进「最近打开过」（预缓存用）；
+    // 出错就是这一页不再挂着高亮了
+    val onHighlightAttached: (EditorLanguage) -> Unit = { language ->
+        HighlightCrashWatch.markActive(context, path, language)
+        HighlightPrefs.markRecent(context, language)
+    }
+    val onHighlightFailure: (EditorHighlightFailure) -> Unit = { failure ->
+        HighlightCrashWatch.markInactive(context, path)
+        HighlightCrashWatch.reportSilent(context, failure)
+    }
+    DisposableEffect(path, highlightLanguage) {
+        onDispose { HighlightCrashWatch.markInactive(context, path) }
+    }
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
 
     Box(Modifier.fillMaxSize()) {
@@ -1479,6 +1499,8 @@ fun FileViewerScreen(
                         backgroundColor = editorSurface.toArgb(),
                         highlightLanguage = highlightLanguage,
                         highlightColors = highlightColors,
+                        onHighlightAttached = onHighlightAttached,
+                        onHighlightFailure = onHighlightFailure,
                         // 正文到位 / 恢复草稿 / 放弃草稿回到原文会 +1（见 draftRevision 的注释）
                         textRevision = draftRevision,
                         scrollAnchor = editAnchor,

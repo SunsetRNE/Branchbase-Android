@@ -466,6 +466,16 @@
     <string name="editor_settings_symbol_bar">Панель быстрого доступа</string>
     <string name="editor_settings_grammar_files">Управление файлами грамматик</string>
     <string name="editor_settings_grammar_locked">Пока недоступно</string>
+    <string name="highlight_pre_cache">Предварительный кэш подсветки синтаксиса</string>
+    <string name="highlight_auto_close">Отключать подсветку после сбоя</string>
+    <string name="highlight_crash_dialog">Предупреждение о сбое подсветки синтаксиса</string>
+    <string name="highlight_crash_title">Ошибка подсветки синтаксиса</string>
+    <string name="highlight_notice_crash_closed">В прошлый раз приложение аварийно завершилось при открытии %1$s, поэтому подсветка для этого языка отключена. Включить её снова можно в списке языков.</string>
+    <string name="highlight_notice_crash_kept">В прошлый раз приложение аварийно завершилось при открытии %1$s. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
+    <string name="highlight_notice_silent_closed">Подсветка синтаксиса для %1$s завершилась ошибкой, поэтому подсветка для этого языка отключена. Включить её снова можно в списке языков.</string>
+    <string name="highlight_notice_silent_kept">Подсветка синтаксиса для %1$s завершилась ошибкой. Подсветка для этого языка остаётся включённой; отключить её можно в списке языков.</string>
+    <string name="highlight_notice_precache_closed">Предварительное кэширование подсветки синтаксиса завершилось ошибкой, поэтому оно отключено. Включить его снова можно ниже.</string>
+    <string name="highlight_notice_precache_kept">Предварительное кэширование подсветки синтаксиса завершилось ошибкой. Оно остаётся включённым; отключить его можно ниже.</string>
     <string name="label_system_notifications">Системные уведомления</string>
     <string name="nav_account">Аккаунт</string>
     <string name="label_current">Текущий</string>

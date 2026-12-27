@@ -24,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,12 +39,20 @@ import android.widget.Toast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.editor.EditorLanguage
 import com.branchbase.theme.Primer
 import com.branchbase.ui.profile.SubPageScaffold
+import com.branchbase.ui.settings.HighlightCrashKind
+import com.branchbase.ui.settings.HighlightCrashWatch
+import com.branchbase.ui.settings.HighlightNotice
+import com.branchbase.ui.settings.HighlightNoticeDialog
+import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.ui.settings.SettingsDivider
 import com.branchbase.ui.settings.SettingsSection
 import com.branchbase.uikit.icons.BranchbaseIcons
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 编辑器设置页（versionCode 761）：文件页「更多」列表里的入口打开，返回键先关它。
@@ -53,6 +62,7 @@ import kotlin.math.roundToInt
  *
  * 762 起字体大小、行距、显示行号接上，763 起缩进参考线接上，765 起快捷功能栏开关接上；
  * 「语法文件管理」按裁决只留带锁的占位。771 起调试包里多一行「高亮自检」（正式包没有）。
+ * 782 起「语法与补全」里接回语法高亮的三枚开关与 24 语种勾选（[EditorHighlightSettingsRows]）。
  */
 @Composable
 internal fun EditorSettingsScreen(onBack: () -> Unit) {
@@ -132,10 +142,10 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
 
                 Spacer(Modifier.height(12.dp))
                 SettingsSection(stringResource(R.string.editor_settings_group_syntax)) {
+                    EditorHighlightSettingsRows()
                     EditorLockedRow(
                         name = stringResource(R.string.editor_settings_grammar_files),
                         note = stringResource(R.string.editor_settings_grammar_locked),
-                        divider = false,
                         // 2026-12-24 裁决：短期内不允许用户导入自己的语法规则，点了只提示一句
                         onClick = { Toast.makeText(context, R.string.editor_settings_grammar_locked, Toast.LENGTH_SHORT).show() },
                     )
@@ -146,6 +156,55 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * 语法高亮的三枚开关 + 24 语种勾选（versionCode 782；603 时在「Git 行为管理」页，728 换内核时删掉）。
+ *
+ * 三枚开关默认全开；24 个语种默认全勾。勾一个语种连它前置的语种一起勾上、取消一个连靠它的语种一起取消。
+ * 后台静默出错的提示在**进入本页时**弹（应用闪退的提示在开屏）。
+ */
+@Composable
+private fun EditorHighlightSettingsRows() {
+    val context = LocalContext.current
+    val revision = HighlightPrefs.revision
+    val enabled = remember(revision) { HighlightPrefs.enabledLanguages(context) }
+    EditorSwitchRow(
+        name = stringResource(R.string.highlight_pre_cache),
+        checked = HighlightPrefs.preCache(context),
+        enabled = true,
+        divider = false,
+        onChange = { on ->
+            HighlightPrefs.setPreCache(context, on)
+            // 刚打开就预热一次（否则要等下次启动才生效）
+            if (on) HighlightCrashWatch.warmAsync(context)
+        },
+    )
+    EditorSwitchRow(
+        name = stringResource(R.string.highlight_auto_close),
+        checked = HighlightPrefs.autoCloseOnCrash(context),
+        enabled = true,
+        onChange = { on -> HighlightPrefs.setAutoCloseOnCrash(context, on) },
+    )
+    EditorSwitchRow(
+        name = stringResource(R.string.highlight_crash_dialog),
+        checked = HighlightPrefs.crashDialog(context),
+        enabled = true,
+        onChange = { on -> HighlightPrefs.setCrashDialog(context, on) },
+    )
+    EditorLanguage.entries.forEach { language ->
+        EditorSwitchRow(
+            name = language.label,
+            checked = language in enabled,
+            enabled = true,
+            onChange = { on -> HighlightPrefs.setLanguageEnabled(context, language, on) },
+        )
+    }
+    var notice by remember { mutableStateOf<HighlightNotice?>(null) }
+    LaunchedEffect(Unit) {
+        notice = withContext(Dispatchers.IO) { HighlightPrefs.takeNotice(context, HighlightCrashKind.SILENT) }
+    }
+    HighlightNoticeDialog(notice) { notice = null }
 }
 
 /** 开关行：整行可点；置灰时开关与文字都不可用（看不出能点的行才不会被当成「点了没反应」）。 */

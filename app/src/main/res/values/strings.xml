@@ -505,6 +505,16 @@
     <string name="editor_settings_symbol_bar">快捷功能栏</string>
     <string name="editor_settings_grammar_files">语法文件管理</string>
     <string name="editor_settings_grammar_locked">暂未开放</string>
+    <string name="highlight_pre_cache">语法高亮预缓存</string>
+    <string name="highlight_auto_close">语法高亮崩溃后自动关闭</string>
+    <string name="highlight_crash_dialog">语法高亮崩溃警告弹窗</string>
+    <string name="highlight_crash_title">语法高亮出错</string>
+    <string name="highlight_notice_crash_closed">上次打开 %1$s 时应用闪退，已自动关闭该语种的高亮。可在语种列表里重新勾选。</string>
+    <string name="highlight_notice_crash_kept">上次打开 %1$s 时应用闪退。该语种的高亮仍然开着，可在语种列表里关闭。</string>
+    <string name="highlight_notice_silent_closed">%1$s 的语法高亮出错，已自动关闭该语种的高亮。可在语种列表里重新勾选。</string>
+    <string name="highlight_notice_silent_kept">%1$s 的语法高亮出错。该语种的高亮仍然开着，可在语种列表里关闭。</string>
+    <string name="highlight_notice_precache_closed">语法高亮预缓存出错，已自动关闭预缓存。可在下方重新打开。</string>
+    <string name="highlight_notice_precache_kept">语法高亮预缓存出错。预缓存仍然开着，可在下方关闭。</string>
     <string name="label_system_notifications">系统通知</string>
     <string name="nav_account">账号</string>
     <string name="label_current">当前</string>

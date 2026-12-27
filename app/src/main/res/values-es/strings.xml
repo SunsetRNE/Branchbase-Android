@@ -466,6 +466,16 @@
     <string name="editor_settings_symbol_bar">Barra de acceso rápido</string>
     <string name="editor_settings_grammar_files">Archivos de gramática</string>
     <string name="editor_settings_grammar_locked">Aún no disponible</string>
+    <string name="highlight_pre_cache">Caché previo del resaltado de sintaxis</string>
+    <string name="highlight_auto_close">Desactivar el resaltado de sintaxis tras un fallo</string>
+    <string name="highlight_crash_dialog">Diálogo de aviso de fallo del resaltado de sintaxis</string>
+    <string name="highlight_crash_title">Error de resaltado de sintaxis</string>
+    <string name="highlight_notice_crash_closed">La aplicación falló la última vez que se abrió %1$s, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_crash_kept">La aplicación falló la última vez que se abrió %1$s. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_silent_closed">El resaltado de sintaxis de %1$s falló, por lo que se desactivó el resaltado de este lenguaje. Puedes volver a activarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_silent_kept">El resaltado de sintaxis de %1$s falló. El resaltado de este lenguaje sigue activado; puedes desactivarlo en la lista de lenguajes.</string>
+    <string name="highlight_notice_precache_closed">El caché previo del resaltado de sintaxis falló, por lo que se desactivó. Puedes volver a activarlo abajo.</string>
+    <string name="highlight_notice_precache_kept">El caché previo del resaltado de sintaxis falló. Sigue activado; puedes desactivarlo abajo.</string>
     <string name="label_system_notifications">Notificaciones del sistema</string>
     <string name="nav_account">Cuenta</string>
     <string name="label_current">Actual</string>

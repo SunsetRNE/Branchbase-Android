@@ -59,6 +59,9 @@ enum class EditorAppearance { CODE, PLAIN }
  *   就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
  * @param highlightColors 语法高亮的五种令牌色（ARGB）：`null` = 不高亮。调用方从主题给（App 的 `CodeSyntax`），
  *   明暗切换时换一组，编辑器只换主题、不重新加载语法。
+ * @param onHighlightAttached 高亮挂上之后的回调（主线程）：语法加载好、这一页开始按它上色。
+ * @param onHighlightFailure 高亮在某一步失败（加载 / 渲染 / 卡死）。回调在**主线程**上；
+ *   这一刻页面已经退回无高亮，调用方可以据此提示用户或关掉这个语种。
  * @param controller 页面拿在手里的句柄：撤销 / 重做从它调，`canUndo` / `canRedo` 供顶栏图标置灰。
  *   页面用 [rememberEditorController] 创建；不传就没人能驱动编辑栈。
  */
@@ -81,9 +84,13 @@ fun BranchbaseCodeEditor(
     controller: EditorController = rememberEditorController(),
     highlightLanguage: EditorLanguage? = null,
     highlightColors: EditorHighlightColors? = null,
+    onHighlightAttached: (EditorLanguage) -> Unit = {},
+    onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
 ) {
     val latestText by rememberUpdatedState(text)
     val latestOnChange by rememberUpdatedState(onTextChange)
+    val latestOnAttached by rememberUpdatedState(onHighlightAttached)
+    val latestOnFailure by rememberUpdatedState(onHighlightFailure)
     // 编辑器 ↔ 外部状态的同步簿记。用普通对象而不是 State：它只服务于 [AndroidView] 的
     // update/onRelease 判据，写它不该触发重组。
     val wire = remember { EditorWire() }
@@ -93,6 +100,9 @@ fun BranchbaseCodeEditor(
         factory = { ctx ->
             BranchbaseEditorView(ctx).apply {
                 onUserTextChanged = { latestOnChange(it) }
+                // 加 this.：组件自己的参数与编辑器上的属性同名，不加就赋给了参数（编译直接报错）
+                this.onHighlightAttached = { latestOnAttached(it) }
+                this.onHighlightFailure = { latestOnFailure(it) }
                 applyPalette(darkTheme, backgroundColor)
                 applyHighlight(highlightLanguage, highlightColors)
                 applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
@@ -152,6 +162,8 @@ fun BranchbaseCodeEditor(
         onRelease = { editor ->
             controller.detach(editor)
             scrollAnchor?.attach(null)
+            editor.onHighlightAttached = null
+            editor.onHighlightFailure = null
             editor.release()
         },
     )

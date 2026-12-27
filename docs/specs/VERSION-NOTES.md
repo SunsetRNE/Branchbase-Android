@@ -824,6 +824,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    两条各写现象、位置与一条未查实的线索，不写修法。
    没做的：两个问题都还没修；「行列数据不准」具体是哪种情况用户还没说清，线索（预览态下副栏仍显示隐藏编辑框的光标位置）来自读代码，没在真机上验过。
 
+58 **文本编辑器高亮引擎 · 设置项 —— 三枚开关与 24 语种勾选按新内核接回**（2026-12-27，versionCode 782）：
+   `versionCode` 781 → 782。
+   为什么：高亮引擎（766–780）没有地方关，失败了也不告诉调用方；用户 2026-12-27 裁决「三枚开关按新内核重接后端」，
+   位置放在编辑器设置页（761）的「语法与补全」分组（用户以为 761 那页被删了 —— 其实它在没推送的 56 个提交里，CI 出的 Beta 包里没有）。
+   改了什么：
+   - `:editor` 新增 `EditorHighlightFailure.kt`（`EditorHighlightStage` 加 `STALL`、`EditorHighlightFailure`、`EditorHighlightStallException`）；
+     `BranchbaseEditorView` 把三类失败（加载 `Error` / 渲染期出错 / 看门狗卡死）报给调用方，挂上时回调 `onHighlightAttached`；
+     `BranchbaseCodeEditor` 加 `onHighlightAttached` / `onHighlightFailure` 两个参数；`EditorSyntaxCache` 对外开 `warm`，`Error` 级上抛。
+   - app 恢复 `HighlightPrefs`（prefs 名沿用 `syntax_highlight`，老用户换内核前勾掉过的语种接着生效）、`HighlightCrashWatch`、`HighlightNoticeDialog`；
+     闪退归因认 `com.branchbase.editor` 的高亮类帧（`HIGHLIGHT_FRAMES`，类名钉在 `HighlightWiringTest`）；预热走 `EditorSyntaxCache`。
+   - 编辑器设置页「语法与补全」：三枚开关 + 24 语种勾选，进入本页时弹静默失败的提示；文件页按勾选取语种、挂面包屑、记最近语种；
+     启动时先归因上一程再预热；开屏提示挂回根层。
+   - 文案：10 条 × 10 份 `strings.xml` + `tools/i18n/strings.tsv`（`check-i18n.py` 通过）。
+   钉子：恢复 `HighlightWiringTest`（11 条）；`EditorHighlightWiringTest` 9 → 10 条；`FileEditorWiringTest` 的语种钉子跟着改。
+   实测：`:editor` 414 条、`:app` 1946 条（standard）/ 1946 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：看门狗卡死按「静默崩溃」算（自动关闭会关掉那个语种）—— 这条是我定的，用户没表态；
+     单个语种加载失败（普通 `Exception`）仍不提示、不自动关闭；闪退归因要 API 30 起（`ApplicationExitInfo`）；
+     提示文案是 603 的原文（「可在下方重新打开」），位置换了没改；清单 §5.2 的单号顺延（781 已被自述文件那一单占用：782–784）。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6045,7 +6064,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：781 → 424）
+## 三、`versionCode` 流水（当前：782 → 424）
+
+- **782**：**文本编辑器高亮引擎 · 设置项（三枚开关与 24 语种勾选按新内核接回）** —— 用户 2026-12-27 裁决「按新内核重接后端」、放在编辑器设置页（761）的「语法与补全」分组；`:editor` 把加载 `Error`、渲染期出错、看门狗卡死三类失败报给调用方并对外开预热，app 恢复 `HighlightPrefs` / `HighlightCrashWatch` / 提示弹窗，文件页按勾选取语种。钉子：恢复 `HighlightWiringTest` 11 条，`EditorHighlightWiringTest` 9 → 10 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 58。
 
 - **781**：**自述文件加一节「已知未修问题（临时记录）」** —— `README.zh.md` / `README.md` 新增一节，记下用户 2026-12-27 报告的两个未修问题（文件页副栏那一行行高要砍掉一半；副栏「行」「列」数据不准），只记现象与位置、不写修法，两个问题本身都还没修。**只 +1**：不动 `versionName`。见 §二 2.3.5 57。
 

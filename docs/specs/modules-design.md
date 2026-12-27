@@ -483,6 +483,19 @@ versionCode 728 起不再依赖 Sora Editor，模块里没有第三方运行时�
 软键盘递进来的换行符在输入连接外包的一层里换成「换行符 + 缩进」，实体键盘与 `sendKeyEvent` 发来的回车 / Tab 由输入框的
 `onKeyDown` 拦下 —— 两条路都是一次替换，回车连同它的缩进在编辑栈里只记一条。
 
+### 语法高亮的设置与失败上报（versionCode 782）
+
+高亮是可选增强，模块自己不留设置：语种与开关都存在 App 侧（`HighlightPrefs`，prefs 名 `syntax_highlight`）。
+模块只给三样东西：
+
+- `BranchbaseCodeEditor` 的 `onHighlightAttached` / `onHighlightFailure` 两个回调（都在主线程）；
+- `EditorHighlightFailure`（哪一步 `EditorHighlightStage`、哪个语种、什么错）；
+- `EditorSyntaxCache.warm`（设置页的「语法高亮预缓存」按最近打开过的语种预热；阻塞，后台线程）。
+
+三类失败会报上来：加载时的 `Error`（内存不够 / 栈溢出；普通的加载失败只退回无高亮，不报）、
+渲染期出错（分词或挂颜色时抛了任何异常）、后台分词卡死（780 的看门狗踩了）。
+App 侧据此提示用户、按开关自动关掉出事的语种；上一程闪退的归因靠面包屑加系统退出记录里的栈。
+
 
 ### 接在哪：文件页的**编辑态**与只读的代码 / 纯文本视图、合并冲突页的手动编辑
 

@@ -232,6 +232,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 当前用的五种令牌色；null = 不高亮。 */
     private var highlightColors: EditorHighlightColors? = null
 
+    /** 高亮挂上了（语法就绪、这一页开始按它上色）：告诉调用方是哪个语种（782）。主线程。 */
+    var onHighlightAttached: ((EditorLanguage) -> Unit)? = null
+
+    /** 高亮在某一步失败（加载 / 渲染 / 卡死）：告诉调用方（782）。主线程。 */
+    var onHighlightFailure: ((EditorHighlightFailure) -> Unit)? = null
+
     /** 第几次换语种：后台加载回来时对不上，就说明期间又换过，丢掉。 */
     private var highlightRequest = 0
 
@@ -266,6 +272,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             highlightHung = true
             highlightTokenizeExecutor.shutdownNow()
             disableHighlight()
+            failHighlight(EditorHighlightStage.STALL, EditorHighlightStallException())
             return@Runnable
         }
         scheduleHighlightWatchdog()
@@ -426,15 +433,28 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (wanted == null || highlightHung) return
         val request = highlightRequest
         highlightExecutor.execute {
-            val syntax = EditorSyntaxCache.load(context, wanted)
+            val syntax = try {
+                EditorSyntaxCache.load(context, wanted)
+            } catch (t: Throwable) {
+                // Error 级（内存不够 / 栈溢出）：按加载失败上报，这一页退回无高亮
+                post { if (!released && request == highlightRequest) failHighlight(EditorHighlightStage.LOAD, t) }
+                null
+            }
             post {
                 if (released || request != highlightRequest) return@post
                 val theme = highlightColors?.let { EditorTheme(it) } ?: return@post
                 val session = syntax?.let { EditorHighlightSession(theme) } ?: return@post
-                session.reset(editText.text ?: "")
-                highlightSession = session
-                highlightWorker = EditorHighlightWorker(syntax)
+                try {
+                    session.reset(editText.text ?: "")
+                    highlightSession = session
+                    highlightWorker = EditorHighlightWorker(syntax)
+                } catch (t: Throwable) {
+                    disableHighlight()
+                    failHighlight(EditorHighlightStage.LOAD, t)
+                    return@post
+                }
                 updateHighlightSpans()
+                onHighlightAttached?.invoke(wanted)
             }
         }
     }
@@ -935,6 +955,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             )
         } catch (t: Throwable) {
             disableHighlight()
+            failHighlight(EditorHighlightStage.RENDER, t)
             return
         }
         updateHighlightSpans()
@@ -985,6 +1006,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             dispatchHighlightBatch(session, batch)
         } catch (t: Throwable) {
             disableHighlight()
+            failHighlight(EditorHighlightStage.RENDER, t)
         }
     }
 
@@ -1017,12 +1039,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (generation == highlightGeneration && highlightSession === session) {
             if (result.error != null) {
                 disableHighlight()
+                failHighlight(EditorHighlightStage.RENDER, result.error)
                 return
             }
             try {
                 session.integrate(result)
             } catch (t: Throwable) {
                 disableHighlight()
+                failHighlight(EditorHighlightStage.RENDER, t)
                 return
             }
         }
@@ -1098,6 +1122,13 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         clearHighlightSpans()
         highlightSession = null
         highlightWorker = null
+    }
+
+    /** 把一次失败告诉调用方（782）：哪一步、哪个语种、什么错。只在主线程上调；页面已经释放就不报。 */
+    private fun failHighlight(stage: EditorHighlightStage, error: Throwable) {
+        val language = highlightLanguage ?: return
+        if (released) return
+        onHighlightFailure?.invoke(EditorHighlightFailure(stage, language, error))
     }
 
     /**

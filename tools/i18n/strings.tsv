@@ -228,6 +228,16 @@ CR（旧版 Mac）	CR (classic Mac)	editor_eol_cr
 快捷功能栏	Quick access bar	editor_settings_symbol_bar
 语法文件管理	Grammar files	editor_settings_grammar_files
 暂未开放	Not available yet	editor_settings_grammar_locked
+语法高亮预缓存	Pre-cache syntax highlighting	highlight_pre_cache
+语法高亮崩溃后自动关闭	Turn off syntax highlighting after a crash	highlight_auto_close
+语法高亮崩溃警告弹窗	Syntax highlighting crash warning dialog	highlight_crash_dialog
+语法高亮出错	Syntax highlighting error	highlight_crash_title
+上次打开 %1$s 时应用闪退，已自动关闭该语种的高亮。可在语种列表里重新勾选。	The app crashed while opening %1$s last time, so highlighting for this language was turned off. You can turn it back on in the language list.	highlight_notice_crash_closed
+上次打开 %1$s 时应用闪退。该语种的高亮仍然开着，可在语种列表里关闭。	The app crashed while opening %1$s last time. Highlighting for this language is still on; you can turn it off in the language list.	highlight_notice_crash_kept
+%1$s 的语法高亮出错，已自动关闭该语种的高亮。可在语种列表里重新勾选。	Syntax highlighting for %1$s failed, so highlighting for this language was turned off. You can turn it back on in the language list.	highlight_notice_silent_closed
+%1$s 的语法高亮出错。该语种的高亮仍然开着，可在语种列表里关闭。	Syntax highlighting for %1$s failed. Highlighting for this language is still on; you can turn it off in the language list.	highlight_notice_silent_kept
+语法高亮预缓存出错，已自动关闭预缓存。可在下方重新打开。	Syntax highlighting pre-cache failed, so pre-caching was turned off. You can turn it back on below.	highlight_notice_precache_closed
+语法高亮预缓存出错。预缓存仍然开着，可在下方关闭。	Syntax highlighting pre-cache failed. Pre-caching is still on; you can turn it off below.	highlight_notice_precache_kept
 撤销并丢弃改动	Undo and discard changes	action_undo_discard
 撤销并丢弃改动（reset --hard）	Undo and discard changes (reset --hard)	action_undo_discard_hard
 撤销提交	Undo commit	action_undo_commit

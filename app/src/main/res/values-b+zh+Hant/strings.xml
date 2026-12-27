@@ -466,6 +466,16 @@
     <string name="editor_settings_symbol_bar">快捷功能列</string>
     <string name="editor_settings_grammar_files">語法檔案管理</string>
     <string name="editor_settings_grammar_locked">暫未開放</string>
+    <string name="highlight_pre_cache">語法高亮預快取</string>
+    <string name="highlight_auto_close">崩潰後自動關閉語法高亮</string>
+    <string name="highlight_crash_dialog">語法高亮崩潰警告對話框</string>
+    <string name="highlight_crash_title">語法高亮出錯</string>
+    <string name="highlight_notice_crash_closed">上次開啟 %1$s 時應用程式閃退，已自動關閉該語言的高亮。可在語言清單裡重新勾選。</string>
+    <string name="highlight_notice_crash_kept">上次開啟 %1$s 時應用程式閃退。該語言的高亮仍然開著，可在語言清單裡關閉。</string>
+    <string name="highlight_notice_silent_closed">%1$s 的語法高亮出錯，已自動關閉該語言的高亮。可在語言清單裡重新勾選。</string>
+    <string name="highlight_notice_silent_kept">%1$s 的語法高亮出錯。該語言的高亮仍然開著，可在語言清單裡關閉。</string>
+    <string name="highlight_notice_precache_closed">語法高亮預快取出錯，已自動關閉預快取。可在下方重新開啟。</string>
+    <string name="highlight_notice_precache_kept">語法高亮預快取出錯。預快取仍然開著，可在下方關閉。</string>
     <string name="label_system_notifications">系統通知</string>
     <string name="nav_account">帳號</string>
     <string name="label_current">目前</string>

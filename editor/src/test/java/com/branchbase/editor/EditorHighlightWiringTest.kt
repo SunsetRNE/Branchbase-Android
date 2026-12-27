@@ -83,6 +83,38 @@ class EditorHighlightWiringTest {
     }
 
     @Test
+    fun `加载、渲染与卡死三类失败都要报给调用方`() {
+        val view = source("BranchbaseEditorView.kt")
+        listOf(
+            "failHighlight(EditorHighlightStage.LOAD, t)",
+            "failHighlight(EditorHighlightStage.RENDER, t)",
+            "failHighlight(EditorHighlightStage.RENDER, result.error)",
+            "failHighlight(EditorHighlightStage.STALL, EditorHighlightStallException())",
+            "onHighlightAttached?.invoke(wanted)",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }
+        assertTrue(
+            "上报前先退回无高亮（页面不能留着半截颜色）",
+            Regex("""private fun failHighlight[\s\S]{0,400}?if \(released\) return""").containsMatchIn(view),
+        )
+        val editor = source("BranchbaseCodeEditor.kt")
+        listOf(
+            "onHighlightAttached: (EditorLanguage) -> Unit = {}",
+            "onHighlightFailure: (EditorHighlightFailure) -> Unit = {}",
+            "onHighlightAttached = { latestOnAttached(it) }",
+            "onHighlightFailure = { latestOnFailure(it) }",
+        ).forEach { assertTrue("BranchbaseCodeEditor 缺 $it", editor.contains(it)) }
+        val cache = source("EditorSyntaxCache.kt")
+        assertTrue(
+            "Error 级（OOM / 栈溢出）要上抛给调用方，普通失败仍是返回 null",
+            cache.contains("catch (e: Exception) {") && cache.contains("catch (t: Error) {") && cache.contains("throw t"),
+        )
+        assertTrue(
+            "预缓存对外（设置页的「语法高亮预缓存」按最近打开过的语种预热）",
+            cache.contains("fun warm(context: Context, languages: List<EditorLanguage>)"),
+        )
+    }
+
+    @Test
     fun `分词在后台线程算，一次只飞一批`() {
         val view = source("BranchbaseEditorView.kt")
         listOf(

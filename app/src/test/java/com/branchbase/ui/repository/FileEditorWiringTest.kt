@@ -79,13 +79,14 @@ class FileEditorWiringTest {
     }
 
     @Test
-    fun `代码视图按扩展名传语种与五种令牌色`() {
+    fun `代码视图按勾选的语种传语种与五种令牌色`() {
         val text = code(viewerPath)
-        // 语法高亮（773）：只在代码视图里按扩展名认语种，纯文本视图与 Markdown 预览不高亮；
+        // 语法高亮（773）：只在代码视图里高亮，纯文本视图与 Markdown 预览不高亮；
+        // 782 起语种按用户在编辑器设置页勾选的定（冲突的扩展名取第一个勾着的），不再无条件按扩展名；
         // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），少传一个就少一种颜色
         assertTrue(
-            "代码视图必须按扩展名认语种",
-            Regex("""val highlightLanguage = if \(viewMode == FileViewMode\.CODE\) EditorLanguage\.forPath\(path\) else null""")
+            "代码视图必须按用户勾选的语种高亮",
+            Regex("""if \(viewMode == FileViewMode\.CODE\) HighlightPrefs\.languageFor\(context, path\) else null""")
                 .containsMatchIn(text),
         )
         val tokens = listOf(
