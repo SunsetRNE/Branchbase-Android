@@ -1161,6 +1161,23 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     // ───────────────────── 绘制：行号栏与滚动条 ─────────────────────
 
+    /**
+     * 整层的绘制裁在本视图的边界里（versionCode 776）。
+     *
+     * 托管方是 Compose 的 `AndroidView`，它**不**按视图边界裁剪；本层在 `onDraw` / `dispatchDraw` 里
+     * 画的黄条、行号、折行箭头、缩进参考线都按「排版坐标 − scrollY」算，行滚出视口上方时坐标为负。
+     * 不裁的话：光标行滚出视口时整条黄条画到上面的副栏、工具顶栏、状态栏上；第一排滚掉一半时
+     * 行号与折行箭头压在副栏那一排（775 的真机录屏：57 秒里黄条整条越界 6.1 秒，行号压副栏至少 220 帧）。
+     *
+     * 正文不受影响：子视图本来就由 `ViewGroup` 按本层边界裁住。
+     */
+    override fun draw(canvas: Canvas) {
+        val save = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.draw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val layout = editText.layout ?: return

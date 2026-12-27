@@ -708,8 +708,8 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorThemeTest`（8 条）、`EditorHighlightSessionTest`（10 条，含 400 轮随机改动后与从头逐行分词逐段比对、真实 Kotlin 语法冒烟）、
      `EditorHighlightWiringTest`（5 条，源码级）；`EditorSearchWiringTest` 的源码钉子跟着 `onContentInvalidated` 那一行更新，`FileEditorWiringTest` 加 1 条。
    实测：`:editor` 363 条、`:app` 1935 条单测全绿（1 条 skipped 是原有的）。真机上颜色的样子要装包看。
-   已知边界：设置项（三枚开关 + 24 语种勾选）在 776，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
-   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 776；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
+   已知边界：设置项（三枚开关 + 24 语种勾选）在 780，这一版认得出语种就高亮；分词还在主线程、一次 6 毫秒 ——
+   快速滚动大文件时颜色会晚几帧补上，后台化与预取在 779；纯文本视图与 Markdown 预览不高亮；`injections` 不实现（清单 §5.2）。
 
 ㊿ **文本编辑器高亮引擎 · 拖动时把光标锁住**（2026-12-26，versionCode 774）：
    `versionCode` 773 → 774。
@@ -744,6 +744,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorDragGuardWiringTest` 3 → 4 条（先收尾再摆回、诊断接线，源码级），新增 `EditorProbeFormatTest`（5 条）。
    实测：`:editor` 391 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
    已知边界：诊断只在调试包里；这一版是不是根因修复要看真机日志 —— 日志里若还有选区变化，调用栈会写明是谁。
+
+52 **文本编辑器高亮引擎 · 渲染层级：外层绘制裁到自身边界 —— 黄条、行号、折行箭头不再画到副栏与顶栏上**（2026-12-27，versionCode 776）：
+   `versionCode` 775 → 776。
+   为什么：775 的真机录屏（57.4 秒）里用户报「渲染层级逻辑好像有问题」。逐帧量过：当前行黄条整条画在编辑器顶边之上 705 帧
+   （18.2%，按真实时间 6.1 秒），其中两段一直画到屏幕最顶端；第一排滚掉一半时行号与折行箭头压在副栏那一排（两位数行号至少 220 帧）。
+   根因：编辑器由 Compose 的 `AndroidView` 托管，Compose 不按视图边界裁剪，编辑器又是 `Column` 里最后一个孩子（画在顶栏、副栏之上）；
+   外层自己的绘制按「排版坐标 − scrollY」算、没夹紧到视口（`drawCurrentLine`、行号、折行箭头、缩进参考线四处）。正文没事，外层 `ViewGroup` 把输入框裁住了。
+   改了什么：`BranchbaseEditorView.draw` 覆写：整层绘制前 `canvas.clipRect(0, 0, width, height)`、画完恢复 —— 一处管住四处。
+   钉子：新增 `EditorDrawClipWiringTest`（2 条，源码级）。
+   实测：`:editor` 393 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：只管本层自己的绘制；甩动时黄条与行号比正文晚一帧（外层读 `scrollY` 早于输入框的 `computeScroll`）在 778 修。
 
 ### 2.3.4
 
@@ -5966,7 +5977,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：775 → 424）
+## 三、`versionCode` 流水（当前：776 → 424）
+
+- **776**：**文本编辑器高亮引擎 · 渲染层级：外层绘制裁到自身边界** —— 775 真机录屏里黄条整条画到编辑器外 705 帧（6.1 秒）、行号与折行箭头压在副栏上；根因是 Compose 的 `AndroidView` 不按视图边界裁剪，而外层绘制不夹紧到视口。`BranchbaseEditorView.draw` 整层 `clipRect` 到自身边界，一处管住黄条 / 行号 / 折行箭头 / 缩进参考线。钉子：新增 `EditorDrawClipWiringTest` 2 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 52。
 
 - **775**：**文本编辑器高亮引擎 · 光标锁真机复验：抬手摆回挪到框架收尾之后，触摸 / 选区诊断进调试包** —— 774 真机录屏里光标仍跳 4 次（都在抬手瞬间，且光标行不在视口里）；按 AOSP 源码排除了框架抬手那条路，谁改的选区没定位。`CodeEditText` 抬手先让框架收尾再摆回；`:editor` 新增 `EditorProbe.kt` 与调试源集的 `DebugEditorProbe.kt`（触摸 / 选区 / 滚动 / 预绘制带调用栈落盘，正式包为空操作）。钉子：`EditorDragGuardWiringTest` 3 → 4 条、新增 `EditorProbeFormatTest` 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 51。
 
