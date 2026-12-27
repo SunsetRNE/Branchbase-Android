@@ -448,6 +448,9 @@
     <string name="editor_eol_note">À l\'enregistrement, toutes les fins de ligne sont unifiées selon le choix.</string>
     <string name="editor_encoding">Encodage</string>
     <string name="editor_encoding_auto">Détection automatique (%1$s)</string>
+    <string name="editor_syntax">Choix de la syntaxe</string>
+    <string name="editor_syntax_auto">Automatique</string>
+    <string name="editor_syntax_auto_lang">Automatique (%1$s)</string>
     <string name="editor_encoding_note">Changer l\'encodage relit le fichier depuis la source ; les modifications non enregistrées seront perdues.</string>
     <string name="editor_encoding_lossy_title">Certains caractères ne rentrent pas dans cet encodage</string>
     <string name="editor_encoding_lossy">%1$d caractères ne peuvent pas être enregistrés en %2$s et seront remplacés par des points d\'interrogation.</string>

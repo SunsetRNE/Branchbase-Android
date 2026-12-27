@@ -104,6 +104,23 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `更多列表里有语法选择入口，选法只对当前文件生效`() {
+        val text = source(viewerPath)
+        listOf(
+            "labelRes = R.string.editor_syntax",
+            "showSyntaxPicker = true",
+            "FileEditorSyntaxDialog(",
+            // 换文件（path 变了）回到自动：选择不进设置、不落盘
+            "var syntaxChoice by remember(path) { mutableStateOf<SyntaxChoice>(SyntaxChoice.Auto) }",
+            "if (viewMode == FileViewMode.CODE) syntaxChoice.resolve(autoLanguage) else null",
+        ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
+        val dialog = text.substringAfter("private fun FileEditorSyntaxDialog(").substringBefore("private fun SyntaxChoiceRow(")
+        listOf("SyntaxChoice.Auto", "EditorLanguage.entries", "SyntaxChoice.Plain").forEach {
+            assertTrue("语法选择弹窗缺一档：$it", dialog.contains(it))
+        }
+    }
+
+    @Test
     fun `编辑态顶栏有撤销与重做两枚图标`() {
         val text = source(viewerPath)
         listOf(

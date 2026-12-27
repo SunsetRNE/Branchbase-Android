@@ -448,6 +448,9 @@
     <string name="editor_eol_note">عند الحفظ تُوحَّد كل نهايات الأسطر على النوع المختار.</string>
     <string name="editor_encoding">الترميز</string>
     <string name="editor_encoding_auto">اكتشاف تلقائي (%1$s)</string>
+    <string name="editor_syntax">اختيار الصياغة</string>
+    <string name="editor_syntax_auto">تلقائي</string>
+    <string name="editor_syntax_auto_lang">تلقائي (%1$s)</string>
     <string name="editor_encoding_note">عند تغيير الترميز يُعاد قراءة الملف من المصدر، وستُفقد التغييرات غير المحفوظة.</string>
     <string name="editor_encoding_lossy_title">بعض المحارف لا تتسع في هذا الترميز</string>
     <string name="editor_encoding_lossy">لا يمكن حفظ %1$d محرف بترميز %2$s، وستتحول إلى علامات استفهام عند الحفظ.</string>

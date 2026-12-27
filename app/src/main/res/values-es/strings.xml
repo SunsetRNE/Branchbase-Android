@@ -448,6 +448,9 @@
     <string name="editor_eol_note">Al guardar, todos los fines de línea se unifican al elegido.</string>
     <string name="editor_encoding">Codificación</string>
     <string name="editor_encoding_auto">Detección automática (%1$s)</string>
+    <string name="editor_syntax">Selección de sintaxis</string>
+    <string name="editor_syntax_auto">Automático</string>
+    <string name="editor_syntax_auto_lang">Automático (%1$s)</string>
     <string name="editor_encoding_note">Al cambiar la codificación, el archivo se vuelve a leer desde el origen; se perderán los cambios no guardados.</string>
     <string name="editor_encoding_lossy_title">Algunos caracteres no caben en esta codificación</string>
     <string name="editor_encoding_lossy">%1$d caracteres no se pueden guardar en %2$s y se guardarán como signos de interrogación.</string>

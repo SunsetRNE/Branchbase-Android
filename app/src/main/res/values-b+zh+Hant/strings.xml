@@ -448,6 +448,9 @@
     <string name="editor_eol_note">儲存時整篇統一成所選的一種。</string>
     <string name="editor_encoding">編碼</string>
     <string name="editor_encoding_auto">自動辨識（%1$s）</string>
+    <string name="editor_syntax">語法選擇</string>
+    <string name="editor_syntax_auto">自動</string>
+    <string name="editor_syntax_auto_lang">自動（%1$s）</string>
     <string name="editor_encoding_note">換一種編碼會從來源重新讀取，未儲存的變更會遺失。</string>
     <string name="editor_encoding_lossy_title">有字元存不進這種編碼</string>
     <string name="editor_encoding_lossy">%1$d 個字元在 %2$s 裡存不下，儲存後會變成問號。</string>

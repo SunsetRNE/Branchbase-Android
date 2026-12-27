@@ -448,6 +448,9 @@
     <string name="editor_eol_note">При сохранении все переводы строк приводятся к выбранному виду.</string>
     <string name="editor_encoding">Кодировка</string>
     <string name="editor_encoding_auto">Автоопределение (%1$s)</string>
+    <string name="editor_syntax">Выбор синтаксиса</string>
+    <string name="editor_syntax_auto">Авто</string>
+    <string name="editor_syntax_auto_lang">Авто (%1$s)</string>
     <string name="editor_encoding_note">При смене кодировки файл читается заново из источника; несохранённые изменения будут потеряны.</string>
     <string name="editor_encoding_lossy_title">Некоторые символы не помещаются в эту кодировку</string>
     <string name="editor_encoding_lossy">%1$d символов нельзя сохранить в %2$s — при сохранении они превратятся в вопросительные знаки.</string>

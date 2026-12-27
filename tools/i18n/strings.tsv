@@ -210,6 +210,9 @@ CR（旧版 Mac）	CR (classic Mac)	editor_eol_cr
 保存时整篇统一成所选的一种。	On save, all line endings are unified to the selected one.	editor_eol_note
 编码	Encoding	editor_encoding
 自动识别（%1$s）	Auto-detect (%1$s)	editor_encoding_auto
+语法选择	Syntax	editor_syntax
+自动	Auto	editor_syntax_auto
+自动（%1$s）	Auto (%1$s)	editor_syntax_auto_lang
 换一种编码会从来源重新读取，未保存的改动会丢掉。	Changing the encoding re-reads the file from its source; unsaved changes will be lost.	editor_encoding_note
 有字符存不进这种编码	Some characters do not fit this encoding	editor_encoding_lossy_title
 %1$d 个字符在 %2$s 里存不下，保存后会变成问号。	%1$d characters cannot be stored in %2$s and will be saved as question marks.	editor_encoding_lossy

@@ -487,6 +487,9 @@
     <string name="editor_eol_note">保存时整篇统一成所选的一种。</string>
     <string name="editor_encoding">编码</string>
     <string name="editor_encoding_auto">自动识别（%1$s）</string>
+    <string name="editor_syntax">语法选择</string>
+    <string name="editor_syntax_auto">自动</string>
+    <string name="editor_syntax_auto_lang">自动（%1$s）</string>
     <string name="editor_encoding_note">换一种编码会从来源重新读取，未保存的改动会丢掉。</string>
     <string name="editor_encoding_lossy_title">有字符存不进这种编码</string>
     <string name="editor_encoding_lossy">%1$d 个字符在 %2$s 里存不下，保存后会变成问号。</string>

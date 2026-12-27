@@ -448,6 +448,9 @@
     <string name="editor_eol_note">Saat disimpan, semua akhir baris diseragamkan ke pilihan.</string>
     <string name="editor_encoding">Pengodean</string>
     <string name="editor_encoding_auto">Deteksi otomatis (%1$s)</string>
+    <string name="editor_syntax">Pilihan sintaks</string>
+    <string name="editor_syntax_auto">Otomatis</string>
+    <string name="editor_syntax_auto_lang">Otomatis (%1$s)</string>
     <string name="editor_encoding_note">Mengubah pengodean akan membaca ulang berkas dari sumber; perubahan yang belum disimpan akan hilang.</string>
     <string name="editor_encoding_lossy_title">Sebagian karakter tidak muat dalam pengodean ini</string>
     <string name="editor_encoding_lossy">%1$d karakter tidak dapat disimpan dalam %2$s dan akan disimpan sebagai tanda tanya.</string>

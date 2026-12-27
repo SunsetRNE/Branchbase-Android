@@ -284,6 +284,9 @@ fun FileViewerScreen(
     var encoding by remember(path) { mutableStateOf("UTF-8") }
     var encodingTouched by remember(path) { mutableStateOf(false) }
     var showEncodingPicker by remember { mutableStateOf(false) }
+    // 语法选择（783）：自动 / 指定一个语种 / 纯文本；只对当前文件生效，换文件回到自动
+    var syntaxChoice by remember(path) { mutableStateOf<SyntaxChoice>(SyntaxChoice.Auto) }
+    var showSyntaxPicker by remember { mutableStateOf(false) }
     /** 源文件开头带不带 BOM（760）：存回去时还带。 */
     var hadBom by remember(path) { mutableStateOf(false) }
     /** 有字符在所选编码里存不下：先问一句，用户点了「仍然保存」才继续（760）。 */
@@ -1176,6 +1179,10 @@ fun FileViewerScreen(
                     enabled = !isNew && !loading && error == null && draftReady && !reloading,
                 ) { showEncodingPicker = true },
                 FileViewerAction(
+                    labelRes = R.string.editor_syntax,
+                    icon = BranchbaseIcons.Filled.Code,
+                ) { showSyntaxPicker = true },
+                FileViewerAction(
                     labelRes = R.string.editor_settings,
                     icon = BranchbaseIcons.Filled.Settings,
                 ) { page = FilePage.EditorSettings },
@@ -1345,8 +1352,12 @@ fun FileViewerScreen(
     // 语种按用户勾选的定（782，冲突的扩展名取第一个勾着的），别处改了勾选（修订号变了）就重算；
     // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），编辑器那边在后台线程加载语法
     val highlightRevision = HighlightPrefs.revision
-    val highlightLanguage = remember(path, viewMode, highlightRevision) {
+    val autoLanguage = remember(path, viewMode, highlightRevision) {
         if (viewMode == FileViewMode.CODE) HighlightPrefs.languageFor(context, path) else null
+    }
+    // 「语法选择」（783）：自动就按上面那个；指定了语种以指定的为准；纯文本不高亮。预览与纯文本视图照旧不高亮
+    val highlightLanguage = remember(viewMode, autoLanguage, syntaxChoice) {
+        if (viewMode == FileViewMode.CODE) syntaxChoice.resolve(autoLanguage) else null
     }
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),
@@ -1367,6 +1378,17 @@ fun FileViewerScreen(
     }
     DisposableEffect(path, highlightLanguage) {
         onDispose { HighlightCrashWatch.markInactive(context, path) }
+    }
+    if (showSyntaxPicker) {
+        FileEditorSyntaxDialog(
+            current = syntaxChoice,
+            autoLanguage = autoLanguage,
+            onPick = { picked ->
+                syntaxChoice = picked
+                showSyntaxPicker = false
+            },
+            onDismiss = { showSyntaxPicker = false },
+        )
     }
     val bottomInset = PaddingValues(bottom = barAwareBottomPadding(0.dp, LocalFloatingBarReservedHeight.current))
 
@@ -2162,6 +2184,87 @@ private fun FileEditorEncodingDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
         },
     )
+}
+
+/**
+ * 语法选择弹窗（versionCode 783）：「自动」+ 24 个语种 + 「纯文本」一行一个，当前行尾打勾。
+ *
+ * 选一种只是定下这一页按哪个语种上色（[SyntaxChoice]），正文一个字都不动；列表限个高、自己滚。
+ */
+@Composable
+private fun FileEditorSyntaxDialog(
+    current: SyntaxChoice,
+    autoLanguage: EditorLanguage?,
+    onPick: (SyntaxChoice) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(R.string.editor_syntax),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Primer.TextPrimary,
+            )
+        },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                item {
+                    SyntaxChoiceRow(
+                        label = if (autoLanguage != null) {
+                            stringResource(R.string.editor_syntax_auto_lang, autoLanguage.label)
+                        } else {
+                            stringResource(R.string.editor_syntax_auto)
+                        },
+                        checked = current is SyntaxChoice.Auto,
+                        onPick = { onPick(SyntaxChoice.Auto) },
+                    )
+                }
+                items(EditorLanguage.entries) { language ->
+                    SyntaxChoiceRow(
+                        label = language.label,
+                        checked = current == SyntaxChoice.Language(language),
+                        onPick = { onPick(SyntaxChoice.Language(language)) },
+                    )
+                }
+                item {
+                    SyntaxChoiceRow(
+                        label = stringResource(R.string.view_mode_plain_text),
+                        checked = current is SyntaxChoice.Plain,
+                        onPick = { onPick(SyntaxChoice.Plain) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
+}
+
+/** 语法选择弹窗里的一行：名字 + 当前那一行的勾（与换行符 / 编码弹窗同一套行型）。 */
+@Composable
+private fun SyntaxChoiceRow(label: String, checked: Boolean, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onPick() }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 14.sp,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (checked) {
+            Icon(
+                BranchbaseIcons.Filled.Check,
+                contentDescription = null,
+                tint = Primer.Blue500,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
 }
 
 /**

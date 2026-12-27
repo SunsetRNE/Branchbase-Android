@@ -470,6 +470,9 @@
     <string name="editor_eol_note">On save, all line endings are unified to the selected one.</string>
     <string name="editor_encoding">Encoding</string>
     <string name="editor_encoding_auto">Auto-detect (%1$s)</string>
+    <string name="editor_syntax">Syntax</string>
+    <string name="editor_syntax_auto">Auto</string>
+    <string name="editor_syntax_auto_lang">Auto (%1$s)</string>
     <string name="editor_encoding_note">Changing the encoding re-reads the file from its source; unsaved changes will be lost.</string>
     <string name="editor_encoding_lossy_title">Some characters do not fit this encoding</string>
     <string name="editor_encoding_lossy">%1$d characters cannot be stored in %2$s and will be saved as question marks.</string>

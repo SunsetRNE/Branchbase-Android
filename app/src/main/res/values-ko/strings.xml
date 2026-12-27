@@ -448,6 +448,9 @@
     <string name="editor_eol_note">저장할 때 전체를 선택한 종류로 통일합니다.</string>
     <string name="editor_encoding">인코딩</string>
     <string name="editor_encoding_auto">자동 감지(%1$s)</string>
+    <string name="editor_syntax">구문 선택</string>
+    <string name="editor_syntax_auto">자동</string>
+    <string name="editor_syntax_auto_lang">자동(%1$s)</string>
     <string name="editor_encoding_note">인코딩을 변경하면 원본에서 다시 읽어옵니다. 저장하지 않은 변경 사항은 사라집니다.</string>
     <string name="editor_encoding_lossy_title">이 인코딩으로 저장할 수 없는 문자가 있습니다</string>
     <string name="editor_encoding_lossy">%1$d개의 문자는 %2$s에 저장할 수 없어 저장하면 물음표로 바뀝니다.</string>
