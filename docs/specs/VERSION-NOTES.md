@@ -971,6 +971,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+76 **语法缓存：依赖语种的语法文件读不到只跳过，不再让整个语种不可用**（2026-12-28，versionCode 800）：
+   `versionCode` 799 → 800。
+   为什么：`EditorSyntaxCache.load` 读主语种和它 `include` 的那几个语种的资产时，任何一个读不到（`IOException`）都落进同一个 `catch (Exception)`，
+   把主语种记进 `unavailable`、本次运行内不再高亮。注册表对「依赖的 JSON 解析不了」是跳过的（`fromSources` 只跳过那一份），
+   语种表的说明也是「缺引用只是那一段不高亮」—— 依赖的资产缺失却让整个语种不可用，两边不是一个口径。
+   改了什么：
+   - 读来源抽成 `readSyntaxSources(language, read)`：主语种读不到原样抛出（按这个语种加载失败处理），依赖读不到只跳过它和它的依赖。
+   - 钉子：新增 `EditorSyntaxCacheTest`（4 条，纯函数：主语种与依赖的依赖都读进来 / 依赖读不到只跳过它和它的依赖 / 主语种读不到原样抛出去 / 同一个语种只读一次）。
+   实测：`:editor` 412 条单测全绿（`--max-workers=2`）。本单只动 `:editor`，`:app` 没有重跑。
+   已知边界：24 个语法文件都随包，只有打包资产被裁掉时才碰得到；被跳过的依赖自己打开时仍按「主语种读不到」处理（记不可用）；
+     只认 `IOException`（`AssetManager.open` 找不到文件抛的是它的子类 `FileNotFoundException`）。
+
 75 **语法高亮：语种严格按文件后缀匹配，开关只决定匹配到的文件高不高亮**（2026-12-28，versionCode 799，用户裁决「其高亮语法严格匹配文件后缀；其开关只决定相应匹配文件是否启用相应高亮」）：
    `versionCode` 798 → 799。
    为什么：629 的冲突校验让同一个后缀按「勾了谁」落到不同语种（`.h`：关了 C 就变 C++），630 的前置语种让开关互相牵连
@@ -6334,7 +6346,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：799 → 424）
+## 三、`versionCode` 流水（当前：800 → 424）
+
+- **800**：**语法缓存：依赖语种的语法文件读不到只跳过** —— 读来源抽成 `readSyntaxSources`（主语种读不到原样抛出，依赖读不到只跳过它和它的依赖），新增 `EditorSyntaxCacheTest` 4 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 76。
 
 - **799**：**语法高亮：语种严格按文件后缀匹配，开关只决定匹配到的文件高不高亮** —— `.h` 只归 C（C++ 的后缀去掉 `h`）；`forPath` 只看后缀、没有后缀的文件只认整名（`Dockerfile.dev` 不再算 Dockerfile）；`resolve` = 后缀定死语种 + 开关只决定开不开；`candidatesFor` / `isUsable` / `prerequisitesOf` / `dependentsOf` / `withPrerequisites` / `withoutDependents` / `settle` / `settleEnabled` 删掉。**只 +1**：不动 `versionName`。见 §二 2.3.5 75。
 

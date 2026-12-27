@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import android.content.Context
+import java.io.IOException
 
 /**
  * 语法缓存（versionCode 773）：按语种加载编译过的语法，缓存最近用过的几份。
@@ -25,6 +26,7 @@ object EditorSyntaxCache {
 
     /**
      * 取一个语种的语法：缓存里有就直接给，没有就现场加载（连它 `include` 的那几个语种一起读进同一个注册表）。
+     * 依赖的语法文件读不到只跳过那一份（那一段不高亮），主语种读不到才算这个语种加载失败（见 [readSyntaxSources]）。
      *
      * 失败分两种：
      * - 普通失败（资产读不到、JSON 坏了……`Exception` 级）返回 null 并把该语种记成本次运行不可用 ——
@@ -37,15 +39,8 @@ object EditorSyntaxCache {
             if (language in unavailable) return null
         }
         return try {
-            val sources = ArrayList<String>()
-            val queue = ArrayDeque<EditorLanguage>()
-            val seen = HashSet<EditorLanguage>()
-            queue.add(language)
-            while (queue.isNotEmpty()) {
-                val next = queue.removeFirst()
-                if (!seen.add(next)) continue
-                sources += context.assets.open(next.assetPath).use { it.readBytes().toString(Charsets.UTF_8) }
-                queue.addAll(next.includes)
+            val sources = readSyntaxSources(language) { next ->
+                context.assets.open(next.assetPath).use { it.readBytes().toString(Charsets.UTF_8) }
             }
             val syntax = EditorSyntaxRegistry.fromSources(sources).get(language.scopeName)
                 ?: error("${language.label} 的语法没有加载出结果")
@@ -75,4 +70,31 @@ object EditorSyntaxCache {
     fun warm(context: Context, languages: List<EditorLanguage>) {
         for (language in languages) load(context, language)
     }
+}
+
+/**
+ * 读一个语种和它 `include` 的那几个语种的语法全文（依赖的依赖一并带上），每个语种只读一次。
+ *
+ * 主语种读不到（[read] 抛 [IOException]）原样抛出去 —— 调用方按「这个语种加载失败」处理。
+ * 依赖读不到只跳过它和它的依赖：缺一个被引用的语法只是那一段不高亮，不该让整个语种不可用
+ * （与注册表跳过解析不了的语法是同一个口径）。
+ */
+internal fun readSyntaxSources(language: EditorLanguage, read: (EditorLanguage) -> String): List<String> {
+    val sources = ArrayList<String>()
+    val queue = ArrayDeque<EditorLanguage>()
+    val seen = HashSet<EditorLanguage>()
+    queue.add(language)
+    while (queue.isNotEmpty()) {
+        val next = queue.removeFirst()
+        if (!seen.add(next)) continue
+        val text = try {
+            read(next)
+        } catch (e: IOException) {
+            if (next == language) throw e
+            continue
+        }
+        sources += text
+        queue.addAll(next.includes)
+    }
+    return sources
 }
