@@ -42,7 +42,7 @@ class SilentFallbackTraceTest {
                 .containsMatchIn(text),
         )
         listOf(
-            "会话加载", "旧设置迁移", "任务清理", "高亮开关归并", "高亮闪退归因",
+            "会话加载", "旧设置迁移", "任务清理", "高亮闪退归因",
             "本地仓库迁移", "账号检查", "头像预热", "字体预取",
         ).forEach { assertTrue("启动步骤「$it」没有走 step", text.contains("step(\"$it\")")) }
     }

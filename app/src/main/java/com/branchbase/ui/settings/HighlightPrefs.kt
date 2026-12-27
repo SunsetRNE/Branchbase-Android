@@ -14,6 +14,8 @@ import com.branchbase.editor.EditorSyntaxCache
  * 三枚开关（预缓存 / 崩溃后自动关闭 / 崩溃警告弹窗，默认全开）、勾选的语种（默认 24 个全勾）、
  * 最近打开过的语种（预缓存按它取前 [EditorSyntaxCache.MAX_ENTRIES] 个）、待提示的崩溃与已看过的崩溃。
  *
+ * 每个语种的开关只管自己这门（799）：关掉谁只是匹配到它的文件不高亮，不牵连别的语种。
+ *
  * 语种存**枚举名**（不存 ordinal）。独立的 prefs 文件（名字沿用 603 的 `syntax_highlight`）：
  * 不与别的设置互相拖累，老用户换内核前勾掉过的语种接着生效。
  */
@@ -70,41 +72,26 @@ internal object HighlightPrefs {
         return stored.mapNotNullTo(LinkedHashSet()) { name -> EditorLanguage.entries.firstOrNull { it.name == name } }
     }
 
-    /** 能不能高亮：自己勾着，且前置语种全都勾着（必然校验，630）。 */
+    /** 这个语种开着没有（799：只看它自己，不再看前置语种）。 */
     fun isEnabled(context: Context, language: EditorLanguage?): Boolean =
-        language != null && EditorLanguage.isUsable(language, enabledLanguages(context))
+        language != null && language in enabledLanguages(context)
 
     /**
-     * 路径 → 实际要高亮的语种（冲突校验，629）：`.h` 这种两个语种都认的扩展名，取第一个能高亮的候选
-     * （两个都能高亮还是 C —— 与 629 之前一致；只有 C++ 能高亮就是 C++）。认不出来或一个都不能高亮返回 null。
+     * 路径 → 实际要高亮的语种（799）：后缀定死语种，勾选只决定开不开。
+     * 认不出来或这个语种关着返回 null。
      */
     fun languageFor(context: Context, path: String): EditorLanguage? =
         EditorLanguage.resolve(path, enabledLanguages(context))
 
     /**
-     * 勾一个语种 = 连它前置的语种一起勾上；取消一个 = 连靠它的语种一起取消（必然校验，630）。
+     * 勾一个 = 只勾它；取消一个 = 只取消它（799，用户裁决「开关只决定相应匹配文件是否启用相应高亮」）。
      *
-     * 崩溃后的自动关闭也走这里：出事的语种关掉后，靠它的语种跟着关。
+     * 崩溃后的自动关闭也走这里：出事的语种关掉后，别的语种照常。
      */
     fun setLanguageEnabled(context: Context, language: EditorLanguage, enabled: Boolean, commit: Boolean = false) {
         val current = enabledLanguages(context)
-        val next = if (enabled) {
-            EditorLanguage.withPrerequisites(current, language)
-        } else {
-            EditorLanguage.withoutDependents(current, language)
-        }
+        val next = if (enabled) current + language else current - language
         edit(context, commit) { putStringSet(KEY_ENABLED, next.mapTo(LinkedHashSet()) { it.name }) }
-    }
-
-    /**
-     * 启动时把旧的勾选集合收拾成自洽的（630）：关掉「自己勾着、但前置没勾」的语种。
-     * 幂等，自洽的集合不写盘。
-     */
-    fun settleEnabled(context: Context) {
-        val current = enabledLanguages(context)
-        val settled = EditorLanguage.settle(current)
-        if (settled == current) return
-        edit(context) { putStringSet(KEY_ENABLED, settled.mapTo(LinkedHashSet()) { it.name }) }
     }
 
     // ───────────────── 最近打开过的语种 ─────────────────

@@ -161,8 +161,8 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
 /**
  * 语法高亮的三枚开关 + 24 语种勾选（versionCode 782；603 时在「Git 行为管理」页，728 换内核时删掉）。
  *
- * 三枚开关默认全开；24 个语种默认全勾。勾一个语种连它前置的语种一起勾上、取消一个连靠它的语种一起取消。
- * 后台静默出错的提示在**进入本页时**弹（应用闪退的提示在开屏）。
+ * 三枚开关默认全开；24 个语种默认全勾。每个语种的开关只管自己这门（799）：关掉 CSS 只是 `.css` 不高亮，
+ * 不牵连 HTML / PHP / Ruby / Markdown。后台静默出错的提示在**进入本页时**弹（应用闪退的提示在开屏）。
  */
 @Composable
 private fun EditorHighlightSettingsRows() {

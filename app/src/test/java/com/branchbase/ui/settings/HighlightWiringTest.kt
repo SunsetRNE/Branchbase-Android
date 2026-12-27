@@ -4,6 +4,7 @@ import com.branchbase.editor.EditorHighlightStage
 import com.branchbase.editor.EditorLanguage
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,7 +70,7 @@ class HighlightWiringTest {
             "HighlightCrashWatch.reportSilent(context, failure)",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
-            "只在代码视图里高亮；语种按用户勾选的定（冲突的扩展名取第一个勾着的，629）",
+            "只在代码视图里高亮；语种按后缀定死、勾选只决定开不开（799）",
             Regex("""if \(viewMode == FileViewMode\.CODE\) HighlightPrefs\.languageFor\(context, path\) else null""")
                 .containsMatchIn(text),
         )
@@ -133,37 +134,35 @@ class HighlightWiringTest {
     }
 
     @Test
-    fun `自动关闭走级联取消`() {
+    fun `自动关闭只关出事的语种`() {
         val text = source(watch)
         assertTrue(
-            "归因到语种 → 关该语种（630 起连靠它的语种一起关）；预缓存出事 → 关预缓存",
+            "归因到语种 → 只关该语种（799 起不再连靠它的语种一起关）；预缓存出事 → 关预缓存",
             Regex("""HighlightPrefs\.setLanguageEnabled\(context, language, false, commit = true\)""").containsMatchIn(text) &&
                 Regex("""HighlightPrefs\.setPreCache\(context, false, commit = true\)""").containsMatchIn(text),
         )
         assertTrue("自动关闭与弹窗各由自己的开关管", text.contains("if (HighlightPrefs.autoCloseOnCrash(context))") && text.contains("if (HighlightPrefs.crashDialog(context))"))
     }
 
-    // ───────────────── 必然校验：前置语种（630） ─────────────────
+    // ───────────────── 开关互不牵连（799，取代 630 的前置语种） ─────────────────
 
     @Test
-    fun `勾选联动与启动收拾走的是前置语种的判据`() {
+    fun `语种开关只管自己这门`() {
         val prefs = source("src/main/java/com/branchbase/ui/settings/HighlightPrefs.kt")
         assertTrue(
-            "能不能高亮要看前置语种齐不齐",
-            Regex("""EditorLanguage\.isUsable\(language, enabledLanguages\(context\)\)""").containsMatchIn(prefs),
+            "勾一个 = 只勾它",
+            Regex("""val next = if \(enabled\) current \+ language else current - language""").containsMatchIn(prefs),
         )
         assertTrue(
-            "勾一个 = 连前置一起勾",
-            Regex("""EditorLanguage\.withPrerequisites\(current, language\)""").containsMatchIn(prefs),
+            "当前集合取自 enabledLanguages",
+            Regex("""val current = enabledLanguages\(context\)""").containsMatchIn(prefs),
         )
-        assertTrue(
-            "取消一个 = 连靠它的一起取消",
-            Regex("""EditorLanguage\.withoutDependents\(current, language\)""").containsMatchIn(prefs),
-        )
-        assertTrue(
-            "启动时先收拾旧的勾选集合，再归因、预热",
-            Regex("""HighlightPrefs\.settleEnabled\(app\)[\s\S]{0,160}?HighlightCrashWatch\.checkPreviousCrash\(app\)""")
-                .containsMatchIn(source("src/main/java/com/branchbase/StartupWork.kt")),
+        listOf("isUsable", "withPrerequisites", "withoutDependents", "settle").forEach {
+            assertFalse("$it 随 630 的裁决一起删掉了，源码里不该再有", prefs.contains(it))
+        }
+        assertFalse(
+            "启动时不再收拾旧勾选",
+            source("src/main/java/com/branchbase/StartupWork.kt").contains("settleEnabled"),
         )
     }
 

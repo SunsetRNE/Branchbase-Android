@@ -19,7 +19,6 @@ import com.branchbase.ui.notification.NotifPrefs
 import com.branchbase.ui.settings.FontPick
 import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.HighlightCrashWatch
-import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.ui.settings.fontPreference
 import com.branchbase.ui.task.TaskStore
 import java.util.concurrent.atomic.AtomicBoolean
@@ -98,7 +97,6 @@ object StartupWork {
                 launch {
                     // 语法高亮（782）：先归因上一程（挂着高亮时闪退 → 自动关掉那个语种），
                     // 再按开关预热最近用过的语种；预缓存整体出事按崩溃记
-                    step("高亮开关归并") { HighlightPrefs.settleEnabled(app) }
                     step("高亮闪退归因") { HighlightCrashWatch.checkPreviousCrash(app) }
                     runCatching { HighlightCrashWatch.warm(app) }
                         .onFailure { HighlightCrashWatch.reportPreCacheCrash(app, it) }

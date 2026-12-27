@@ -15,7 +15,7 @@ class FileSyntaxChoiceTest {
     @Test
     fun `自动按设置页选出来的语种`() {
         assertEquals(EditorLanguage.KOTLIN, SyntaxChoice.Auto.resolve(EditorLanguage.KOTLIN))
-        assertNull("认不出扩展名或一个都没勾时自动就是不高亮", SyntaxChoice.Auto.resolve(null))
+        assertNull("认不出后缀或这个语种关着时自动就是不高亮", SyntaxChoice.Auto.resolve(null))
     }
 
     @Test

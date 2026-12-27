@@ -10,10 +10,10 @@ import org.junit.Test
 private val SCOPE_NAME = Regex("\"scopeName\"\\s*:\\s*\"([^\"]+)\"")
 
 /**
- * 语种表与语法资产的钉子（versionCode 603）。
+ * 语种表与语法资产的钉子（versionCode 603；799 按 2026-12-28 的裁决重写匹配与开关两组）。
  *
  * 三件事写错了编译都不报、只有真机上才露出来：
- * 1. [EditorLanguage.forPath] 认错扩展名（`.h` 落到 C++、目录名里的点当成扩展名）；
+ * 1. [EditorLanguage.forPath] 认错后缀（`.h` 落到 C++、目录名里的点当成后缀、`Dockerfile.dev` 当成 Dockerfile）；
  * 2. 语法文件没随包（`assets/textmate/grammars/`），或文件里的 `scopeName` 与表里声明的不一致
  *    （解析引擎按 scopeName 找语法，对不上就加载不了）；
  * 3. 被 `include` 的语法漏带 —— 加载 HTML 前没先放 CSS / JS，`<style>` / `<script>` 里就没有高亮。
@@ -32,8 +32,10 @@ class EditorLanguageTest {
         )
     }
 
+    // ───────────────── 匹配：只按后缀（799） ─────────────────
+
     @Test
-    fun `按扩展名与文件名查表`() {
+    fun `按后缀查表`() {
         assertEquals(EditorLanguage.KOTLIN, EditorLanguage.forPath("app/src/main.kt"))
         assertEquals(EditorLanguage.KOTLIN, EditorLanguage.forPath("build.gradle.kts"))
         assertEquals(EditorLanguage.RUST, EditorLanguage.forPath("core/src/lib.rs"))
@@ -42,11 +44,20 @@ class EditorLanguageTest {
         assertEquals(EditorLanguage.CPP, EditorLanguage.forPath("a.hpp"))
         assertEquals(EditorLanguage.CSHARP, EditorLanguage.forPath("Program.CS"))
         assertEquals(EditorLanguage.YAML, EditorLanguage.forPath("docker-compose.yml"))
-        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("docker/Dockerfile"))
-        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("Dockerfile.dev"))
         assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("README.zh.md"))
         assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("docs/guide.markdown"))
         assertEquals(EditorLanguage.MARKDOWN, EditorLanguage.forPath("NOTES.MD"))
+    }
+
+    @Test
+    fun `没有后缀的文件只认整名`() {
+        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("docker/Dockerfile"))
+        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("Containerfile"))
+        assertEquals(EditorLanguage.DOCKERFILE, EditorLanguage.forPath("DOCKERFILE"))
+        // 带后缀的按后缀算：`.dev` / `.txt` 不是 Dockerfile 的后缀
+        assertNull(EditorLanguage.forPath("Dockerfile.dev"))
+        assertNull(EditorLanguage.forPath("Dockerfile.txt"))
+        assertNull(EditorLanguage.forPath("Dockerfile."))
     }
 
     @Test
@@ -54,37 +65,17 @@ class EditorLanguageTest {
         listOf("LICENSE", "Makefile", "docs/v1.2/README", "notes", ".gitignore").forEach {
             assertNull("$it 不该被认成任何语种", EditorLanguage.forPath(it))
         }
-        assertTrue(EditorLanguage.candidatesFor("LICENSE").isEmpty())
-    }
-
-    // ───────────────── 冲突校验（629） ─────────────────
-
-    @Test
-    fun `冲突的扩展名按表里的顺序列出全部候选`() {
-        assertEquals(listOf(EditorLanguage.C, EditorLanguage.CPP), EditorLanguage.candidatesFor("a.h"))
-        assertEquals(listOf(EditorLanguage.C, EditorLanguage.CPP), EditorLanguage.candidatesFor("include/FOO.H"))
-        assertEquals(listOf(EditorLanguage.CPP), EditorLanguage.candidatesFor("a.hpp"))
-        assertEquals(listOf(EditorLanguage.JAVA), EditorLanguage.candidatesFor("Main.java"))
-        assertEquals(listOf(EditorLanguage.DOCKERFILE), EditorLanguage.candidatesFor("Dockerfile.dev"))
-        // forPath 不看勾选：冲突时永远是表里靠前的那个
-        assertEquals(EditorLanguage.C, EditorLanguage.forPath("a.h"))
     }
 
     @Test
-    fun `冲突时取第一个勾着的候选`() {
-        val all = EditorLanguage.entries.toSet()
-        assertEquals("两个都勾：还是 C（与 629 之前一致）", EditorLanguage.C, EditorLanguage.resolve("a.h", all))
-        assertEquals("只勾 C++：C++", EditorLanguage.CPP, EditorLanguage.resolve("a.h", all - EditorLanguage.C))
-        assertEquals("只勾 C：C", EditorLanguage.C, EditorLanguage.resolve("a.h", all - EditorLanguage.CPP))
-        assertNull("两个都没勾：不高亮", EditorLanguage.resolve("a.h", all - EditorLanguage.C - EditorLanguage.CPP))
-        assertNull("认不出来：不高亮", EditorLanguage.resolve("LICENSE", all))
-        // 没有冲突的扩展名不受勾选集合里的其它语种影响
-        assertEquals(EditorLanguage.RUST, EditorLanguage.resolve("lib.rs", all - EditorLanguage.C))
-        assertNull("没勾 Rust 就不高亮", EditorLanguage.resolve("lib.rs", all - EditorLanguage.RUST))
+    fun `每个语种都有自己的后缀或整名能认出来`() {
+        EditorLanguage.entries.forEach { language ->
+            assertEquals(language.name, language, EditorLanguage.forPath(samplePath(language)))
+        }
     }
 
     @Test
-    fun `表里只允许 C 与 C++ 争头文件这一处冲突`() {
+    fun `表里每个后缀与整名只归一个语种`() {
         val byExtension = mutableMapOf<String, MutableList<EditorLanguage>>()
         val byFileName = mutableMapOf<String, MutableList<EditorLanguage>>()
         EditorLanguage.entries.forEach { language ->
@@ -93,195 +84,44 @@ class EditorLanguageTest {
         }
         val extensionConflicts = byExtension.filterValues { it.size > 1 }
         val fileNameConflicts = byFileName.filterValues { it.size > 1 }
-        assertEquals(
-            "扩展名冲突只允许 `.h`（C / C++）；新增冲突前先决定顺序并改这条钉子",
-            mapOf("h" to listOf(EditorLanguage.C, EditorLanguage.CPP)),
-            extensionConflicts,
-        )
-        assertTrue("文件名不该有冲突：$fileNameConflicts", fileNameConflicts.isEmpty())
-        // 冲突要真在表里：两边都声明了 `.h`（漏写一边的话上面那条会先红）
-        assertTrue(EditorLanguage.C.extensions.contains("h") && EditorLanguage.CPP.extensions.contains("h"))
+        assertTrue("后缀只能归一个语种，冲突：$extensionConflicts", extensionConflicts.isEmpty())
+        assertTrue("整名只能归一个语种，冲突：$fileNameConflicts", fileNameConflicts.isEmpty())
+        // 头文件归 C：C++ 不再认 `.h`（要按 C++ 高亮某个 `.h`，在文件页的「语法选择」里给这一个文件另选）
+        assertTrue(EditorLanguage.C.extensions.contains("h"))
+        assertFalse(EditorLanguage.CPP.extensions.contains("h"))
+        assertEquals(EditorLanguage.C, EditorLanguage.forPath("include/FOO.H"))
     }
 
-    // ───────────────── 必然校验：前置语种（630） ─────────────────
+    // ───────────────── 开关：只决定匹配到的文件高不高亮（799） ─────────────────
 
     @Test
-    fun `前置语种是被 include 的语种递归到底`() {
-        assertEquals(
-            setOf(EditorLanguage.CSS, EditorLanguage.JAVASCRIPT),
-            EditorLanguage.prerequisitesOf(EditorLanguage.HTML),
-        )
-        assertEquals(setOf(EditorLanguage.C), EditorLanguage.prerequisitesOf(EditorLanguage.LUA))
-        assertEquals(emptySet<EditorLanguage>(), EditorLanguage.prerequisitesOf(EditorLanguage.C))
-        assertEquals(
-            // 直接引用的 6 个 + HTML 的 2 个 + XML 的 1 个
-            setOf(
-                EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.JSON, EditorLanguage.SQL,
-                EditorLanguage.HTML, EditorLanguage.XML, EditorLanguage.JAVA,
-            ),
-            EditorLanguage.prerequisitesOf(EditorLanguage.PHP),
-        )
-        assertEquals(
-            // 直接引用的 10 个 + 经 XML 带上的 Java（HTML 的两个已经在里面）
-            setOf(
-                EditorLanguage.C, EditorLanguage.CPP, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.LUA,
-                EditorLanguage.SHELL, EditorLanguage.SQL, EditorLanguage.YAML, EditorLanguage.HTML, EditorLanguage.XML,
-                EditorLanguage.JAVA,
-            ),
-            EditorLanguage.prerequisitesOf(EditorLanguage.RUBY),
-        )
-        assertEquals(
-            "Markdown：除自己、Kotlin、TOML 外的 21 个",
-            EditorLanguage.entries.toSet() - setOf(EditorLanguage.MARKDOWN, EditorLanguage.KOTLIN, EditorLanguage.TOML),
-            EditorLanguage.prerequisitesOf(EditorLanguage.MARKDOWN),
-        )
-        // Swift 自己没有前置（它的语法不引用清单里的其它语种）；它是 Markdown 的前置
-        assertTrue(EditorLanguage.prerequisitesOf(EditorLanguage.SWIFT).isEmpty())
-        assertTrue(EditorLanguage.SWIFT in EditorLanguage.prerequisitesOf(EditorLanguage.MARKDOWN))
-    }
-
-    @Test
-    fun `靠它的语种是前置关系的反向`() {
-        assertEquals(
-            setOf(EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
-            EditorLanguage.dependentsOf(EditorLanguage.CSS),
-        )
-        assertEquals(
-            setOf(EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
-            EditorLanguage.dependentsOf(EditorLanguage.HTML),
-        )
-        assertEquals(
-            setOf(EditorLanguage.LUA, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
-            EditorLanguage.dependentsOf(EditorLanguage.C),
-        )
-        assertEquals(setOf(EditorLanguage.RUBY, EditorLanguage.MARKDOWN), EditorLanguage.dependentsOf(EditorLanguage.CPP))
-        assertEquals(setOf(EditorLanguage.MARKDOWN), EditorLanguage.dependentsOf(EditorLanguage.SWIFT))
-        assertTrue(EditorLanguage.dependentsOf(EditorLanguage.MARKDOWN).isEmpty())
-        // 对称：a 是 b 的前置 ⇔ b 是 a 的依赖
-        EditorLanguage.entries.forEach { a ->
-            EditorLanguage.entries.forEach { b ->
-                assertEquals(
-                    "${a.name} / ${b.name}",
-                    a in EditorLanguage.prerequisitesOf(b),
-                    b in EditorLanguage.dependentsOf(a),
-                )
-            }
-        }
-    }
-
-    @Test
-    fun `前置没勾齐的语种不能高亮`() {
+    fun `开关只决定匹配到的文件高不高亮`() {
         val all = EditorLanguage.entries.toSet()
-        assertTrue(EditorLanguage.isUsable(EditorLanguage.HTML, all))
-        assertTrue(EditorLanguage.isUsable(EditorLanguage.CSS, all - EditorLanguage.HTML))
-        assertFalse("HTML 勾着但 CSS 没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.CSS))
-        assertFalse("HTML 勾着但 JS 没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.JAVASCRIPT))
-        assertFalse("自己没勾", EditorLanguage.isUsable(EditorLanguage.HTML, all - EditorLanguage.HTML))
-        assertFalse(
-            "PHP 勾着但隔了一层的 CSS 没勾",
-            EditorLanguage.isUsable(EditorLanguage.PHP, all - EditorLanguage.CSS),
-        )
-        // resolve 用的是同一个判据
-        assertNull(EditorLanguage.resolve("a.html", all - EditorLanguage.CSS))
+        // 关掉谁只是谁不高亮，别的语种照常
+        assertNull("C 关着：`.h` 不高亮", EditorLanguage.resolve("a.h", all - EditorLanguage.C))
+        assertEquals("C++ 关着不影响 C 的 `.h`", EditorLanguage.C, EditorLanguage.resolve("a.h", all - EditorLanguage.CPP))
+        assertNull("CSS 关着：`.css` 不高亮", EditorLanguage.resolve("a.css", all - EditorLanguage.CSS))
         assertEquals(
-            "无关的语种没勾不影响",
+            "CSS 关着不影响 HTML（`<style>` 跟着 HTML 走）",
             EditorLanguage.HTML,
-            EditorLanguage.resolve("a.html", all - EditorLanguage.PHP),
-        )
-        assertEquals("冲突的候选也按这个判据挑", EditorLanguage.CPP, EditorLanguage.resolve("a.h", all - EditorLanguage.C))
-    }
-
-    @Test
-    fun `勾一个语种连带勾上它的前置`() {
-        val none = emptySet<EditorLanguage>()
-        assertEquals(
-            setOf(EditorLanguage.HTML, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT),
-            EditorLanguage.withPrerequisites(none, EditorLanguage.HTML),
+            EditorLanguage.resolve("a.html", all - EditorLanguage.CSS),
         )
         assertEquals(
-            setOf(
-                EditorLanguage.PHP, EditorLanguage.CSS, EditorLanguage.JAVASCRIPT, EditorLanguage.JSON,
-                EditorLanguage.SQL, EditorLanguage.HTML, EditorLanguage.XML, EditorLanguage.JAVA,
-            ),
-            EditorLanguage.withPrerequisites(none, EditorLanguage.PHP),
+            "JS 关着不影响 Markdown 的围栏块",
+            EditorLanguage.MARKDOWN,
+            EditorLanguage.resolve("README.md", all - EditorLanguage.JAVASCRIPT),
         )
-        assertEquals(setOf(EditorLanguage.SWIFT), EditorLanguage.withPrerequisites(none, EditorLanguage.SWIFT))
-        val all = EditorLanguage.entries.toSet()
-        assertEquals("已经自洽的集合不变", all, EditorLanguage.withPrerequisites(all, EditorLanguage.HTML))
-    }
-
-    @Test
-    fun `取消一个语种连带取消靠它的`() {
-        val all = EditorLanguage.entries.toSet()
-        assertEquals(
-            all - setOf(
-                EditorLanguage.CSS, EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN,
-            ),
-            EditorLanguage.withoutDependents(all, EditorLanguage.CSS),
-        )
-        assertEquals(all - EditorLanguage.MARKDOWN, EditorLanguage.withoutDependents(all, EditorLanguage.MARKDOWN))
-        assertEquals(
-            all - setOf(EditorLanguage.C, EditorLanguage.LUA, EditorLanguage.RUBY, EditorLanguage.MARKDOWN),
-            EditorLanguage.withoutDependents(all, EditorLanguage.C),
-        )
-        // 没勾的语种取消掉：集合不变
-        assertEquals(
-            all - setOf(EditorLanguage.MARKDOWN, EditorLanguage.SWIFT),
-            EditorLanguage.withoutDependents(all - EditorLanguage.MARKDOWN - EditorLanguage.SWIFT, EditorLanguage.SWIFT),
-        )
-    }
-
-    @Test
-    fun `收拾旧勾选：关掉前置没勾齐的语种，不替用户勾回前置`() {
-        val all = EditorLanguage.entries.toSet()
-        assertEquals(all, EditorLanguage.settle(all))
-        assertEquals(emptySet<EditorLanguage>(), EditorLanguage.settle(emptySet()))
-        // 用户以前关了 CSS：HTML / PHP / Ruby / Markdown 跟着关，CSS 保持关
-        assertEquals(
-            all - setOf(
-                EditorLanguage.CSS, EditorLanguage.HTML, EditorLanguage.PHP, EditorLanguage.RUBY, EditorLanguage.MARKDOWN,
-            ),
-            EditorLanguage.settle(all - EditorLanguage.CSS),
-        )
-        // 互不为前置的几个：原样
-        val islands = setOf(EditorLanguage.KOTLIN, EditorLanguage.TOML, EditorLanguage.C, EditorLanguage.CPP)
-        assertEquals(islands, EditorLanguage.settle(islands))
-        // 幂等
-        assertEquals(EditorLanguage.settle(all - EditorLanguage.CSS), EditorLanguage.settle(EditorLanguage.settle(all - EditorLanguage.CSS)))
-        // 收拾完：每个勾着的语种都真的能高亮
-        listOf(all, all - EditorLanguage.CSS, islands, emptySet()).forEach { set ->
-            EditorLanguage.settle(set).forEach { assertTrue(it.name, EditorLanguage.isUsable(it, EditorLanguage.settle(set))) }
+        assertNull("Rust 关着：`.rs` 不高亮", EditorLanguage.resolve("lib.rs", all - EditorLanguage.RUST))
+        assertNull("认不出来：开没开都不高亮", EditorLanguage.resolve("LICENSE", all))
+        // 全开：每个语种都认得自己的文件；全关：什么都不高亮
+        EditorLanguage.entries.forEach { language ->
+            val path = samplePath(language)
+            assertEquals(language.name, language, EditorLanguage.resolve(path, all))
+            assertNull(language.name, EditorLanguage.resolve(path, emptySet()))
         }
     }
 
-    @Test
-    fun `联动之后集合总是自洽的`() {
-        val all = EditorLanguage.entries.toSet()
-        var enabled = emptySet<EditorLanguage>()
-        // 从零开始乱勾：每一步之后，勾着的语种的前置都勾着
-        listOf(
-            EditorLanguage.MARKDOWN, EditorLanguage.CSS, EditorLanguage.RUBY, EditorLanguage.CPP,
-            EditorLanguage.HTML, EditorLanguage.SWIFT, EditorLanguage.C,
-        ).forEach { language ->
-            enabled = EditorLanguage.withPrerequisites(enabled, language)
-            enabled.forEach { assertTrue("${language.name} 之后 ${it.name}", EditorLanguage.isUsable(it, enabled)) }
-        }
-        assertEquals("只有 Markdown 没带的 Kotlin 与 TOML 没勾", all - setOf(EditorLanguage.KOTLIN, EditorLanguage.TOML), enabled)
-        // 再逐个取消：同样自洽
-        listOf(EditorLanguage.JAVASCRIPT, EditorLanguage.CSS, EditorLanguage.C).forEach { language ->
-            enabled = EditorLanguage.withoutDependents(enabled, language)
-            enabled.forEach { assertTrue("${language.name} 之后 ${it.name}", EditorLanguage.isUsable(it, enabled)) }
-        }
-        assertEquals(
-            setOf(
-                EditorLanguage.JAVA, EditorLanguage.RUST, EditorLanguage.CPP, EditorLanguage.PYTHON,
-                EditorLanguage.TYPESCRIPT, EditorLanguage.GO, EditorLanguage.SHELL, EditorLanguage.JSON,
-                EditorLanguage.YAML, EditorLanguage.XML, EditorLanguage.SQL, EditorLanguage.DOCKERFILE,
-                EditorLanguage.SWIFT, EditorLanguage.CSHARP,
-            ),
-            enabled,
-        )
-    }
+    // ───────────────── 语法资产 ─────────────────
 
     @Test
     fun `语法文件都在 assets 里且 scopeName 与表一致`() {
@@ -323,4 +163,8 @@ class EditorLanguageTest {
             }
         }
     }
+
+    /** 这个语种能被认出来的最短路径：有后缀的取第一个后缀，没有的用整名。 */
+    private fun samplePath(language: EditorLanguage): String =
+        language.extensions.firstOrNull()?.let { "a.$it" } ?: "Dockerfile"
 }

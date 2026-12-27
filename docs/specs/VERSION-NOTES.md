@@ -971,6 +971,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+75 **语法高亮：语种严格按文件后缀匹配，开关只决定匹配到的文件高不高亮**（2026-12-28，versionCode 799，用户裁决「其高亮语法严格匹配文件后缀；其开关只决定相应匹配文件是否启用相应高亮」）：
+   `versionCode` 798 → 799。
+   为什么：629 的冲突校验让同一个后缀按「勾了谁」落到不同语种（`.h`：关了 C 就变 C++），630 的前置语种让开关互相牵连
+   （关掉 CSS 会连带关掉 HTML / PHP / Ruby / Markdown，勾上 HTML 会替用户把 CSS / JS 勾上）。「哪个文件按哪个语法」与「开没开」本该是两件独立的事。
+   改了什么：
+   - `EditorLanguage`：`.h` 只归 C（C++ 的后缀去掉 `h`）；`forPath` 只看后缀（最后一个点之后的那一段，小写），没有后缀的文件只认整名（`Dockerfile` / `Containerfile`），
+     `Dockerfile.dev` 不再算 Dockerfile；`resolve` = 后缀定死语种 + 开关只决定开不开；删掉 `candidatesFor` / `isUsable` / `prerequisitesOf` / `dependentsOf` / `withPrerequisites` / `withoutDependents` / `settle`。
+     `includes` 只决定加载时带上谁，与开关无关（HTML 开着就带 CSS / JS，Markdown 开着就带 21 个）。
+   - `HighlightPrefs`：`setLanguageEnabled` 只增删它自己；删掉 `settleEnabled`，`StartupWork` 去掉「高亮开关归并」一步。
+   - 钉子：`EditorLanguageTest` 的「冲突校验」「前置语种」两组换成「每个后缀与整名只归一个语种」「开关只决定匹配到的文件高不高亮」（`candidatesFor` 与 `resolve` 的 3 例并进后者）；
+     `HighlightWiringTest` 的「勾选联动」换成「语种开关只管自己这门」，「自动关闭走级联取消」改名「自动关闭只关出事的语种」；
+     `SilentFallbackTraceTest` 的启动步骤清单去掉「高亮开关归并」。
+   实测：`:editor` 408 条、`:app` 1978 条（standard）单测全绿（`:app` 1 条 skipped 是原有的；`--max-workers=2` 串行跑）。
+   已知边界：没有后缀的 `Dockerfile` / `Containerfile` 仍按整名认 —— 它们没有后缀可匹配，去掉整名匹配这两类文件就彻底不高亮；
+     已被 630 连带关掉的语种落盘状态原样留着（老用户关过 CSS 的话，HTML / PHP / Ruby / Markdown 是被一起关的），不替用户重新勾上，要恢复在设置页逐个打开；
+     `.h` 要按 C++ 高亮，在文件页「更多 → 语法选择」里给这一个文件另选。
+
 74 **编辑器副栏那一行底色的行高砍掉一半**（2026-12-28，versionCode 798）：
    `versionCode` 797 → 798。
    为什么：用户 2026-12-27 在截图上标注，2026-12-28 说清指的是「被框选的那一层底」—— 文件名 / 行 / 列 / 编码 / 换行符 / 自动换行那一行的底色有 32dp 高
@@ -6317,7 +6334,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：798 → 424）
+## 三、`versionCode` 流水（当前：799 → 424）
+
+- **799**：**语法高亮：语种严格按文件后缀匹配，开关只决定匹配到的文件高不高亮** —— `.h` 只归 C（C++ 的后缀去掉 `h`）；`forPath` 只看后缀、没有后缀的文件只认整名（`Dockerfile.dev` 不再算 Dockerfile）；`resolve` = 后缀定死语种 + 开关只决定开不开；`candidatesFor` / `isUsable` / `prerequisitesOf` / `dependentsOf` / `withPrerequisites` / `withoutDependents` / `settle` / `settleEnabled` 删掉。**只 +1**：不动 `versionName`。见 §二 2.3.5 75。
 
 - **798**：**编辑器副栏那一行底色的行高砍掉一半** —— `FileEditorStatusBar` 五个 `Text` 共用 `TextStyle`（`fontSize = 12.sp`、`lineHeight = 16.sp`）、`Row` 去掉上下各 4.dp 内边距，底色 32dp → 16dp（真机截图量得 128px，density 4.0）；`README.zh.md` / `README.md` 的「已知未修问题」删掉第 1 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 74。
 

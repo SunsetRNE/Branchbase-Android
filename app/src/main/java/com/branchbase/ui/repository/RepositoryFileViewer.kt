@@ -1349,7 +1349,7 @@ fun FileViewerScreen(
     val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
     val editorSurface = if (viewMode == FileViewMode.PLAIN) Primer.BackgroundPrimary else codeSurface
     // 语法高亮（773）：只在代码视图里高亮，纯文本视图与 Markdown 预览不高亮；
-    // 语种按用户勾选的定（782，冲突的扩展名取第一个勾着的），别处改了勾选（修订号变了）就重算；
+    // 语种按文件后缀定死（799），设置页的勾选只决定开不开；别处改了勾选（修订号变了）就重算；
     // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），编辑器那边在后台线程加载语法
     val highlightRevision = HighlightPrefs.revision
     val autoLanguage = remember(path, viewMode, highlightRevision) {
