@@ -135,33 +135,57 @@ class EditorLanguageTest {
 
     @Test
     fun `被 include 的语法先于本语法加载`() {
-        // 只列真正被引用、且清单里也带了的；依赖的依赖由加载器递归带上
-        assertEquals(listOf(EditorLanguage.CSS, EditorLanguage.JAVASCRIPT), EditorLanguage.HTML.includes)
-        assertEquals(listOf(EditorLanguage.JAVA), EditorLanguage.XML.includes)
-        assertEquals(listOf(EditorLanguage.C), EditorLanguage.LUA.includes)
-        assertTrue(EditorLanguage.PHP.includes.contains(EditorLanguage.HTML))
-        assertTrue(EditorLanguage.RUBY.includes.contains(EditorLanguage.CPP))
+        // 以语法文件为准：加载器读到的部分引用的、清单里也带了的语种，一个不漏、一个不多（依赖的依赖由加载器递归带上）
+        EditorLanguage.entries.forEach { language ->
+            val referenced = referencedScopes(language)
+            assertEquals(
+                "${language.name}：清单里带了的、又被它的语法引用到的",
+                EditorLanguage.entries.filter { it != language && it.scopeName in referenced }.toSet(),
+                language.includes.toSet(),
+            )
+            language.includes.forEach { dep ->
+                assertTrue("${language.name} 引用了清单外的 ${dep.name}", dep in EditorLanguage.entries)
+            }
+        }
         // C++ 的语法不引用 C（与早先按文本搜出来的印象不同，以语法文件为准）
         assertTrue(EditorLanguage.CPP.includes.isEmpty())
-        // Markdown：清单里带了的、又被它的语法引用到的，一个不漏、一个不多（以语法文件为准）
-        val referenced = Regex(""""include"\s*:\s*"([^"]+)"""").findAll(
-            File("src/main/assets/${EditorLanguage.MARKDOWN.assetPath}").readText(),
-        ).map { it.groupValues[1] }.filterNot { it.startsWith("#") || it.startsWith("$") }.toSet()
-        assertEquals(
-            EditorLanguage.entries.filter { it != EditorLanguage.MARKDOWN && it.scopeName in referenced },
-            EditorLanguage.MARKDOWN.includes,
-        )
         assertTrue(
             "围栏代码块常用的几种要带上",
             EditorLanguage.MARKDOWN.includes.containsAll(
                 listOf(EditorLanguage.JAVASCRIPT, EditorLanguage.PYTHON, EditorLanguage.SHELL, EditorLanguage.HTML, EditorLanguage.XML),
             ),
         )
-        EditorLanguage.entries.forEach { language ->
-            language.includes.forEach { dep ->
-                assertTrue("${language.name} 引用了清单外的 ${dep.name}", dep in EditorLanguage.entries)
+    }
+
+    /**
+     * 这个语种的语法文件里、加载器会读到的部分引用的 scope（`#仓库项` / `$self` / `$base` 不算）。
+     *
+     * 走加载器解析出来的规则树，与生产读到的是同一份：顶层 `patterns` 与顶层 `repository`，往下到子规则与捕获；
+     * 套在仓库项里的那层 `repository` 与 `injections` 加载器不读，不算。
+     */
+    private fun referencedScopes(language: EditorLanguage): Set<String> {
+        val grammar = EditorGrammarLoader.parse(File("src/main/assets/${language.assetPath}").readText())
+        val out = LinkedHashSet<String>()
+        fun walk(rules: List<EditorRule>) {
+            for (rule in rules) when (rule) {
+                is EditorRule.Include -> out += rule.reference
+                is EditorRule.Group -> walk(rule.patterns)
+                is EditorRule.Match -> rule.captures.forEach { walk(it.patterns) }
+                is EditorRule.BeginEnd -> {
+                    walk(rule.patterns)
+                    rule.beginCaptures.forEach { walk(it.patterns) }
+                    rule.endCaptures.forEach { walk(it.patterns) }
+                }
+                is EditorRule.BeginWhile -> {
+                    walk(rule.patterns)
+                    rule.beginCaptures.forEach { walk(it.patterns) }
+                    rule.whileCaptures.forEach { walk(it.patterns) }
+                }
             }
         }
+        walk(grammar.patterns)
+        grammar.repository.values.forEach { walk(listOf(it)) }
+        return out
     }
 
     /** 这个语种能被认出来的最短路径：有后缀的取第一个后缀，没有的用整名。 */

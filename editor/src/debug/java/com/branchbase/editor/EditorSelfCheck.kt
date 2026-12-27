@@ -29,12 +29,14 @@ object EditorSelfCheck {
      */
     fun run(readAsset: (String) -> String, onProgress: (String) -> Unit = {}): EditorSelfCheckReport {
         val engine = JavaUtilRegexEngine()
-        val registry = EditorSyntaxRegistry.fromSources(EditorLanguage.values().map { readAsset(it.assetPath) }, engine)
         val expected = readExpected(readAsset)
         val languages = ArrayList<EditorSelfCheckLanguage>()
         val failures = ArrayList<EditorSelfCheckCompileFailure>()
         for (language in EditorLanguage.values()) {
             onProgress(language.label)
+            // 与生产同一个口径（EditorSyntaxCache.load）：只把这个语种和它 include 的那几个语种放进注册表。
+            // 以前 24 个全放进去，includes 表漏带一个语种时这里照样「一致」，真机上那一段却没有高亮。
+            val registry = EditorSyntaxRegistry.fromSources(readSyntaxSources(language) { readAsset(it.assetPath) }, engine)
             val syntax = registry.get(language.scopeName)
             if (syntax == null) {
                 languages += EditorSelfCheckLanguage(

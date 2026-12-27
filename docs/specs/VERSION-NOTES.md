@@ -971,6 +971,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+78 **高亮自检按生产的口径建注册表；`includes` 表与语法文件的一致性 24 个语种逐个钉**（2026-12-28，versionCode 802）：
+   `versionCode` 801 → 802。
+   为什么：自检把 24 个语法全放进一个注册表（`fromSources(EditorLanguage.values().map { … })`），生产按「语种 + 前置」建（`EditorSyntaxCache.load`）。
+   `includes` 表漏带一个清单里的语种时，自检里那个引用照样解析得出来、报告仍是「一致」，真机上那一段却没有高亮 —— 自检查不出这类漏带。
+   而 `includes` 与语法文件的一致性此前只有 Markdown 是从文件推导的（`EditorLanguageTest`），HTML / XML / Lua / PHP / Ruby 是手写的期望值。
+   改了什么：
+   - `EditorSelfCheck.run`：每个语种各自建注册表（复用 800 抽出的 `readSyntaxSources`），与生产同口径。
+   - `EditorLanguageTest`：「被 include 的语法先于本语法加载」改成 24 个语种逐个从语法文件推导 —— 走加载器解析出的规则树（顶层 `patterns` 与顶层 `repository` 往下到子规则与捕获，
+     套在仓库项里的那层 `repository` 与 `injections` 加载器不读、不算），与 `includes` 比集合。
+   实测：`:editor` 413 条单测全绿（`--max-workers=2`）—— 自检的 608 行摘要与期望文件仍逐行一致、`includes` 24 个语种全对。本单只动 `:editor`，`:app` 没有重跑。
+   已知边界：自检现在每个语种各解析一遍它和它的依赖（合计 67 份语法文件，原先 24 份），调试包里跑完更慢；`includes` 的顺序不再被钉（只比集合）。
+
 77 **语法展开：删掉 `EditorPatternList` 里永远不会触发的「环截断」闸，注释按实际改**（2026-12-28，versionCode 801）：
    `versionCode` 800 → 801。
    为什么：`EditorPatternList` 的 `resolving` 标志与类注释写着「正在展开这一组时又问到这一组，返回空表」。`expand()` 全程不调用任何 `get()`
@@ -6359,7 +6371,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：801 → 424）
+## 三、`versionCode` 流水（当前：802 → 424）
+
+- **802**：**高亮自检按生产的口径建注册表；`includes` 表 24 个语种逐个与语法文件对** —— 自检原来 24 个语法全进一个注册表，`includes` 漏带时查不出来；改成每个语种各自建（复用 `readSyntaxSources`）。`EditorLanguageTest` 的 `includes` 钉子从「只有 Markdown 推导」扩到 24 个语种。**只 +1**：不动 `versionName`。见 §二 2.3.5 78。
 
 - **801**：**语法展开：删掉 `EditorPatternList` 里永远不会触发的「环截断」闸** —— `expand()` 全程不调 `get()`，`resolving` 永远不会为真；真正截断环的是 `EditorSyntax.expand` 的 `visiting`。删标志、注释按实际改，`EditorTokenizerTest` 加 1 条跨组互相引用。**只 +1**：不动 `versionName`。见 §二 2.3.5 77。
 
