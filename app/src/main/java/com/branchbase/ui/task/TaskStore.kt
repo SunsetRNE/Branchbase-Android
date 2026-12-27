@@ -3,6 +3,8 @@ package com.branchbase.ui.task
 import android.content.Context
 import com.branchbase.R
 import com.branchbase.core.AccountStore
+import com.branchbase.ui.log.LogCategory
+import com.branchbase.ui.log.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,6 +73,10 @@ object TaskStore {
         withContext(Dispatchers.IO) {
             runCatching {
                 dao(context).finish(id, status.name, System.currentTimeMillis(), progress, detail)
+            }.onFailure { error ->
+                // 写库失败这条记录会停在「运行中」：796 起先留痕（步骤 + 异常类型），行为没改 ——
+                // 是重试还是落成失败态缺真机证据，记在 agent-constraints.md §八
+                Logger.warn(LogCategory.LOCAL_TASK, "任务中心", "任务结束写库失败：${error.javaClass.simpleName}")
             }
         }
     }

@@ -434,6 +434,7 @@ internal object ExitWatch {
     fun report(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val app = context.applicationContext
+        // 读不到上一程的退出记录只影响日志完整性，不能让启动跟着出事（EXEMPTED #5）
         scope.launch { runCatching { reportNow(app) } }
     }
 

@@ -971,6 +971,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+72 **兜底台账收口：任务结束写库失败留痕、两处合理容错登记豁免、EXEMPTED 第 4 条改名**（2026-12-28，versionCode 796）：
+   `versionCode` 795 → 796。
+   为什么：787 标「待裁决」的 9 处到这一单全部处置完（793 修 2 处假成功、794 保护 2 处数据、795 修 2 处下载失败反馈），剩下 3 处：
+   `TaskStore.finish` 写库失败（任务停在「运行中」，设计意图与发生频率都没有证据）、解压前清缓存目录失败、读系统退出记录失败。
+   用户 2026-12-28 裁决：合理的静默容错保留并登记豁免依据；无法确认设计意图的保留现状并记录待调查；
+   EXEMPTED 名称必须准确表达实际行为，只是文档命名错误就改文档。
+   改了什么：
+   - `TaskStore.finish`：写库失败记一条日志（步骤 + 异常类型，与 785 同一口径），行为没改；基线删那一行。
+   - `ArtifactInstall`：清缓存目录那处加注释，基线 D → A（EXEMPTED #6）。787 写的理由「残留会被当成这次的产物」与代码不符 —— `extractSingleApk` 只认自己写出的那个文件。
+   - `ExitReport`：`ExitWatch.report` 那处加注释，基线 D → A（EXEMPTED #5）。
+   - `agent-constraints.md`：§六 第 4 条「退出上报」改名「崩溃现场记录」（登记的是 `CrashCapture.record`，不是 `ExitReport`），
+     新增第 5 条「进程退出记录」与第 6 条「错误恢复与降级（尽力而为的清理）」，表下写清四种机制的分工；
+     §四 A 类定义补「合理的静默容错」；§八 记 `TaskStore.finish` 待调查。
+   - 静默兜底基线：`D_CEILING` 91 → 88（A 4 → 6、B 6、D 91 → 88）。
+   实测：`:editor` 414 条、`:app` 1978 条（standard）/ 1978 条（onnx）单测全绿（各 1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：`TaskStore.finish` 的行为没改（失败仍停在运行中），只留痕；同文件的 `progress` / `delete` 两处同类没动，仍在 D 里。
+
 71 **下载链路两处失败不再停在「运行中 / 排队中」—— 落成可重试的失败态**（2026-12-28，versionCode 795）：
    `versionCode` 794 → 795。
    为什么：787 盘点出的两处静默兜底：`DownloadService` 队列循环的 `runCatching { runTask(id) }`（`runTask` 抛意外异常被吞，
@@ -6277,7 +6294,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：795 → 424）
+## 三、`versionCode` 流水（当前：796 → 424）
+
+- **796**：**兜底台账收口** —— `TaskStore.finish` 写库失败留痕（行为没改，记入 §八 待调查）；解压前清缓存目录、读系统退出记录两处登记豁免（EXEMPTED #6 / #5，基线 D → A）；`agent-constraints.md` §六 第 4 条「退出上报」改名「崩溃现场记录」、新增第 5 / 6 条并写清四种机制分工；`D_CEILING` 91 → 88。**只 +1**：不动 `versionName`。见 §二 2.3.5 72。
 
 - **795**：**下载链路两处失败不再停在「运行中 / 排队中」** —— `DownloadService` 队列循环改 `try` / `catch`（取消信号照常往上走，其余进 `failOnCrash` 落成 `FAILED` + `UNKNOWN`），新增纯函数 `DownloadTask.failedByCrash`；产物行入队失败落成失败态、给原因和「重试」；钉子 `DownloadCrashFallbackTest`（`:downloader`）与 `DownloadFailureFeedbackTest`（`:app`）；静默兜底基线删两行、加一行 B，`D_CEILING` 93 → 91。**只 +1**：不动 `versionName`。见 §二 2.3.5 71。
 

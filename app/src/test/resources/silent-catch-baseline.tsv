@@ -25,7 +25,7 @@ app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #3	D	拉�
 app/src/main/java/com/branchbase/ui/decision/CollabScreens.kt	runCatching { #1	D	删草稿与旁挂失败静默（随后按文件是否还在计数）；无注释
 app/src/main/java/com/branchbase/ui/decision/PrMemory.kt	runCatching { #1	D	写 PR 记忆库失败静默；无注释
 app/src/main/java/com/branchbase/ui/log/CrashCapture.kt	runCatching { record(thread.name, error) } #1	A	EXEMPTED #4：抓现场绝不能把崩溃变成另一种崩溃
-app/src/main/java/com/branchbase/ui/log/ExitReport.kt	scope.launch { runCatching { reportNow(app) } } #1	D	退出上报失败静默（异步）；EXEMPTED #4 的范围只写了 record(…)，不含这里；待裁决
+app/src/main/java/com/branchbase/ui/log/ExitReport.kt	scope.launch { runCatching { reportNow(app) } } #1	A	EXEMPTED #5：读不到上一程的退出记录只影响日志完整性，不能让启动跟着出事
 app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { #1	B	注释：升级后清掉旧位置的日志
 app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { File(root, LOG_ROOT).deleteRecursively() } #1	D	删旧日志目录失败静默；无注释
 app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { cleanupLegacyLogFile(root) } #1	D	删旧日志文件失败静默；无注释
@@ -35,7 +35,7 @@ app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt
 app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { launcher.launch(request.permission) } #1	D	拉起权限框失败静默；无注释
 app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { context.startActivity(request.intent) } #1	D	拉起系统设置失败静默；无注释
 app/src/main/java/com/branchbase/ui/profile/SubPageScreens.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
-app/src/main/java/com/branchbase/ui/repository/ArtifactInstall.kt	runCatching { dir.deleteRecursively() } #1	D	疑似掩盖失败：解压前清目录失败，残留会被当成这次的产物；待裁决
+app/src/main/java/com/branchbase/ui/repository/ArtifactInstall.kt	runCatching { dir.deleteRecursively() } #1	A	EXEMPTED #6：清不掉只多占缓存；解压只认自己写出的那个文件，残留不会被当成这次的产物
 app/src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt	LaunchedEffect(Unit) { runCatching { dismissFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
 app/src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt	LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
 app/src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt	LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
@@ -51,7 +51,6 @@ app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching {
 app/src/main/java/com/branchbase/ui/repository/WorkflowRunDetailScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/search/SearchScreen.kt	is SearchTarget.Web -> runCatching { #1	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #1	D	写任务进度失败静默；无注释
-app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #2	D	疑似掩盖失败：任务结束写库失败会停在运行中；待裁决
 app/src/main/java/com/branchbase/ui/task/TaskStore.kt	withContext(Dispatchers.IO) { runCatching { dao(context).delete(id) } } #1	D	删任务记录失败静默；无注释
 app/src/main/java/com/branchbase/ui/update/SilentInstallRow.kt	runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } #1	D	拉起安装器 / 应用选择器失败静默；无注释
 app/src/main/java/com/branchbase/ui/update/UpdateHost.kt	runCatching { #1	D	拉起浏览器失败静默；无注释

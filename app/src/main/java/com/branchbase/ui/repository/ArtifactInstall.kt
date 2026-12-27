@@ -106,6 +106,7 @@ internal fun extractSingleApk(file: File, destDir: File): File? = runCatching {
 internal fun installWorkflowArtifact(context: Context, file: File): String {
     // 解压目录每次清空：同一路径反复解压会让上一次的残留被误当成这一次的产物
     val dir = File(context.cacheDir, "wf-artifact")
+    // 尽力而为（EXEMPTED #6）：清不掉只多占缓存；解压只认自己写出的那个文件，残留不会被当成这次的产物
     runCatching { dir.deleteRecursively() }
     val apk = extractSingleApk(file, dir)
         ?: return context.getString(R.string.install_artifact_not_single_apk)
