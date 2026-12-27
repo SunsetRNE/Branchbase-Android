@@ -41,7 +41,7 @@
 | 原文 | 本项目落点 | 状态 |
 |---|---|---|
 | §1.1 明确约束 | `docs/specs/*` 规则正文、`.agents/skills/*` | DOCUMENTED |
-| §1.2 工具优先 | CI（`.github/workflows/ci.yml`）、源码级钉子、本机 commit-msg 钩子 | 部分 ENFORCED（缺口见 §八） |
+| §1.2 工具优先 | CI（`.github/workflows/ci.yml` 的 `commit-msg` 门禁：`EN:` 行 + 署名）、源码级钉子、本机 commit-msg 钩子 | 部分 ENFORCED（缺口见 §八） |
 | §1.3 最小改动、§3.2 不改无关文件 | `AGENTS.md`「不夹带无关重构」、本文 §五 | DOCUMENTED |
 | §1.4 可验证结果、§11 自查与报告五档 | 汇报与交接用五档：已完成 / 已验证 / 部分验证 / 未验证 / 受阻 | DOCUMENTED |
 | §2 规则层级 | 本文 §二 | DOCUMENTED |
@@ -108,6 +108,5 @@
 
 ## 八、已知缺口
 
-- 署名规则在 CI 里没有执行者：本机钩子不入库，`tools/build/check-commit-en.sh` 只查 `EN:` 行。
 - 模块依赖方向没有单一真源：`modules-design.md` §0 写"一律单向"，实际有模块间的边，skill 只列了一部分。
 - 原文 §12 的有效性试验未做。

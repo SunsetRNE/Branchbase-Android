@@ -4,7 +4,8 @@ name: CI
 # （与两条发版 workflow 同一套图；名字前缀 = 第几波）：
 #   1 changes        —— 判定下面两个条件门禁（r8-floor / rust）要不要跑
 #   1 i18n           —— 独立门禁：只解析 XML，几毫秒；失败时后面几条腿直接不启动
-#   1 commit-msg     —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）+ 脚本自检
+#   1 commit-msg     —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）+ 脚本自检；
+#                       2026-12-14 起不许带 `Co-Authored-By: …claude`（署名门禁 + 自检）
 #   1 mod dbg / rel  —— 模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
 #   2 int debug      —— debug 变体 Kotlin 编译（只编译），产物打成交接物给 `3 test`
 #   2 int <渠道> ×6  —— 矩阵：release / dev / trial / perfBeta + onnx 的 release / debug 各自一个 job、只编译
@@ -120,6 +121,8 @@ jobs:
 
   # 提交说明门禁（2026-11-30 起）：发布页英文区的逐条描述取自提交正文的 `EN:` 行，
   # 等到发版才发现缺一行就晚了（已推送的提交不能改写）。规则见 docs/specs/BUILD-NOTES.md §八。
+  # 同一个 job 里还有署名门禁（2026-12-14 起，用户裁决）：提交说明里不许带 `Co-Authored-By: …claude`
+  # —— GitHub 会把提交算给 `claude` 账号。本机 commit-msg 钩子拦提交那一刻，这里拦推上来的历史。
   # fetch-depth: 0 是必须的 —— `--since` 要看见当前 ref 上的全部提交，不能只拿 HEAD。
   commit-msg:
     name: 1 commit-msg
@@ -133,6 +136,15 @@ jobs:
 
       - name: 校验 EN 摘要
         run: bash tools/build/check-commit-en.sh --since 2026-11-30
+
+      # 署名门禁：正则与本机钩子逐字相同；含合并提交。
+      - name: 校验提交署名
+        run: bash tools/build/check-commit-signoff.sh --since 2026-12-14
+
+      # 署名门禁的行为钉子：干净 / 带署名 / 小写 / 缩进 / 只写 claude / 别的共同作者 /
+      # 规则之前的旧提交 / 合并提交 / 参数错 / 范围起点缺失。用临时 git 仓库跑，不依赖本仓库历史。
+      - name: 署名门禁自检
+        run: bash tools/build/check-commit-signoff-test.sh
 
       # 发布页生成器的行为钉子：双区结构 / EN 抽取 / 缺 EN 失败 / 补录表。
       # 用临时 git 仓库跑，不依赖本仓库历史。

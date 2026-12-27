@@ -61,7 +61,7 @@
 - 标题：`type(scope): 中文一句话 —— 补充（<versionName> / versionCode N）`
 - 正文：中文，`①②③` 分点；能量出数字（ms / dp / 条 / 对比度）、点到端点（`GET /repos/{owner}/{repo}`）的写出来；新增或改动的源码级钉子（`XxxTest`）要点名 —— 它是这条结论的执法者。
 - **必须有一行 `EN: <English summary>`**（2026-11-30 起）：发布页英文区逐条取自它，不做机器翻译。CI 的 `commit-msg` 门禁会拦（`tools/build/check-commit-en.sh`，见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §八）；已推送的提交不改写历史，在 `tools/build/release-en-summaries.tsv` 按 SHA 补录；作者名以 `[bot]` 结尾的提交跳过。
-- **不加共同作者署名**（2026-12-14，用户裁决）：提交信息里不写 `Co-Authored-By: Claude Code` —— GitHub 按这行把提交算给 `claude` 账号，仓库的贡献者列表里就多出一个第三方账号（552 踩过，已强推去掉）。
+- **不加共同作者署名**（2026-12-14，用户裁决）：提交信息里不写 `Co-Authored-By: Claude Code` —— GitHub 按这行把提交算给 `claude` 账号，仓库的贡献者列表里就多出一个第三方账号（552 踩过，已强推去掉）。执行者：本机 `.git/hooks/commit-msg`（不入库）与 CI 的 `commit-msg` 门禁（`tools/build/check-commit-signoff.sh --since 2026-12-14`，789 起），两边同一条正则。
 
 ### 6. 记录写在哪
 
@@ -937,6 +937,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：只改文档；`:editor` 414 条、`:app` 1964 条（standard）/ 1964 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）—— 没有钉子钉着改掉的句子。
    已知边界：只改与裁决 / 现状直接矛盾的句子；§3 各表的「阶段」列是阶段标签（M1 项也没标「已做」），没动；
      M2 三批与 780 / 782 / 783 的真机验收都没做，清单里没写成已验收。
+
+65 **署名检查进 CI —— 提交说明门禁多查一条 `Co-Authored-By: …claude`**（2026-12-28，versionCode 789）：
+   `versionCode` 788 → 789。
+   为什么：「不加共同作者署名」（用户 2026-12-14 裁决，§一.5）此前只有本机 commit-msg 钩子拦，钩子不入库；
+   `docs/specs/agent-constraints.md` §八 把它列为缺口（署名规则在 CI 里没有执行者）。用户 2026-12-28 批准这一单。
+   改了什么：
+   - 新增 `tools/build/check-commit-signoff.sh`：`--since` / `--range` / `--root`，与 `check-commit-en.sh` 同一套用法与 +08:00 时间基准；
+     正则与本机钩子逐字相同（`^[[:space:]]*Co-Authored-By:.*claude`，不分大小写）；**含合并提交**（合并提交的信息同样会被 GitHub 算进贡献者）；
+     `--since` 还会拦日历上不存在的日期（`2026-13-45`），免得写错起点时「检查 0 个提交 ✅」。
+   - 新增 `tools/build/check-commit-signoff-test.sh`（行为钉子，临时仓库）：干净 / 带署名 / 小写 / 缩进 / 只写 `claude` 单词 / 别的共同作者 /
+     规则之前的旧提交 / 合并提交 / 参数错 / 范围起点缺失。
+   - `ci.yml` 的 `commit-msg` job 加两步：校验（`--since 2026-12-14`）与自检。
+   - 文档：`BUILD-NOTES.md`（脚本表、§8.3 门禁表、§8.5 本地验证）、`VERSION-NOTES.md` §一.5、`docs/specs/agent-constraints.md`（§三 落点、§八 去掉这条缺口）。
+   实测：自检 `tools/build/check-commit-signoff-test.sh` 通过；本仓库 `--since 2026-12-14` 检查 257 个提交、0 个带署名；shellcheck 两支脚本干净（shfmt 会按 tab 重排，新脚本保持与 `check-commit-en.sh` 相同的两格缩进）；`:editor` 414 条、`:app` 1964 条（standard）/ 1964 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：CI 里的两步没有在 CI 上真跑过（没推送）；本机钩子与 CI 脚本是两份同一条正则，钩子改了要同步脚本；
+     `check-commit-en.sh` 里同样的两处写法（`date … | grep -q` 的 SC2337、只查日期格式）没有动。
 
 ### 2.3.4
 
@@ -6159,7 +6175,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：788 → 424）
+## 三、`versionCode` 流水（当前：789 → 424）
+
+- **789**：**署名检查进 CI** —— 新增 `tools/build/check-commit-signoff.sh`（与本机钩子同一条正则，含合并提交）与行为钉子 `check-commit-signoff-test.sh`；`ci.yml` 的 `commit-msg` job 加校验（`--since 2026-12-14`）与自检两步；`BUILD-NOTES.md`、§一.5、`docs/specs/agent-constraints.md` §三 / §八 同步（§八 去掉「署名规则在 CI 里没有执行者」）。**只 +1**：不动 `versionName`。见 §二 2.3.5 65。
 
 - **788**：**编辑器清单与现行裁决对齐** —— `docs/specs/editor-feature-list.md` 11 处陈旧表述改掉：M2 与高亮引擎「已排期」改「已实现」、「放回「Git 行为管理」页」标明已被 2026-12-27 裁决取代、§7.1 的「散在「Git 行为管理」页」改掉、M2 阶段行里的「语法选择」挪走、§2 补 783、「解析引擎要另配」改已配、「784 起」改「788 起」、未推送范围改 726–787；`docs/README.md` 索引行同步。**只 +1**：不动 `versionName`。见 §二 2.3.5 64。
 
