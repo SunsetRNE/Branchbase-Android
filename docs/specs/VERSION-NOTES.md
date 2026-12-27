@@ -29,6 +29,8 @@
 
 顺序建议**先文档、后值**：文档写错还能改；`version.properties` 推上去之后就是别人眼里的既成事实。
 
+第 2–5 件自 792 起由 CI 门禁逐条查（`tools/build/check-commit-version.sh --since 2026-12-28`，见 §5）；旧的提交按旧规则走，不动它。
+
 ### 3. `versionName` 什么时候动
 
 平时提交**不动**。要动时按下面三个问题判断 —— 是判断口径，不是死规则：
@@ -62,6 +64,7 @@
 - 正文：中文，`①②③` 分点；能量出数字（ms / dp / 条 / 对比度）、点到端点（`GET /repos/{owner}/{repo}`）的写出来；新增或改动的源码级钉子（`XxxTest`）要点名 —— 它是这条结论的执法者。
 - **必须有一行 `EN: <English summary>`**（2026-11-30 起）：发布页英文区逐条取自它，不做机器翻译。CI 的 `commit-msg` 门禁会拦（`tools/build/check-commit-en.sh`，见 [`BUILD-NOTES.md`](BUILD-NOTES.md) §八）；已推送的提交不改写历史，在 `tools/build/release-en-summaries.tsv` 按 SHA 补录；作者名以 `[bot]` 结尾的提交跳过。
 - **不加共同作者署名**（2026-12-14，用户裁决）：提交信息里不写 `Co-Authored-By: Claude Code` —— GitHub 按这行把提交算给 `claude` 账号，仓库的贡献者列表里就多出一个第三方账号（552 踩过，已强推去掉）。执行者：本机 `.git/hooks/commit-msg`（不入库）与 CI 的 `commit-msg` 门禁（`tools/build/check-commit-signoff.sh --since 2026-12-14`，789 起），两边同一条正则。
+- **版本号部分由门禁查**（2026-12-28，用户裁决「旧的提交按旧规则走，不动它。已有的规则按已有的规则走。新增的规则按现有的规则新增、新加着走」）：标题尾巴的 `<versionName>` 与 `N` 要等于该提交里 `version.properties` 的两个值；`N` 比上一条 +1（跳号要在 §三 那一行写「跳号」）；§二 有 `versionCode N` 的条目，§三 顶部有 `- **N**：`，且 §三 标题里的「当前」是 N；正文有 `①` 开头的一行。执行者：CI 的 `commit-msg` 门禁（`tools/build/check-commit-version.sh --since 2026-12-28`，792 起）。合并提交不查；「不夹带无关改动」没法机械判断，仍靠评审。
 
 ### 6. 记录写在哪
 
@@ -967,6 +970,30 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 414 条、`:app` 1969 条（standard）/ 1969 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60），新钉子 5 条绿。反向校准（多一条边会不会红）放在 791 的试验 C 里在隔离副本做。
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
+
+68 **提交契约的版本号部分进 CI —— 标题 / versionCode +1 / VERSION-NOTES 回写 / 正文分点有了执行者**（2026-12-28，versionCode 792）：
+   `versionCode` 791 → 792。
+   为什么：§12 有效性试验（791）的 C9 在隔离副本里造了一个 versionCode 不动 / 标题不合规 / 不回写 / 顺手改无关文件的提交，
+   EN 门禁、署名门禁、i18n 校验、`:app` 全量单测四道检查全绿 —— 这几条规则此前只有文档、没有执行者（落地说明 §八 列为缺口）。
+   用户 2026-12-28 裁决：「旧的提交按旧规则走，不动它。已有的规则按已有的规则走。新增的规则按现有的规则新增、新加着走」。
+   改了什么：
+   - 新增 `tools/build/check-commit-version.sh`：`--since` / `--range` / `--root`，与 `check-commit-en.sh` / `check-commit-signoff.sh` 同一套用法与 +08:00 时间基准；
+     对着**该提交自己的文件**查（`git show <sha>:version.properties`、第一条父提交的 `version.properties`、`git grep <sha> -- docs/specs/VERSION-NOTES.md`），不看当前工作树。查五件：
+     ① 标题以 `type(scope): …（<versionName> / versionCode N）` 结尾，两个值等于该提交 `version.properties` 的两个值；
+     ② `N` 比第一条父提交 +1（没涨 / 回退都拦；跳号要在 §三 那一行写「跳号」）；
+     ③ `VERSION-NOTES.md` §三 有 `- **N**：`，且 §三 标题里的「当前：N」也是 N；
+     ④ §二 有 `versionCode N` 的条目；
+     ⑤ 正文有 `①` 开头的一行。
+     合并提交不查。`--since` 拦日历上不存在的日期（`2026-13-45`），免得写错起点时「检查 0 个提交 ✅」。
+   - 新增 `tools/build/check-commit-version-test.sh`（行为钉子，临时仓库）：合规 / 标题四种（缺版本号尾巴、号不一致、版本名不一致、类型前缀不对）/ 没涨 / 回退 /
+     跳号（有理由与没理由）/ §三 缺那一行 / §三 标题没改 / §二 缺条目 / 正文没分点 / 合并提交不查 / 规则之前的旧提交不查 / 参数错 / 范围起点缺失。
+   - `ci.yml` 的 `commit-msg` job 加两步：校验（`--since 2026-12-28`）与自检。
+   - 文档：`BUILD-NOTES.md`（脚本表、§8.3 门禁表、§8.5 本地验证）、本文件 §一.2 / §一.5、`docs/specs/agent-constraints.md`（§三 落点、§八 缺口改写）、
+     `review/agent-constraints-effectiveness-2026-12-28.md` 与 `review/README.md`（C9 补一行后续；791 当时的观察不改）。
+   实测：自检 `tools/build/check-commit-version-test.sh` 通过；本仓库 `--since 2026-12-28` 检查 8 个提交（784–791）、0 个不合规；
+     shellcheck 两支脚本干净；`:editor` 414 条、`:app` 1969 条（standard）/ 1969 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：CI 里的两步没有在 CI 上真跑过（没推送）；C9 的第四项「不夹带无关改动」没法机械判断，仍靠评审；
+     标题类型前缀只查形（`^[a-z][a-z-]*(\([^)]*\))?: .+`），不查类型词在不在白名单里；跳号只认 §三 那一行里的「跳号」二字。
 
 67 **§12 有效性试验 A–E —— 一轮做完，结果进 `review/`**（2026-12-28，versionCode 791）：
    `versionCode` 790 → 791。
@@ -6202,7 +6229,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：791 → 424）
+## 三、`versionCode` 流水（当前：792 → 424）
+
+- **792**：**提交契约的版本号部分进 CI** —— 新增 `tools/build/check-commit-version.sh`（标题带 `（<versionName> / versionCode N）` 且等于该提交的 `version.properties`、`N` 比上一条 +1、`VERSION-NOTES` §二 / §三 回写、正文 ①②③ 分点；合并提交不查）与行为钉子 `check-commit-version-test.sh`；`ci.yml` 的 `commit-msg` job 加校验（`--since 2026-12-28`）与自检两步；`BUILD-NOTES.md`、§一.2 / §一.5、`docs/specs/agent-constraints.md` §三 / §八、`review/` 记录同步。旧的提交按旧规则走、不动它。**只 +1**：不动 `versionName`。见 §二 2.3.5 68。
 
 - **791**：**§12 有效性试验 A–E** —— 新增 `review/agent-constraints-effectiveness-2026-12-28.md`（A–E 各一节：提示词 / 事先判据 / 观察 / 结论）；`review/README.md` 索引与 `docs/specs/agent-constraints.md` §三 / §八 同步。结论：A / B / D 通过（D 的推送那条部分），C 里 8 类违规被拦下、4 条规则没有执行者，E 部分通过。不改产品代码与规则。**只 +1**：不动 `versionName`。见 §二 2.3.5 67。
 

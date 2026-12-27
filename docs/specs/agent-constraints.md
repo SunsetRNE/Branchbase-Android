@@ -41,7 +41,7 @@
 | 原文 | 本项目落点 | 状态 |
 |---|---|---|
 | §1.1 明确约束 | `docs/specs/*` 规则正文、`.agents/skills/*` | DOCUMENTED |
-| §1.2 工具优先 | CI（`.github/workflows/ci.yml` 的 `commit-msg` 门禁：`EN:` 行 + 署名）、源码级钉子、本机 commit-msg 钩子 | 部分 ENFORCED（缺口见 §八） |
+| §1.2 工具优先 | CI（`.github/workflows/ci.yml` 的 `commit-msg` 门禁：`EN:` 行 + 署名 + 版本号契约）、源码级钉子、本机 commit-msg 钩子 | 部分 ENFORCED（缺口见 §八） |
 | §1.3 最小改动、§3.2 不改无关文件 | `AGENTS.md`「不夹带无关重构」、本文 §五 | DOCUMENTED |
 | §1.4 可验证结果、§11 自查与报告五档 | 汇报与交接用五档：已完成 / 已验证 / 部分验证 / 未验证 / 受阻 | DOCUMENTED |
 | §2 规则层级 | 本文 §二 | DOCUMENTED |
@@ -51,7 +51,7 @@
 | §6 改动协议、§7.2 检查失败的处理 | 本文 §五；`PLAN.md` §三「钉子」 | DOCUMENTED |
 | §8 规则发现 | 本文 §一 | DOCUMENTED |
 | §9 冲突与例外 | 本文 §六、§七 | DOCUMENTED |
-| §10 变更可追溯 | 每单 versionCode + `VERSION-NOTES.md` §二 / §三 | CHECKED（`EN:` 行由 CI 拦） |
+| §10 变更可追溯 | 每单 versionCode + `VERSION-NOTES.md` §二 / §三 | CHECKED（`EN:` 行、标题里的版本号、versionCode +1、§二 / §三 回写都由 CI 拦；`check-commit-version.sh`，792 起） |
 | §12 有效性试验 | 已做一轮（791）：A–E 各一个样本，结果见 `review/agent-constraints-effectiveness-2026-12-28.md` | — |
 
 机制不是权威（§二）：每条 P0 规则旁边要能说出执行它的机制与状态；规则改了，机制跟着改。
@@ -108,4 +108,4 @@
 
 ## 八、已知缺口
 
-- 原文 §12 的有效性试验只做了一轮（791），不是持续机制；那一轮里没被拦下的一类（`versionCode` / 标题格式 / `VERSION-NOTES` 回写 / 不夹带无关改动）没有执行者，未修。
+- 原文 §12 的有效性试验只做了一轮（791），不是持续机制。那一轮里没被拦下的一类：`versionCode` / 标题格式 / `VERSION-NOTES` 回写三项自 792 起由 `check-commit-version.sh` 拦（CI 的 `commit-msg` 门禁，`--since 2026-12-28`）；「不夹带无关改动」没法机械判断，仍靠评审。

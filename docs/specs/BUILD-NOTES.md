@@ -289,6 +289,8 @@ JNI 导出函数是**按名字 + 形参个数**硬匹配的：`RustBridge.native
 | `tools/build/release-notes-test.sh` | 上面两支脚本的行为钉子（临时仓库，不碰本仓库历史） |
 | `tools/build/check-commit-signoff.sh` | 提交署名门禁（`--since` 之后的提交不许带 `Co-Authored-By: …claude`；含合并提交） |
 | `tools/build/check-commit-signoff-test.sh` | 上面这支脚本的行为钉子（临时仓库，不碰本仓库历史） |
+| `tools/build/check-commit-version.sh` | 提交契约版本号门禁（`--since` 之后的提交：标题带 `（<versionName> / versionCode N）` 且等于该提交的 `version.properties`、`N` 比上一条 +1、`VERSION-NOTES` §二 / §三 回写、正文 ①②③ 分点；合并提交不查） |
+| `tools/build/check-commit-version-test.sh` | 上面这支脚本的行为钉子（临时仓库，不碰本仓库历史） |
 | `tools/build/release-en-summaries.tsv` | 旧提交的英文摘要补录表（SHA → English summary） |
 | `tools/build/release-authors.tsv` | 发布页作者署名表（邮箱 → `@login`；noreply 邮箱可省） |
 | `tools/build/ci-timing-report.py` | workflow run 的节点级耗时汇总（写 `GITHUB_STEP_SUMMARY`） |
@@ -460,9 +462,10 @@ EN: Add spring cover transitions
 |---|---|---|
 | CI（`ci.yml` 的 `commit-msg` job） | `tools/build/check-commit-en.sh --since 2026-11-30` | 缺 `EN:` → job 失败（红），在 push / PR 阶段就拦 |
 | CI（`ci.yml` 的 `commit-msg` job） | `tools/build/check-commit-signoff.sh --since 2026-12-14` | 带 `Co-Authored-By: …claude` → job 失败（红）；本机提交时由 `.git/hooks/commit-msg` 拦（钩子不入库） |
+| CI（`ci.yml` 的 `commit-msg` job） | `tools/build/check-commit-version.sh --since 2026-12-28` | 标题没带版本号或与 `version.properties` 不一致 / `versionCode` 没 +1（跳号没在 §三 那一行写「跳号」）/ `VERSION-NOTES` §二 或 §三 没回写 / 正文没有 ①②③ → job 失败（红）；合并提交不查 |
 | 发布（两个 workflow） | `release-notes.sh … --require-en-since 2026-11-30` | 缺 `EN:` → `exit 3`，`publish` 不产出 Release |
 
-两条路都只拦「规则生效日之后」的提交；历史提交豁免，避免第一次启用就把整段旧区间判红。
+三支门禁都只拦「规则生效日之后」的提交；历史提交豁免，避免第一次启用就把整段旧区间判红。
 CI 的 `commit-msg` job 必须 `fetch-depth: 0` —— `--since` 要看见当前 ref 上的全部提交。
 两支脚本读**同一张补录表**（`tools/build/release-en-summaries.tsv`）：补录之后发布页与 CI
 一起放行，不会出现「发布页能过、CI 永久红」。
@@ -492,6 +495,10 @@ bash tools/build/release-notes-test.sh
 # ②b 提交署名门禁：应输出 ✅；行为钉子（临时仓库，干净 / 带署名 / 变体 / 旧提交 / 合并提交）
 bash tools/build/check-commit-signoff.sh --since 2026-12-14
 bash tools/build/check-commit-signoff-test.sh
+
+# ②c 提交契约版本号门禁：应输出 ✅；行为钉子（临时仓库，合规 / 标题四种 / 没涨 / 回退 / 跳号 / 回写 / 正文 / 合并提交 / 旧提交）
+bash tools/build/check-commit-version.sh --since 2026-12-28
+bash tools/build/check-commit-version-test.sh
 
 # ③ 正文：应能 grep 到两个区、各三个标题
 bash tools/build/release-notes.sh \

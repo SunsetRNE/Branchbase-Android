@@ -5,7 +5,9 @@ name: CI
 #   1 changes        —— 判定下面两个条件门禁（r8-floor / rust）要不要跑
 #   1 i18n           —— 独立门禁：只解析 XML，几毫秒；失败时后面几条腿直接不启动
 #   1 commit-msg     —— 独立门禁：2026-11-30 起的提交正文必须有 `EN:` 英文摘要（发布页要用）+ 脚本自检；
-#                       2026-12-14 起不许带 `Co-Authored-By: …claude`（署名门禁 + 自检）
+#                       2026-12-14 起不许带 `Co-Authored-By: …claude`（署名门禁 + 自检）；
+#                       2026-12-28 起提交契约的版本号部分要有执行者（标题带版本号 / versionCode +1 /
+#                       VERSION-NOTES 回写 / 正文分点；版本号门禁 + 自检）
 #   1 mod dbg / rel  —— 模块层先编一次（每个 build type 一个节点），int 腿里模块任务直接 UP-TO-DATE
 #   2 int debug      —— debug 变体 Kotlin 编译（只编译），产物打成交接物给 `3 test`
 #   2 int <渠道> ×6  —— 矩阵：release / dev / trial / perfBeta + onnx 的 release / debug 各自一个 job、只编译
@@ -123,6 +125,9 @@ jobs:
   # 等到发版才发现缺一行就晚了（已推送的提交不能改写）。规则见 docs/specs/BUILD-NOTES.md §八。
   # 同一个 job 里还有署名门禁（2026-12-14 起，用户裁决）：提交说明里不许带 `Co-Authored-By: …claude`
   # —— GitHub 会把提交算给 `claude` 账号。本机 commit-msg 钩子拦提交那一刻，这里拦推上来的历史。
+  # 同一个 job 里还有版本号契约门禁（2026-12-28 起，用户裁决「旧的提交按旧规则走，不动它」）：
+  # 标题带（<versionName> / versionCode N）、versionCode 比上一条 +1、VERSION-NOTES §二 / §三 回写、
+  # 正文 ①②③ 分点；合并提交不查，规则生效日之前的提交不查。
   # fetch-depth: 0 是必须的 —— `--since` 要看见当前 ref 上的全部提交，不能只拿 HEAD。
   commit-msg:
     name: 1 commit-msg
@@ -145,6 +150,16 @@ jobs:
       # 规则之前的旧提交 / 合并提交 / 参数错 / 范围起点缺失。用临时 git 仓库跑，不依赖本仓库历史。
       - name: 署名门禁自检
         run: bash tools/build/check-commit-signoff-test.sh
+
+      # 版本号契约门禁：对着每条提交自己的文件查（不是当前工作树）；合并提交不查。
+      - name: 校验提交契约的版本号部分
+        run: bash tools/build/check-commit-version.sh --since 2026-12-28
+
+      # 版本号契约门禁的行为钉子：合规 / 标题四种 / 没涨 / 回退 / 跳号（有理由与没理由）/ §三 缺行 /
+      # §三 标题没改 / §二 缺条目 / 正文没分点 / 合并提交 / 规则之前的旧提交 / 参数错 / 范围起点缺失。
+      # 用临时 git 仓库跑，不依赖本仓库历史。
+      - name: 版本号契约门禁自检
+        run: bash tools/build/check-commit-version-test.sh
 
       # 发布页生成器的行为钉子：双区结构 / EN 抽取 / 缺 EN 失败 / 补录表。
       # 用临时 git 仓库跑，不依赖本仓库历史。
