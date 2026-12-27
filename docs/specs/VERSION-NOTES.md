@@ -954,6 +954,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：CI 里的两步没有在 CI 上真跑过（没推送）；本机钩子与 CI 脚本是两份同一条正则，钩子改了要同步脚本；
      `check-commit-en.sh` 里同样的两处写法（`date … | grep -q` 的 SC2337、只查日期格式）没有动。
 
+66 **模块依赖方向钉子 —— 23 条模块依赖边有了单一真源**（2026-12-28，versionCode 790）：
+   `versionCode` 789 → 790。
+   为什么：`docs/specs/agent-constraints.md` §八 列的缺口 —— 模块依赖方向没有单一真源：`modules-design.md` 开头写「依赖方向一律单向（`:app → :<module>`）」，
+   实际有 11 条模块之间的边（`:translate → :ui-kit` 等），skill 的模块表只列了一部分。用户 2026-12-28 批准这一单。
+   改了什么：
+   - `docs/specs/modules-design.md` 新增 §0.3「模块依赖边（单一真源）」：23 条边逐条列出，每条写一句为什么；开头那句改成「单向、不成环……全部清单见 §0.3」。
+   - 新增 `ModuleDependencyPinTest`（5 条）：表与 13 个模块 `build.gradle.kts` 的 `dependencies` 块里的 `project(":x")` 逐条一致（多一条、少一条、重复一条都红）；
+     不成环、没有模块依赖 `:app`；每条边都写了为什么；文档开头不再出现「一律单向」；skill 指向 §0.3。模块清单从 `settings.gradle.kts` 的 `include` 推导。
+   - `.agents/skills/branchbase-modules/SKILL.md`：依赖边的真源改成 §0.3，本表「依赖谁」一列与 `include` 注释降为说明。
+   - `docs/README.md` 索引行、`docs/specs/agent-constraints.md`（§三 落点、§八 去掉这条缺口）同步。
+   实测：`:editor` 414 条、`:app` 1969 条（standard）/ 1969 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60），新钉子 5 条绿。反向校准（多一条边会不会红）放在 791 的试验 C 里在隔离副本做。
+   已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
+     skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6175,7 +6189,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：789 → 424）
+## 三、`versionCode` 流水（当前：790 → 424）
+
+- **790**：**模块依赖方向钉子** —— `docs/specs/modules-design.md` 新增 §0.3「模块依赖边（单一真源）」23 条（每条写为什么），开头「一律单向（`:app → :<module>`）」改掉；新增 `ModuleDependencyPinTest` 5 条（表与 13 个模块 `build.gradle.kts` 逐条一致、不成环、没有模块依赖 `:app`、每条边有理由、skill 指向 §0.3）；`branchbase-modules` 技能、`docs/README.md`、`docs/specs/agent-constraints.md` §三 / §八 同步。**只 +1**：不动 `versionName`。见 §二 2.3.5 66。
 
 - **789**：**署名检查进 CI** —— 新增 `tools/build/check-commit-signoff.sh`（与本机钩子同一条正则，含合并提交）与行为钉子 `check-commit-signoff-test.sh`；`ci.yml` 的 `commit-msg` job 加校验（`--since 2026-12-14`）与自检两步；`BUILD-NOTES.md`、§一.5、`docs/specs/agent-constraints.md` §三 / §八 同步（§八 去掉「署名规则在 CI 里没有执行者」）。**只 +1**：不动 `versionName`。见 §二 2.3.5 65。
 

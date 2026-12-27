@@ -3,7 +3,7 @@
 # 功能模块设计（模块化实现与已知边界）
 
 Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块：`:translate` / `:downloader` /
-`:imageviewer` / `:editor` / `:joblogs` / `:fonts`。依赖方向一律单向（`:app → :<module>`），
+`:imageviewer` / `:editor` / `:joblogs` / `:fonts`。依赖方向单向、不成环：`:app` 依赖各能力模块，底座模块之间只有向下的边（全部清单见 §0.3），
 模块内不引用任何 App 类型 —— App 只注入「只有它才知道的东西」（凭据、小图标、缓存实现、取数实现）。
 
 每个模块的装配点、关键设计决策与**已知边界**见下。改某个模块之前，先读它那一节的「已知边界」。
@@ -56,6 +56,42 @@ Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块
 - 第 9 条没有先例：现有的是反方向 —— 能力模块缺席时壳给常驻接口传 `null`（lite 的 `TranslateHost` / `ImageHost`）。
 - `:translate` 的界面还在 `:app`（悬浮球），待替换为**三段式侧边工作栏**（正文在
   [`side-rail-design.md`](side-rail-design.md)，指针见 §1）。
+
+### 0.3 模块依赖边（单一真源，versionCode 790 起）
+
+下表是模块之间**允许的依赖边**的全部清单（`依赖方 → 被依赖方`）。`ModuleDependencyPinTest` 把它与各模块
+`build.gradle.kts` 的 `dependencies { … }` 里的 `project(":x")` 逐条核对：多一条、少一条、重复一条都红。
+
+- 「单向」的含义是**不成环**；除 `:app` 外没有模块依赖 `:app`（§0 第 3 条）。
+- 要新增一条边：同时改这张表与 `build.gradle.kts`，表里写一句为什么；只改一处测试会红。
+- 这张表管的是**模块之间**的边；模块对第三方库（Compose / coroutines / coil …）的依赖不在表里。
+- `settings.gradle.kts` 的 `include` 注释、`.agents/skills/branchbase-modules` 的模块表都只是说明，滞后时以本表为准。
+
+| 依赖方 | 被依赖方 | 为什么 |
+|---|---|---|
+| `:app` | `:editor` | 文件页与合并冲突页用编辑器的公开组件（`BranchbaseCodeEditor`） |
+| `:app` | `:translate` | 翻译运行时安装、后端注入与侧栏宿主接线 |
+| `:app` | `:downloader` | 下载服务、凭据与小图标注入 |
+| `:app` | `:imageviewer` | 正文页点图放大 |
+| `:app` | `:joblogs` | Actions 作业日志的取数与缓存注入 |
+| `:app` | `:fonts` | 字体档位接线（语言页的字体卡留在壳） |
+| `:app` | `:theme-api` | 壳直接用主题令牌 |
+| `:app` | `:ui-kit` | 壳直接用共享 UI 底座 |
+| `:app` | `:feature-browse` | 只读浏览页面与注入接口的实现 |
+| `:app` | `:core-json` | `optNonNullString` / 认码 / URL 编码的单一真源 |
+| `:app` | `:messages` | 消息页面与端口实现（网络 / 缓存 / 凭据 / 偏好由壳注入） |
+| `:app` | `:translate-onnx` | 仅 `onnx` flavor（`onnxImplementation`），标准版不带 |
+| `:translate` | `:ui-kit` | 侧边工作栏的翻译宿主段内容用底座容器 |
+| `:translate` | `:theme-api` | 主题令牌 |
+| `:translate-onnx` | `:translate` | 复用翻译模块的接口与约定 |
+| `:imageviewer` | `:ui-kit` | 顶栏用全 App 统一的浮层小卡 |
+| `:ui-kit` | `:theme-api` | 底座用主题令牌 |
+| `:feature-browse` | `:core-json` | `optNonNullString` / 认码 / URL 编码 |
+| `:feature-browse` | `:theme-api` | 主题令牌 |
+| `:feature-browse` | `:ui-kit` | 共享 UI 底座 |
+| `:messages` | `:core-json` | `optNonNullString` / 认码 / 信封解析 |
+| `:messages` | `:theme-api` | 主题令牌 |
+| `:messages` | `:ui-kit` | 共享 UI 底座 |
 
 ---
 

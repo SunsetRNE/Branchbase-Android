@@ -46,7 +46,7 @@
 | §1.4 可验证结果、§11 自查与报告五档 | 汇报与交接用五档：已完成 / 已验证 / 部分验证 / 未验证 / 受阻 | DOCUMENTED |
 | §2 规则层级 | 本文 §二 | DOCUMENTED |
 | §3 文件与目录 | `docs/README.md` 收纳规则与唯一索引 | DOCUMENTED；本文与原文的索引行由钉子核对 |
-| §4 模块边界 | `modules-design.md` §0、`branchbase-modules`；Kotlin `internal` + Gradle 依赖图 | 内部实现不可见 = 编译器 ENFORCED；允许的依赖边 = DOCUMENTED |
+| §4 模块边界 | `modules-design.md` §0 与 §0.3（依赖边表）、`branchbase-modules`；Kotlin `internal` + Gradle 依赖图 | 内部实现不可见 = 编译器 ENFORCED；允许的依赖边 = CHECKED（`ModuleDependencyPinTest`，790 起） |
 | §5 执行与资源 | 「构建只走单槽」「`.so` 只由 CI 编」「主线程不分词」等 | DOCUMENTED（部分有钉子） |
 | §6 改动协议、§7.2 检查失败的处理 | 本文 §五；`PLAN.md` §三「钉子」 | DOCUMENTED |
 | §8 规则发现 | 本文 §一 | DOCUMENTED |
@@ -108,5 +108,4 @@
 
 ## 八、已知缺口
 
-- 模块依赖方向没有单一真源：`modules-design.md` §0 写"一律单向"，实际有模块间的边，skill 只列了一部分。
 - 原文 §12 的有效性试验未做。
