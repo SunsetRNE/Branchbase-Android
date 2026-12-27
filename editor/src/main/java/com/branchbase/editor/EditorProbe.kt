@@ -57,12 +57,14 @@ internal interface EditorProbe {
     /**
      * 一次预绘制：框架在这里把视口外的光标滚进来。
      * [scrollYBefore] / [scrollYAfter] 是框架那一步前后的滚动位置，[stack] 是此刻的调用栈。
+     * [skipped] = 这一步被输入框跳过了（用户已把内容滚离光标，779）。
      */
     fun preDraw(
         scrollYBefore: Int,
         selStart: Int,
         selEnd: Int,
         scrollYAfter: Int,
+        skipped: Boolean,
         stack: Array<StackTraceElement>,
     )
 }
@@ -180,9 +182,11 @@ internal object EditorProbeFormat {
         after: Int,
         selStart: Int,
         selEnd: Int,
+        skipped: Boolean,
         stack: Array<StackTraceElement>,
     ): List<String> = withStack(
-        "$seq\t$uptimeMs\tpreDraw\tscrollY=$before->$after\tsel=$selStart:$selEnd",
+        "$seq\t$uptimeMs\tpreDraw\tscrollY=$before->$after\tsel=$selStart:$selEnd" +
+            if (skipped) "\tskipped=1" else "",
         stack,
     )
 

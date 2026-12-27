@@ -33,6 +33,8 @@ import kotlin.math.max
  *    正式包里全是空操作。
  * 7. **上锁的拖动抬手不挪光标**：框架的 movement method 在抬手时会把光标挪到「视口里看得见的偏移」，
  *    上锁的拖动不走那个分支（[DragAwareMovementMethod]，versionCode 777）。
+ * 8. **滚离光标之后不跟着光标回去**：框架在预绘制 / 布局里会把视口外的光标滚进视口；手指拖动上锁之后
+ *    这条路关掉，光标或文本一变再打开（[caretFollowOpen]，versionCode 779）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -99,6 +101,23 @@ internal class CodeEditText(context: Context) : EditText(context) {
      */
     internal var suppressFrameworkCaretMove: Boolean = false
 
+    /**
+     * 框架「把视口外的光标滚进视口」现在该不该生效（versionCode 779）。
+     *
+     * 手指拖动上锁的那一刻起关掉：用户已经亲手把内容滚离了光标，框架不该再把视口拉回光标那一行。
+     * 光标或文本一变（点按、输入、撤销、跳到某一行……）就重新打开。
+     *
+     * 声明成基本类型：父类构造期间 [onSelectionChanged] / [onTextChanged] 就会被调到，
+     * 那时引用类型的字段还是 null。
+     */
+    private var caretFollowOpen = true
+
+    /** 上锁的拖动正在进行（上锁那一下到抬手 / 取消之间）：这期间框架自己挪的光标不算「光标动了」。 */
+    private var lockedGesture = false
+
+    /** 正在把光标摆回上锁时的位置：这次选区变化是输入框自己做的，不算「光标动了」。 */
+    private var restoringLockedSelection = false
+
     init {
         // 抬手那一下由它决定要不要走框架「把光标挪到视口里」的分支（versionCode 777）
         setMovementMethod(DragAwareMovementMethod())
@@ -112,6 +131,9 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     override fun onSelectionChanged(selStart: Int, selEnd: Int) {
         super.onSelectionChanged(selStart, selEnd)
+        // 光标动了：框架可以再把视口带到光标处（779）。上锁的拖动期间框架自己挪的光标、
+        // 以及抬手时把它摆回去的那一下，都不算
+        if (!lockedGesture && !restoringLockedSelection) caretFollowOpen = true
         EditorProbes.active?.let { probe ->
             val (line, column) = lineAndColumnAt(selEnd)
             probe.selection(selStart, selEnd, line, column, scrollY, Thread.currentThread().stackTrace)
@@ -122,14 +144,22 @@ internal class CodeEditText(context: Context) : EditText(context) {
     }
 
     /**
-     * 框架在预绘制里把视口外的光标滚进来。这里只在外面包一层给探针看：框架那一步走完前后的
-     * 滚动位置都记下来。正式包里与不覆写一样。
+     * 框架在预绘制里把视口外的光标滚进来（`TextView.onPreDraw` → `bringPointIntoView`）。
+     *
+     * - [caretFollowOpen] 为假时整步跳过：用户已经亲手把内容滚离了光标，框架不该把视口拉回光标那一行
+     *   （779 真机：甩动停下约半秒后整篇弹回第一行）。跳过时框架那边「已登记预绘制」的标记还留着，
+     *   等闸门重新打开后的下一帧照常走。
+     * - 正式包里与不覆写一样；调试包里给探针留一个口子：框架那一步走完前后的滚动位置都记下来。
      */
     override fun onPreDraw(): Boolean {
+        if (!caretFollowOpen && layout != null) {
+            EditorProbes.active?.preDraw(scrollY, selectionStart, selectionEnd, scrollY, true, Thread.currentThread().stackTrace)
+            return true
+        }
         val probe = EditorProbes.active ?: return super.onPreDraw()
         val before = scrollY
         val result = super.onPreDraw()
-        probe.preDraw(before, selectionStart, selectionEnd, scrollY, Thread.currentThread().stackTrace)
+        probe.preDraw(before, selectionStart, selectionEnd, scrollY, false, Thread.currentThread().stackTrace)
         return result
     }
 
@@ -142,12 +172,19 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        // 文本变了（输入、撤销、回灌）：框架可以再把视口带到光标处（779）
+        caretFollowOpen = true
         updateBracketHighlight()
         onContentInvalidated?.invoke()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        // 框架可能在这里补一次「把光标滚进视口」（预绘制时排版还定不下来，框架把它记下来留到布局时做）：
+        // 闸门关着就按回原位
+        val beforeX = scrollX
+        val beforeY = scrollY
         super.onLayout(changed, left, top, right, bottom)
+        if (!caretFollowOpen && (scrollX != beforeX || scrollY != beforeY)) scrollTo(beforeX, beforeY)
         // 只通知重画行号栏。这里**不**报「光标动了」：键盘弹出 / 收起也会重新布局，
         // 每次都把横向滚动条拉回光标处，会把用户手动滚到别处看的那一段弹回去。
         onContentInvalidated?.invoke()
@@ -263,7 +300,8 @@ internal class CodeEditText(context: Context) : EditText(context) {
      * 手指拖动越过触摸容差之后，挪动改由 [dragScroll] 自己滚（光标不动）；抬手 / 取消时先让框架收尾，
      * 再看光标有没有被动过，被动过就摆回上锁时的位置（775：摆回排在框架后面 —— 框架要是在抬手
      * 那一下里把光标挪了，排在它前面的摆回会被盖掉；777：上锁的拖动抬手时先让 [DragAwareMovementMethod]
-     * 别走框架那个挪光标的分支，摆回只是兜底）。
+     * 别走框架那个挪光标的分支，摆回只是兜底）。摆回不算「光标动了」：框架跟着光标滚视口那条路
+     * 仍然关着（[caretFollowOpen]，779）。
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val probe = EditorProbes.active
@@ -274,6 +312,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
                 dragGuard.onDown(event.x, event.y, selectionStart, selectionEnd)
+                lockedGesture = false
                 probe?.attach(context, width, height, paddingLeft, paddingTop)
             }
             MotionEvent.ACTION_MOVE -> if (trackingTouch) velocityTracker?.addMovement(event)
@@ -301,7 +340,16 @@ internal class CodeEditText(context: Context) : EditText(context) {
                     suppressFrameworkCaretMove = false
                 }
                 val finish = dragGuard.onFinish(selectionStart, selectionEnd)
-                if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)
+                lockedGesture = false
+                if (finish.restoreStart >= 0) {
+                    // 摆回上锁时的位置是我们自己做的选区变化：别因此把闸门打开（779）
+                    restoringLockedSelection = true
+                    try {
+                        setSelection(finish.restoreStart, finish.restoreEnd)
+                    } finally {
+                        restoringLockedSelection = false
+                    }
+                }
                 true
             }
             else -> super.onTouchEvent(event)
@@ -335,6 +383,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
      *
      * 上锁的那一下要 [cancelLongPress]：之后的挪动框架收不到了，长按得取消。它顺带让 `Editor.onTouchUpEvent`
      * 在抬手时不走，但抬手挪光标的其实是 movement method 的抬手分支 —— 那一支在 777 里拦。
+     * 上锁的同时关掉框架「把光标滚进视口」那条路（[caretFollowOpen]，779）。
      */
     private fun dragScroll(event: MotionEvent): Boolean {
         val move = dragGuard.onMove(
@@ -356,7 +405,12 @@ internal class CodeEditText(context: Context) : EditText(context) {
         return when (move) {
             is EditorDragGuard.Move.Forward -> super.onTouchEvent(event)
             is EditorDragGuard.Move.Scroll -> {
-                if (move.first) cancelLongPress()
+                if (move.first) {
+                    cancelLongPress()
+                    // 上锁：用户亲手把内容滚离了光标，从这一刻起框架别再把视口拉回光标那一行（779）
+                    lockedGesture = true
+                    caretFollowOpen = false
+                }
                 scrollTo(0, (scrollY + move.dy.toInt()).coerceIn(0, maxScrollY()))
                 true
             }

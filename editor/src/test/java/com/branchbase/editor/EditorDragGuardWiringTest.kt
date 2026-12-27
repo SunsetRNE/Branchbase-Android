@@ -36,7 +36,8 @@ class EditorDragGuardWiringTest {
             "(event.metaState and KeyEvent.META_SHIFT_ON) != 0,",
             // 没上锁照常交给框架；上锁的那一下先取消长按（之后的挪动框架收不到了）
             "is EditorDragGuard.Move.Forward -> super.onTouchEvent(event)",
-            "if (move.first) cancelLongPress()",
+            "if (move.first) {",
+            "cancelLongPress()",
             // 自己滚：只动纵向，夹在可滚范围内
             "scrollTo(0, (scrollY + move.dy.toInt()).coerceIn(0, maxScrollY()))",
         ).forEach { assertTrue("CodeEditText 缺 $it", text.contains(it)) }
@@ -47,7 +48,8 @@ class EditorDragGuardWiringTest {
         val text = source("CodeEditText.kt")
         listOf(
             "val finish = dragGuard.onFinish(selectionStart, selectionEnd)",
-            "if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)",
+            "if (finish.restoreStart >= 0) {",
+            "setSelection(finish.restoreStart, finish.restoreEnd)",
         ).forEach { assertTrue("CodeEditText 缺 $it", text.contains(it)) }
         // 抬手 / 取消那一支里，框架收尾必须排在摆回前面：排在后面的话，框架在抬手那一下里挪的光标会把摆回盖掉
         val branch = text.substringAfterLast("MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {")

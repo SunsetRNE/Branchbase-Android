@@ -82,8 +82,12 @@ class EditorProbeFormatTest {
         assertEquals("10\t1316\tscroll\tfrom=2100\tto=2200", scroll.first())
         assertEquals(tail, scroll[1])
 
-        val pre = EditorProbeFormat.preDrawLines(11, 1333, 2200, 2250, 200, 200, stack)
+        val pre = EditorProbeFormat.preDrawLines(11, 1333, 2200, 2250, 200, 200, false, stack)
         assertEquals("11\t1333\tpreDraw\tscrollY=2200->2250\tsel=200:200", pre.first())
         assertEquals(tail, pre[1])
+
+        // 被输入框跳过的那一步（用户已把内容滚离光标，779）要看得出来
+        val skipped = EditorProbeFormat.preDrawLines(12, 1350, 2200, 2200, 0, 0, true, stack)
+        assertEquals("12\t1350\tpreDraw\tscrollY=2200->2200\tsel=0:0\tskipped=1", skipped.first())
     }
 }

@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * 落到 `<外部 files 目录>/editor-probe/touch.log`（外部目录不可用时落到应用私有目录）：
  * 每次触摸一行；每次选区变化一行并带调用栈；抬手后 [WINDOW_MS] 毫秒内的每次滚动、每次预绘制
- * 各一行并带调用栈（甩动惯性与框架「把光标滚进视口」都发生在这段时间里）。
+ * 各一行并带调用栈（甩动惯性与框架「把光标滚进视口」都发生在这段时间里）；框架「把光标滚进视口」
+ * 造成的滚动不管什么时候都记（779：真机上它发生在甩动停下约半秒之后，落在窗口外面）。
  *
  * 写盘排在一条后台线程上，主线程只把排好版的行塞进队列：诊断不能反过来把拖动卡顿掉。
  * 旧日志超过 [MAX_BYTES] 就清掉重写；写满 [MAX_LINES] 行后不再写。
@@ -41,8 +42,10 @@ internal class DebugEditorProbe : EditorProbe {
             val file = File(dir, "touch.log")
             if (file.length() > MAX_BYTES) file.delete()
             val out = FileWriter(file, true)
+            // 每个进程写一行抬头：同一次打开编辑器里的记录都排在它后面
             out.write(
-                "# editor-probe 775 pkg=${context.packageName} sdk=${Build.VERSION.SDK_INT}" +
+                "# editor-probe $VERSION pkg=${context.packageName} sdk=${Build.VERSION.SDK_INT}" +
+                    " uptime=${SystemClock.uptimeMillis()}" +
                     " w=$width h=$height padLeft=$paddingLeft padTop=$paddingTop\n",
             )
             out.flush()
@@ -104,7 +107,9 @@ internal class DebugEditorProbe : EditorProbe {
     }
 
     override fun scrolled(scrollY: Int, oldScrollY: Int, stack: Array<StackTraceElement>) {
-        if (!inWindow()) return
+        // 框架「把光标滚进视口」的那几下不管什么时候都记：上锁的拖动之后不该再出现（779）
+        val caretFollow = stack.any { it.className == "android.widget.TextView" && it.methodName == "bringPointIntoView" }
+        if (!caretFollow && !inWindow()) return
         offerAll(EditorProbeFormat.scrollLines(seq.incrementAndGet(), SystemClock.uptimeMillis(), oldScrollY, scrollY, stack))
     }
 
@@ -113,13 +118,14 @@ internal class DebugEditorProbe : EditorProbe {
         selStart: Int,
         selEnd: Int,
         scrollYAfter: Int,
+        skipped: Boolean,
         stack: Array<StackTraceElement>,
     ) {
         if (!inWindow()) return
         offerAll(
             EditorProbeFormat.preDrawLines(
                 seq.incrementAndGet(), SystemClock.uptimeMillis(),
-                scrollYBefore, scrollYAfter, selStart, selEnd, stack,
+                scrollYBefore, scrollYAfter, selStart, selEnd, skipped, stack,
             ),
         )
     }
@@ -160,6 +166,8 @@ internal class DebugEditorProbe : EditorProbe {
     }
 
     private companion object {
+        /** 抬头里的版本号：日志排版或口径变了就加一。 */
+        const val VERSION = 779
         const val WINDOW_MS = 600L
         const val WINDOW_LINES = 80
         const val MAX_BYTES = 1L shl 20

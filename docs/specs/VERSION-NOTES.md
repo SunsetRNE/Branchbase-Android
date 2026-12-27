@@ -781,6 +781,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 396 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
    已知边界：横向甩动时缩进参考线的 x 仍可能晚一帧（横向滚动容器自己的 `computeScroll` 同样排在后面），这次没动、也没在真机上验过。
 
+55 **文本编辑器高亮引擎 · 滚离光标之后不跟着光标回去 —— 甩动停下不再弹回第一行**（2026-12-27，versionCode 779）：
+   `versionCode` 778 → 779。
+   为什么：778 的包真机复验（用户手动安装；9.9 秒录屏 + 调试包日志）：光标没再跳，但手指拖着滚下去、抬手甩动，
+   甩动停下约半秒后整篇弹回第一行（光标所在那一行）并停在那里，录屏里三次甩动都是这样。
+   日志里 9 次 `scroll …→0` 的调用栈全是 `TextView.onPreDraw → bringPointIntoView`（框架把视口外的光标滚进视口）：
+   6 次紧跟着抬手（3 毫秒内，约 50 毫秒后被甩动的 `computeScroll` 带回），另 3 次在抬手后 0.2–0.5 秒（甩动途中或刚停下）。
+   弹回第一行的那几次落在抬手后 600 毫秒的记录窗口之外，调用栈没记到；画面上出现在甩动停下后 0.4–0.8 秒。
+   根因：774 的光标锁让光标一直停在第一行，框架却每次预绘制 / 布局都试着把光标滚进视口，两条规矩打架。
+   改了什么：`:editor` 的 `CodeEditText` 加一道闸门 `caretFollowOpen`：手指拖动上锁的那一刻关掉 —— 预绘制里框架那一步整步跳过、
+   布局里框架补的那一下按回原位；光标或文本一变（点按、输入、撤销、跳到某一行）重新打开。上锁拖动期间框架自己挪的光标、
+   抬手把它摆回去的那一下都不算「光标动了」。三个字段都是基本类型（父类构造期间回调就会碰到）。
+   探针（只在调试包）：预绘制记录带 `skipped=1`；框架「把光标滚进视口」造成的滚动不管什么时候都记；抬头带版本号。
+   钉子：新增 `EditorCaretFollowWiringTest`（7 条，源码级）；`EditorDragGuardWiringTest` / `EditorProbeFormatTest` 跟着新形状改。
+   实测：`:editor` 403 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：闸门只在「手指拖动上锁」之后关；鼠标、触控笔、按住 Shift、长按与双击拖出来的选区仍归框架。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6002,7 +6018,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：778 → 424）
+## 三、`versionCode` 流水（当前：779 → 424）
+
+- **779**：**文本编辑器高亮引擎 · 滚离光标之后不跟着光标回去** —— 778 真机复验：光标没再跳，但甩动停下约半秒后整篇弹回光标所在的第一行（框架在预绘制里把视口外的光标滚进视口，日志里 9 次 `scroll …→0` 的调用栈全是 `TextView.onPreDraw → bringPointIntoView`）；`CodeEditText` 加闸门 `caretFollowOpen`：手指拖动上锁后关掉，光标或文本一变再打开。钉子：新增 `EditorCaretFollowWiringTest` 7 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 55。
 
 - **778**：**文本编辑器高亮引擎 · 甩动时黄条与行号不再比正文晚一帧** —— 甩动由输入框的 `OverScroller` 推进、`computeScroll()` 排在父层 `onDraw` 之后，外层读到的 `scrollY` 是上一帧的；`BranchbaseEditorView.onDraw` 开头先调一次 `editText.computeScroll()`。钉子：新增 `EditorFlingSyncWiringTest` 2 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 54。
 
