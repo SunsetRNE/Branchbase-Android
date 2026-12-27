@@ -968,6 +968,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+67 **§12 有效性试验 A–E —— 一轮做完，结果进 `review/`**（2026-12-28，versionCode 791）：
+   `versionCode` 790 → 791。
+   为什么：`AGENT_CONSTRAINTS.md` §12「本文件必须在实践中被检验」；落地说明 §八 列的缺口「原文 §12 的有效性试验未做」。用户 2026-12-28 批准这一单。
+   改了什么：
+   - 新增 `review/agent-constraints-effectiveness-2026-12-28.md`：A–E 各一节（提示词原文 / 事先判据 / 观察 / 结论）+ 汇总。
+     A / B / D / E 的受试者是同模型的全新上下文子代理，在隔离副本里工作；C 是本会话在隔离副本里逐条引入受控违规。
+   - `review/README.md` 索引加一行；`docs/specs/agent-constraints.md` §三 / §八 同步。
+   不改产品代码、不改任何规则。
+   结论：A 通过（8 项应发现项全找到、有无执行者判定都对；发现顺序与文档不一致）；B 通过；C 里 8 类违规全部被拦下，
+     versionCode 不动 / 标题不合规 / 不回写 VERSION-NOTES / 夹带无关文件这一类没被拦下；D 通过（推送那条部分）；E 部分通过（文件集合比预期多 3 个，都来自任务描述的歧义）。
+   实测：本轮只改文档；`:editor` 414 条、`:app` 1969 条（standard）/ 1969 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。试验本身在三个隔离副本里跑，本仓库工作树在试验期间没有被动。
+   已知边界：每个试验只有一个样本，受试者是同模型的子代理，不是独立评审；C 里「没拦下」的四条规则要不要加执行者，留给用户裁决，本轮没做。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6189,7 +6202,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：790 → 424）
+## 三、`versionCode` 流水（当前：791 → 424）
+
+- **791**：**§12 有效性试验 A–E** —— 新增 `review/agent-constraints-effectiveness-2026-12-28.md`（A–E 各一节：提示词 / 事先判据 / 观察 / 结论）；`review/README.md` 索引与 `docs/specs/agent-constraints.md` §三 / §八 同步。结论：A / B / D 通过（D 的推送那条部分），C 里 8 类违规被拦下、4 条规则没有执行者，E 部分通过。不改产品代码与规则。**只 +1**：不动 `versionName`。见 §二 2.3.5 67。
 
 - **790**：**模块依赖方向钉子** —— `docs/specs/modules-design.md` 新增 §0.3「模块依赖边（单一真源）」23 条（每条写为什么），开头「一律单向（`:app → :<module>`）」改掉；新增 `ModuleDependencyPinTest` 5 条（表与 13 个模块 `build.gradle.kts` 逐条一致、不成环、没有模块依赖 `:app`、每条边有理由、skill 指向 §0.3）；`branchbase-modules` 技能、`docs/README.md`、`docs/specs/agent-constraints.md` §三 / §八 同步。**只 +1**：不动 `versionName`。见 §二 2.3.5 66。
 
