@@ -1,11 +1,12 @@
 package com.branchbase.editor
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 语法高亮接线的钉子（versionCode 773，源码级）。
+ * 语法高亮接线的钉子（versionCode 773；780 起分词在后台，源码级）。
  *
  * 少接一处界面不报错：颜色不出来、滚一下颜色错位、或者切文件后上一份的颜色还挂着 ——
  * 这些只有真机肉眼能看出来，JVM 单测里没有 Android 运行时，所以按源码钉（套路同 `EditorCursorWiringTest`）。
@@ -66,15 +67,91 @@ class EditorHighlightWiringTest {
                 .containsMatchIn(view),
         )
         assertTrue(
-            "分词出错退回无高亮，不让异常带走页面",
-            Regex("""session\.highlight\([\s\S]{0,260}?catch \(t: Throwable\)[\s\S]{0,80}?disableHighlight\(\)""")
+            "并回结果出错退回无高亮，不让异常带走页面",
+            Regex("""session\.integrate\(result\)[\s\S]{0,120}?catch \(t: Throwable\)[\s\S]{0,80}?disableHighlight\(\)""")
                 .containsMatchIn(view),
         )
         assertTrue(
+            "后台分词自己报的错误也退回无高亮",
+            Regex("""if \(result\.error != null\) \{[\s\S]{0,80}?disableHighlight\(\)""").containsMatchIn(view),
+        )
+        assertTrue(
             "加载失败按不高亮处理",
-            Regex("""val session = syntax\?\.let \{ EditorHighlightSession\(it, theme\) \} \?: return@post""")
+            Regex("""val session = syntax\?\.let \{ EditorHighlightSession\(theme\) \} \?: return@post""")
                 .containsMatchIn(view),
         )
+    }
+
+    @Test
+    fun `分词在后台线程算，一次只飞一批`() {
+        val view = source("BranchbaseEditorView.kt")
+        listOf(
+            "private val highlightTokenizeExecutor = Executors.newSingleThreadExecutor",
+            "highlightTokenizeExecutor.execute {",
+            "worker.run(batch, HIGHLIGHT_BATCH_BUDGET_NANOS, cancelled, beat)",
+            "post { onHighlightBatch(session, generation, result) }",
+            "if (highlightInFlight) return",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }
+        assertFalse("主线程上不应再直接分词", view.contains("session.highlight("))
+    }
+
+    @Test
+    fun `换语种、改文本、释放都会取消后台的活`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "后台每算一行之前对一次「还是不是这一批」",
+            view.contains("val cancelled = { released || highlightGeneration != generation }"),
+        )
+        assertTrue(
+            "过期的结果不并进会话",
+            view.contains("if (generation == highlightGeneration && highlightSession === session) {"),
+        )
+        val apply = view.substringAfter("fun applyHighlight(").substringBefore("private fun rethemeHighlight")
+        assertTrue("换语种要作废手上的活", apply.contains("highlightGeneration++"))
+        val changed = view.substringAfter("private fun onHighlightTextChanged").substringBefore("private fun shiftHighlightGroups")
+        assertTrue("文本变了要作废手上的活", changed.contains("highlightGeneration++"))
+        val release = view.substringAfter("fun release()").substringBefore("// ───────────────────── 对外：撤销 / 重做")
+        listOf(
+            "highlightGeneration++",
+            "highlightTokenizeExecutor.shutdownNow()",
+            "removeCallbacks(highlightWatchdog)",
+        ).forEach { assertTrue("release 缺 $it", release.contains(it)) }
+    }
+
+    @Test
+    fun `看门狗盯着后台心跳，卡死就整页退回无高亮`() {
+        val view = source("BranchbaseEditorView.kt")
+        listOf(
+            "private val highlightBeat = AtomicLong(0L)",
+            "val beat = { highlightBeat.set(System.nanoTime()) }",
+            "postDelayed(highlightWatchdog, HIGHLIGHT_WATCHDOG_MS)",
+            "if (System.nanoTime() - highlightBeat.get() > HIGHLIGHT_STALL_NANOS) {",
+            "highlightHung = true",
+            "highlightTokenizeExecutor.shutdownNow()",
+            "const val HIGHLIGHT_STALL_NANOS",
+        ).forEach { assertTrue("BranchbaseEditorView 缺 $it", view.contains(it)) }
+        val watchdog = view.substringAfter("private val highlightWatchdog = Runnable {").substringBefore("/** 文本正在变")
+        assertTrue("卡死之后要退回无高亮", watchdog.contains("disableHighlight()"))
+        assertTrue(
+            "卡死过就不再派活",
+            Regex("""if \(highlightStale \|\| released \|\| highlightHung\) return""").containsMatchIn(view),
+        )
+    }
+
+    @Test
+    fun `只给可见行附近挂 span，更远的行只预取 token`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "挂 span 的范围之外再多算一些行的 token",
+            view.contains("val wideFirst = max(0, nearFirst - HIGHLIGHT_PREFETCH_LINES)"),
+        )
+        assertTrue(
+            "手头算好的先挂上",
+            view.contains("applyHighlightWindow(session, text, session.window(wideFirst, wideLast), nearFirst, nearLast)"),
+        )
+        val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun scheduleHighlightWatchdog")
+        assertTrue("滚出挂 span 范围的行摘掉", apply.contains("if (entry.key in nearFirst..nearLast) continue"))
+        assertTrue("只挂范围内的行", apply.contains("for (line in max(ready.first, nearFirst)..min(ready.last, nearLast))"))
     }
 
     @Test

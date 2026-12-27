@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 高亮会话（versionCode 773）：一份正文 + 一个语法 → 某几行的 token。
+ * 高亮会话（versionCode 773；780 起分词挪到后台）：一份正文 + 某几行的 token。
  *
  * 分词器是一行一行往下算的：第 N 行要接着第 N−1 行留下的状态。直接「要哪几行算哪几行」做不到，
  * 会话替调用方把中间那段补上，并记住算过的结果：
@@ -14,19 +14,19 @@ import kotlin.math.min
  * - **token 缓存**：只留最近问过的那一段窗口附近的行（不整篇留）；
  * - **改动后重算到收敛**：正文变了只从改动所在的行起重算；算到某一行发现它的行末状态与改动前
  *   同一行的状态「是同一个」，后面那些行就不用再算了（它们的正文没动、起始状态也没变，结果必然一样）。
- *   打字时绝大多数改动只影响当前这一行；
- * - **时间预算**：一次 [highlight] 最多算到 [deadline]，算不完就返回 `complete = false`，调用方过一会儿再来。
- *   跳进一个大文件时不会把主线程卡死 —— 颜色是慢慢补上的。
+ *   打字时绝大多数改动只影响当前这一行。
  *
- * 只在主线程上用（读的是调用方那份可编辑文本，不另存一份）。
+ * 分词本身不在这里算（780）：会话只管「账」，一行一行攒成一批交给后台（[nextBatch]），
+ * 后台算完把状态与 token 带回来（[EditorHighlightWorker.run]），再由会话并进去（[integrate]）。
+ * 任何时刻 [window] 都能给出「手头已经算好的是哪几行」—— 颜色是慢慢补上的，主线程不卡。
+ *
+ * 只在主线程上用（读的是调用方那份可编辑文本，不另存一份）；交给后台的各行正文是另拷的字符串。
  * 出过错由调用方兜：这个类里的方法不自己吞异常。
  */
-internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) {
+internal class EditorHighlightSession(theme: EditorTheme) {
 
     /** 主题：明暗切换时调用方换掉它，token 缓存不用动。 */
     var theme: EditorTheme = theme
-
-    private val tokenizer = EditorTokenizer(syntax)
 
     /** 正文：调用方那份可编辑文本（它的 `indexOf` 会按 span 逐段拷贝，这里只按字符读）。 */
     private var text: CharSequence = ""
@@ -49,6 +49,9 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
 
     /** 上一次改动；还没收敛。 */
     private var pendingEdit: PendingEdit? = null
+
+    /** 改动之后还没派过批：下一批只带一行（打字时改动通常就落在那一行里，带多了是白算）。 */
+    private var editProbe = false
 
     private class PendingEdit(
         val start: Int,
@@ -73,13 +76,14 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
         computed = 0
         tokens.clear()
         pendingEdit = null
+        editProbe = false
     }
 
     /**
      * 正文变了：[start] 处删掉 [removed] 个字符、插入 [inserted] 个字符；删掉 / 插入的文本里各有几个换行符一并给。
      * [text] 是变化之后的那份正文。
      *
-     * 改动点之前的行起点、状态、token 全部照旧；之后的先作废，等 [highlight] 再算。
+     * 改动点之前的行起点、状态、token 全部照旧；之后的先作废，等下一批再算。
      */
     fun onTextChanged(
         text: CharSequence,
@@ -109,6 +113,7 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
         computed = min(computed, line)
         tokens.keys.filter { it >= line }.forEach { tokens.remove(it) }
         pendingEdit = edit
+        editProbe = true
     }
 
     /** [offset] 所在的逻辑行（0 起）。 */
@@ -128,12 +133,89 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
     }
 
     /**
-     * 要第 [firstLine]..[lastLine] 行（都从 0 起，含两端）的 token。
+     * 要第 [firstLine]..[lastLine] 行（都从 0 起，含两端）的 token：攒出**下一批**交给后台分词的活。
      *
-     * 返回的窗口里 [EditorHighlightWindow.ready] 是**已经算好**的行：算到 [deadline]（`System.nanoTime()` 口径）
-     * 还没算完就是 `complete = false`，一行都没算好时 `ready` 是 null —— 调用方该过一会儿再来。
+     * - 行末状态还没算到 [lastLine]：从「已算到的那一行」接着往下攒（[EditorHighlightBatch.advance] 为真，
+     *   算回来的状态要并进会话）；
+     * - 状态都算到了、只是窗口里有哪几行的 token 被清掉了：从那一行起攒一段（状态现成，只要 token）。
+     *
+     * 一批最多 [maxLines] 行；改动之后的第一批只带一行（见 [editProbe]）。返回 null = 这个窗口手头已经全算好了。
      */
-    fun highlight(firstLine: Int, lastLine: Int, deadline: Long): EditorHighlightWindow {
+    fun nextBatch(firstLine: Int, lastLine: Int, maxLines: Int): EditorHighlightBatch? {
+        val first = max(0, firstLine)
+        var last = lastLine
+        if (last < first) return null
+        if (lineStart(last) < 0) {
+            while (lineStart(knownLines) >= 0) Unit
+            last = knownLines - 1
+            if (last < first) return null
+        }
+        val limit = if (editProbe) 1 else max(1, maxLines)
+        if (computed <= last) {
+            val lines = ArrayList<String>(min(limit, last - computed + 1))
+            val ends = ArrayList<Int>(lines.size)
+            var line = computed
+            while (line <= last && lines.size < limit) {
+                val start = lineStart(line)
+                if (start < 0) break
+                val end = nextNewline(start).let { if (it < 0) text.length else it }
+                lines.add(text.subSequence(start, end).toString())
+                ends.add(end)
+                line++
+            }
+            if (lines.isEmpty()) return null
+            editProbe = false
+            return EditorHighlightBatch(computed, stateBefore(computed), lines, ends.toIntArray(), advance = true)
+        }
+        var line = first
+        while (line <= last && tokens.containsKey(line)) line++
+        if (line > last) return null
+        val from = line
+        val lines = ArrayList<String>(min(limit, last - from + 1))
+        val ends = ArrayList<Int>(lines.size)
+        while (line <= last && lines.size < limit && !tokens.containsKey(line)) {
+            val start = lineStart(line)
+            val end = nextNewline(start).let { if (it < 0) text.length else it }
+            lines.add(text.subSequence(start, end).toString())
+            ends.add(end)
+            line++
+        }
+        editProbe = false
+        return EditorHighlightBatch(from, stateBefore(from), lines, ends.toIntArray(), advance = false)
+    }
+
+    /**
+     * 后台算回来的一批并进会话（[EditorHighlightBatchResult.states] / [EditorHighlightBatchResult.tokens]
+     * 与 [EditorHighlightBatch.lines] 一一对应；被取消或时间用完时只带着前面几行）。
+     *
+     * 推进状态的那一批逐行并入，每并一行做一次收敛检查：收敛之后后面那些行已经照搬，就不用再并了。
+     */
+    fun integrate(result: EditorHighlightBatchResult) {
+        val batch = result.batch
+        if (batch.advance) {
+            for (i in result.states.indices) {
+                if (batch.firstLine + i != computed) break
+                if (computed == endStates.size) endStates = endStates.copyOf(endStates.size * 2)
+                endStates[computed] = result.states[i]
+                tokens[computed] = result.tokens[i]
+                computed++
+                converge(computed - 1, batch.ends[i])
+            }
+        } else {
+            for (i in result.tokens.indices) {
+                val line = batch.firstLine + i
+                if (line < computed) tokens[line] = result.tokens[i]
+            }
+        }
+    }
+
+    /**
+     * 第 [firstLine]..[lastLine] 行（都从 0 起，含两端）里，手头**已经算好**的是哪些。
+     *
+     * [EditorHighlightWindow.ready] 是从 [firstLine] 起 token 连续都在的那一段（null = 一行都没算好）；
+     * [EditorHighlightWindow.complete] 为真表示整个窗口都算好了。顺手把离窗口太远的 token 清掉。
+     */
+    fun window(firstLine: Int, lastLine: Int): EditorHighlightWindow {
         val first = max(0, firstLine)
         var last = lastLine
         if (last < first) return EditorHighlightWindow(null, null, true, this)
@@ -142,34 +224,12 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
             last = knownLines - 1
             if (last < first) return EditorHighlightWindow(null, null, true, this)
         }
-        var complete = advance(last, deadline)
-        var readyTo = min(last, computed - 1)
-        if (complete && readyTo >= first) {
-            // 行末状态都在，但 token 只留窗口附近的：滚回去时要重新分词这一段（状态是现成的）
-            var line = first
-            while (line <= readyTo) {
-                if (!tokens.containsKey(line)) {
-                    if (line > first && System.nanoTime() - deadline >= 0) {
-                        complete = false
-                        break
-                    }
-                    tokens[line] = tokenizeLine(line)
-                }
-                line++
-            }
-            readyTo = line - 1
-        }
-        val ready = if (readyTo >= first) first..readyTo else null
+        val readyTo = min(last, computed - 1)
+        var line = first
+        while (line <= readyTo && tokens.containsKey(line)) line++
+        val ready = if (line > first) first..(line - 1) else null
         prune(first, last)
-        return EditorHighlightWindow(first..last, ready, complete, this)
-    }
-
-    /** 第 [line] 行的 token（行末状态已经算过；只用于 token 被清掉之后重新取）。 */
-    private fun tokenizeLine(line: Int): List<EditorToken> {
-        val start = lineStart(line)
-        val end = nextNewline(start).let { if (it < 0) text.length else it }
-        val previous = if (line == 0) null else endStates[line - 1]
-        return tokenizer.tokenize(text.subSequence(start, end).toString(), previous).tokens
+        return EditorHighlightWindow(first..last, ready, ready != null && ready.last >= last, this)
     }
 
     /** 窗口里第 [line] 行的 token（只有 [EditorHighlightWindow.ready] 里的行保证有）。 */
@@ -179,6 +239,9 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
     fun startOf(line: Int): Int = lineStarts[line]
 
     // ───────────────────── 内部 ─────────────────────
+
+    /** 第 [line] 行之前那一行的行末状态；第 0 行是 null。 */
+    private fun stateBefore(line: Int): EditorStateStack? = if (line <= 0) null else endStates[line - 1]
 
     /** 第 [line] 行的起始偏移；这一行不存在返回 -1。 */
     private fun lineStart(line: Int): Int {
@@ -208,29 +271,8 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
         return -1
     }
 
-    /** 把行末状态往前算到第 [line] 行（含）；[deadline] 到了就提前收手，返回 false。 */
-    private fun advance(line: Int, deadline: Long): Boolean {
-        var progressed = false
-        while (computed <= line) {
-            val start = lineStart(computed)
-            if (start < 0) return true
-            // 每次调用至少算一行（否则时间一到就永远没有进展）；之后每行之前看一眼时间
-            if (progressed && System.nanoTime() - deadline >= 0) return false
-            val end = nextNewline(start).let { if (it < 0) text.length else it }
-            val previous = if (computed == 0) null else endStates[computed - 1]
-            val result = tokenizer.tokenize(text.subSequence(start, end).toString(), previous)
-            if (computed == endStates.size) endStates = endStates.copyOf(endStates.size * 2)
-            endStates[computed] = result.state
-            tokens[computed] = result.tokens
-            computed++
-            progressed = true
-            converge(computed - 1, end)
-        }
-        return true
-    }
-
     /**
-     * 第 [k] 行算完之后的收敛检查（[end] 是这一行结束处的偏移：它的换行符，或正文末尾）。
+     * 第 [k] 行并入之后的收敛检查（[end] 是这一行结束处的偏移：它的换行符，或正文末尾）。
      *
      * 改动只落在这一行里（[end] 不在改动结束之前），而且改动前的那一行 —— 第 `k − deltaLines` 行 ——
      * 正好结束在同一个位置（之后的内容才逐行对得上）时，拿这一行的行末状态与改动前那一行的行末状态比：
@@ -314,10 +356,39 @@ internal class EditorHighlightSession(syntax: EditorSyntax, theme: EditorTheme) 
 }
 
 /**
- * 一次 [EditorHighlightSession.highlight] 的结果。
+ * 一批交给后台分词的行（versionCode 780）。
+ *
+ * [firstLine] 是这批第一行的行号，[previousState] 是它之前那一行的行末状态（第 0 行是 null）；
+ * [lines] 是各行的正文（不含换行符），[ends] 是各行结束处的偏移（换行符的位置，或正文末尾）。
+ * [advance] 为真 = 这些行的行末状态要并进会话（推进「已算到第几行」）；为假 = 状态早已算过、只要 token。
+ */
+internal class EditorHighlightBatch(
+    val firstLine: Int,
+    val previousState: EditorStateStack?,
+    val lines: List<String>,
+    val ends: IntArray,
+    val advance: Boolean,
+)
+
+/**
+ * 后台算回来的一批（versionCode 780）。
+ *
+ * [states] / [tokens] 与 [EditorHighlightBatch.lines] 前几行一一对应；
+ * [complete] 为假 = 没算完（被取消，或这一片的时间用完了）；[error] 非空 = 分词出错，调用方退回无高亮。
+ */
+internal class EditorHighlightBatchResult(
+    val batch: EditorHighlightBatch,
+    val states: List<EditorStateStack>,
+    val tokens: List<List<EditorToken>>,
+    val complete: Boolean,
+    val error: Throwable?,
+)
+
+/**
+ * 一次 [EditorHighlightSession.window] 的结果。
  *
  * [requested] 是这次要的窗口；[ready] 是其中已经算好的行（null = 一行都没算好）；
- * [complete] 为 false 表示没算完，调用方该过一会儿再来。
+ * [complete] 为真表示整个窗口都算好了。
  */
 internal class EditorHighlightWindow(
     val requested: IntRange?,

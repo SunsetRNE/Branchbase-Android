@@ -33,6 +33,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import androidx.annotation.RequiresApi
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -130,7 +131,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var gutterRight = 0
     private var indentSpan: WrapIndentSpan? = null
     private var suppressUserChange = false
-    private var released = false
+    /** 已释放：后台分词线程也读它（versionCode 780），所以要跨线程可见。 */
+    @Volatile private var released = false
 
     private val gutterPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val scrollThumbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -212,11 +214,16 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      */
     private var searchStale = false
 
-    // ── 语法高亮（versionCode 773）──
+    // ── 语法高亮（versionCode 773；780 起分词在后台）──
 
     /** 语法加载的线程：加载是阻塞的（读资产、解析 JSON），不能占主线程。 */
     private val highlightExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "branchbase-syntax").apply { isDaemon = true }
+    }
+
+    /** 分词的线程（versionCode 780）：分词是纯计算，挪到这里算，主线程只管攒批与挂 span。 */
+    private val highlightTokenizeExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "branchbase-highlight").apply { isDaemon = true }
     }
 
     /** 当前要高亮的语种；null = 不高亮。 */
@@ -231,11 +238,41 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 语法就绪后的会话；null = 不高亮 / 还没加载好 / 加载失败。 */
     private var highlightSession: EditorHighlightSession? = null
 
+    /** 后台分词器；与 [highlightSession] 一起换。 */
+    private var highlightWorker: EditorHighlightWorker? = null
+
+    /**
+     * 取消（versionCode 780）：换语种、文本变了、整页退回无高亮、释放时加一。
+     * 后台每算一行之前对一次，对不上就收手；算回来的结果也按它判是不是过期。
+     */
+    @Volatile private var highlightGeneration = 0L
+
+    /** 有一批正在后台算：算完之前不再派新的（一次只飞一批）。 */
+    private var highlightInFlight = false
+
+    /** 后台分词卡死过（看门狗踩了）：这个编辑器实例往后不再高亮。 */
+    private var highlightHung = false
+
+    /** 看门狗心跳：后台每算一行打一次。 */
+    private val highlightBeat = AtomicLong(0L)
+
+    private var highlightWatchdogScheduled = false
+
+    private val highlightWatchdog = Runnable {
+        highlightWatchdogScheduled = false
+        if (released || !highlightInFlight) return@Runnable
+        if (System.nanoTime() - highlightBeat.get() > HIGHLIGHT_STALL_NANOS) {
+            // 卡在某条正则里出不来了：这条线程停不下来（正则匹配不看中断），但不再接新活；这一页退回无高亮
+            highlightHung = true
+            highlightTokenizeExecutor.shutdownNow()
+            disableHighlight()
+            return@Runnable
+        }
+        scheduleHighlightWatchdog()
+    }
+
     /** 文本正在变（`onTextChanged` 与 `afterTextChanged` 之间）：这段时间里不碰高亮的 span（同 [searchStale]）。 */
     private var highlightStale = false
-
-    /** 已经排了续算（一次没算完，隔一会儿接着算）。 */
-    private var highlightPending = false
 
     /** 这一次文本变化：起点、删了几个字符、插了几个字符、删 / 插的文本里各有几个换行符。 */
     private var highlightChangeStart = 0
@@ -248,8 +285,6 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val highlightGroups = HashMap<Int, HighlightGroup>()
 
     private class HighlightGroup(val tokens: List<EditorToken>, val theme: EditorTheme, val spans: List<Any>)
-
-    private val highlightContinue = Runnable { updateHighlightSpans() }
 
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
@@ -371,6 +406,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      *
      * 语法在后台线程加载，就绪前显示无高亮的文本，就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
      * 只换颜色（明暗切换）不重新加载：主题重建，token 缓存照用。
+     * 分词在另一条后台线程上算（780）：主线程只把可见行附近的 span 挂上。
      */
     fun applyHighlight(language: EditorLanguage?, colors: EditorHighlightColors?) {
         val wanted = if (language != null && colors != null) language else null
@@ -382,19 +418,22 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
         highlightLanguage = wanted
         highlightRequest++
+        highlightGeneration++
         clearHighlightSpans()
         highlightSession = null
+        highlightWorker = null
         highlightStale = false
-        if (wanted == null) return
+        if (wanted == null || highlightHung) return
         val request = highlightRequest
         highlightExecutor.execute {
             val syntax = EditorSyntaxCache.load(context, wanted)
             post {
                 if (released || request != highlightRequest) return@post
                 val theme = highlightColors?.let { EditorTheme(it) } ?: return@post
-                val session = syntax?.let { EditorHighlightSession(it, theme) } ?: return@post
+                val session = syntax?.let { EditorHighlightSession(theme) } ?: return@post
                 session.reset(editText.text ?: "")
                 highlightSession = session
+                highlightWorker = EditorHighlightWorker(syntax)
                 updateHighlightSpans()
             }
         }
@@ -533,7 +572,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchCurrent = -1
         searchSpans.clear()
         highlightExecutor.shutdownNow()
+        highlightGeneration++
+        highlightTokenizeExecutor.shutdownNow()
+        removeCallbacks(highlightWatchdog)
         highlightSession = null
+        highlightWorker = null
         highlightGroups.clear()
     }
 
@@ -876,6 +919,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         highlightStale = false
         val session = highlightSession ?: return
         if (text == null) return
+        // 手上那批是按旧正文攒的：作废（后台下一行之前就会收手），等它回来再按新正文要一批
+        highlightGeneration++
         try {
             val changedLine = session.lineAt(highlightChangeStart)
             val delta = highlightInsertedNewlines - highlightRemovedNewlines
@@ -910,12 +955,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /**
      * 给可见行附近（上下各多半屏）的行挂上前景色 / 字形 —— **只挂这一段，不整篇挂**。
      *
-     * 一次最多算 [HIGHLIGHT_BUDGET_NANOS]，没算完就排一次续算：跳进大文件时颜色慢慢补上，主线程不卡死。
+     * 手头已经算好的先挂上；不够就攒一批交给后台分词（[dispatchHighlightBatch]），算回来时再挂。
+     * 主线程不碰分词：跳进大文件时颜色慢慢补上，滚动与输入都不等它。
      */
     private fun updateHighlightSpans() {
         val session = highlightSession ?: return
-        if (highlightStale || released) return
-        highlightPending = false
+        if (highlightStale || released || highlightHung) return
         val layout = editText.layout ?: return
         val text = editText.text ?: return
         if (text !is Spannable) return
@@ -928,33 +973,91 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad))).coerceIn(0, length)
         val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
             .coerceIn(from, length)
-        val window = try {
-            session.highlight(session.lineAt(from), session.lineAt(to), System.nanoTime() + HIGHLIGHT_BUDGET_NANOS)
+        try {
+            val nearFirst = session.lineAt(from)
+            val nearLast = session.lineAt(to)
+            // 预取：挂 span 的范围之外再多算一些行的 token，滚过去时颜色已经备好
+            val wideFirst = max(0, nearFirst - HIGHLIGHT_PREFETCH_LINES)
+            val wideLast = nearLast + HIGHLIGHT_PREFETCH_LINES
+            applyHighlightWindow(session, text, session.window(wideFirst, wideLast), nearFirst, nearLast)
+            val batch = session.nextBatch(wideFirst, wideLast, HIGHLIGHT_BATCH_LINES) ?: return
+            if (highlightInFlight) return
+            dispatchHighlightBatch(session, batch)
         } catch (t: Throwable) {
             disableHighlight()
-            return
         }
-        applyHighlightWindow(session, text, window)
-        if (!window.complete) scheduleHighlightContinuation()
+    }
+
+    /** 把一批行交给后台分词；算完（或被取消）在主线程上收结果。 */
+    private fun dispatchHighlightBatch(session: EditorHighlightSession, batch: EditorHighlightBatch) {
+        val worker = highlightWorker ?: return
+        val generation = highlightGeneration
+        highlightInFlight = true
+        highlightBeat.set(System.nanoTime())
+        scheduleHighlightWatchdog()
+        val cancelled = { released || highlightGeneration != generation }
+        val beat = { highlightBeat.set(System.nanoTime()) }
+        try {
+            highlightTokenizeExecutor.execute {
+                val result = worker.run(batch, HIGHLIGHT_BATCH_BUDGET_NANOS, cancelled, beat)
+                post { onHighlightBatch(session, generation, result) }
+            }
+        } catch (t: Throwable) {
+            // 线程池已经关了（释放过 / 卡死过）：没有活可派
+            highlightInFlight = false
+        }
+    }
+
+    /** 后台一批的结果回来了。 */
+    private fun onHighlightBatch(session: EditorHighlightSession, generation: Long, result: EditorHighlightBatchResult) {
+        highlightInFlight = false
+        removeCallbacks(highlightWatchdog)
+        highlightWatchdogScheduled = false
+        if (released) return
+        if (generation == highlightGeneration && highlightSession === session) {
+            if (result.error != null) {
+                disableHighlight()
+                return
+            }
+            try {
+                session.integrate(result)
+            } catch (t: Throwable) {
+                disableHighlight()
+                return
+            }
+        }
+        // 不管这批有没有作废，都按眼下的窗口再要一次（作废的那批没并进去，得重算）
+        updateHighlightSpans()
+    }
+
+    private fun scheduleHighlightWatchdog() {
+        if (highlightWatchdogScheduled) return
+        highlightWatchdogScheduled = true
+        postDelayed(highlightWatchdog, HIGHLIGHT_WATCHDOG_MS)
     }
 
     /**
-     * 按窗口结果挂 / 摘 span。
+     * 按窗口结果挂 / 摘 span：只管 [nearFirst]..[nearLast] 这一段（可见行上下各半屏），窗口里更远的行只备着 token。
      *
-     * 滚出窗口的行摘掉；算好的行里 token 列表变了的重挂，没变的（还是同一个列表对象）不动 ——
+     * 滚出这一段的行摘掉；算好的行里 token 列表变了的重挂，没变的（还是同一个列表对象）不动 ——
      * 打字时收敛之后下面那些行原样留着，span 跟着正文走，不用重挂。
      */
-    private fun applyHighlightWindow(session: EditorHighlightSession, text: Spannable, window: EditorHighlightWindow) {
-        val requested = window.requested ?: return
+    private fun applyHighlightWindow(
+        session: EditorHighlightSession,
+        text: Spannable,
+        window: EditorHighlightWindow,
+        nearFirst: Int,
+        nearLast: Int,
+    ) {
         val iterator = highlightGroups.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (entry.key in requested) continue
+            if (entry.key in nearFirst..nearLast) continue
             entry.value.spans.forEach { text.removeSpan(it) }
             iterator.remove()
         }
         val ready = window.ready ?: return
-        for (line in ready) {
+        for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
             val tokens = window.tokensOf(line) ?: continue
             val current = highlightGroups[line]
             if (current != null && current.tokens === tokens && current.theme === session.theme) continue
@@ -982,12 +1085,6 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
     }
 
-    private fun scheduleHighlightContinuation() {
-        if (highlightPending) return
-        highlightPending = true
-        postDelayed(highlightContinue, HIGHLIGHT_CONTINUE_DELAY_MS)
-    }
-
     /** 摘掉全部语法颜色。 */
     private fun clearHighlightSpans() {
         val text = editText.text
@@ -997,8 +1094,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     /** 高亮出过错（某个式子把分词器搞崩了）：这一页退回无高亮，不重试、不崩。 */
     private fun disableHighlight() {
+        highlightGeneration++
         clearHighlightSpans()
         highlightSession = null
+        highlightWorker = null
     }
 
     /**
@@ -1510,11 +1609,20 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         /** 换排版 / 换行后等布局量完再对齐位置，量不出来就隔这么久再试一次（毫秒）。 */
         const val SCROLL_RETRY_DELAY_MS = 120L
 
-        /** 语法高亮一次最多算这么久（纳秒）；算不完就排一次续算。 */
-        const val HIGHLIGHT_BUDGET_NANOS = 6_000_000L
+        /** 一批最多带这么多行给后台分词（versionCode 780）。 */
+        const val HIGHLIGHT_BATCH_LINES = 256
 
-        /** 两次续算之间隔这么久（毫秒）：把主线程让出来给滚动与输入。 */
-        const val HIGHLIGHT_CONTINUE_DELAY_MS = 24L
+        /** 后台一批最多算这么久（纳秒）；到了就把剩下的留给下一批，顺便让「取消」有机会生效。 */
+        const val HIGHLIGHT_BATCH_BUDGET_NANOS = 12_000_000L
+
+        /** 可见行上下各多算这么多行的 token（预取）：滚过去时颜色已经备好。 */
+        const val HIGHLIGHT_PREFETCH_LINES = 120
+
+        /** 看门狗多久查一次心跳（毫秒）。 */
+        const val HIGHLIGHT_WATCHDOG_MS = 1_000L
+
+        /** 后台多久没有心跳就算卡死（纳秒）：卡住的那条线程停不下来，这一页退回无高亮。 */
+        const val HIGHLIGHT_STALL_NANOS = 5_000_000_000L
 
         /** 写进剪贴板时的标签。 */
         const val CLIP_LABEL = "Branchbase"
