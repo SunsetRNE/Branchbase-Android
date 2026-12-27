@@ -1180,6 +1180,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        // 输入框的甩动由它自己的 computeScroll() 推进，而那一步排在这次 onDraw 之后（父层先画自己、再画孩子）：
+        // 不先推一步，下面读到的 scrollY 还是上一帧的，黄条与行号就比正文晚一帧（774 真机：甩动时差 2–6 排）。
+        // 滚动条按时间算位置，同一帧里推两次不会多走（versionCode 778）。
+        editText.computeScroll()
         val layout = editText.layout ?: return
         val text = editText.text ?: return
         // 当前行高亮画在最底下：行号与正文都压在它上面

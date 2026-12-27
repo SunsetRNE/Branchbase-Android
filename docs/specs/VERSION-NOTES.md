@@ -770,6 +770,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 394 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
    已知边界：只拦上锁的拖动；鼠标、触控笔、按住 Shift、长按与双击拖出来的选区仍归框架。
 
+54 **文本编辑器高亮引擎 · 甩动时黄条与行号不再比正文晚一帧**（2026-12-27，versionCode 778）：
+   `versionCode` 777 → 778。
+   为什么：甩动由输入框的 `OverScroller` 推进，`computeScroll()` 是在父层画完自己之后、画孩子时才被调到的；
+   外层 `onDraw` 先读 `editText.scrollY`，读到的是上一帧的位置，于是甩动时黄条、行号、缩进参考线比正文晚一帧
+   （774 真机录屏：甩动时差 2–6 排；775 的日志调用栈证实滚动发生在 `CodeEditText.computeScroll ← View.updateDisplayListIfDirty ← … ← BranchbaseEditorView.dispatchDraw`）。
+   改了什么：`BranchbaseEditorView.onDraw` 开头先调一次 `editText.computeScroll()` 再读 `scrollY`。滚动条按时间算位置，
+   同一帧里推两次不会多走；手指拖着滚（直接 `scrollTo`）不受影响。
+   钉子：新增 `EditorFlingSyncWiringTest`（2 条，源码级）。
+   实测：`:editor` 396 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：横向甩动时缩进参考线的 x 仍可能晚一帧（横向滚动容器自己的 `computeScroll` 同样排在后面），这次没动、也没在真机上验过。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5991,7 +6002,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：777 → 424）
+## 三、`versionCode` 流水（当前：778 → 424）
+
+- **778**：**文本编辑器高亮引擎 · 甩动时黄条与行号不再比正文晚一帧** —— 甩动由输入框的 `OverScroller` 推进、`computeScroll()` 排在父层 `onDraw` 之后，外层读到的 `scrollY` 是上一帧的；`BranchbaseEditorView.onDraw` 开头先调一次 `editText.computeScroll()`。钉子：新增 `EditorFlingSyncWiringTest` 2 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 54。
 
 - **777**：**文本编辑器高亮引擎 · 光标跳的根因：上锁的拖动抬手时不让框架挪光标** —— 775 的诊断日志查实根因是 AOSP 自带的 `ArrowKeyMovementMethod` 抬手分支调 `moveCursorToVisibleOffset`（774 复验失败的原因，775 只是包住）；新增 `DragAwareMovementMethod`，上锁的拖动抬手时不走那个分支，顺带消掉抬手那一帧黄条与行号的闪烁。钉子：`EditorDragGuardWiringTest` 4 → 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 53。
 
