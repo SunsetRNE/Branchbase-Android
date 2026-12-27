@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 拖动光标锁**接线**的钉子（versionCode 774）：状态机由 `EditorDragGuardTest` 钉，
+ * 拖动光标锁**接线**的钉子（versionCode 774 起）：状态机由 `EditorDragGuardTest` 钉，
  * 这里钉输入框触摸处理里那几处「忘了接也照样编译」的环节。
  *
  * 少接一处，真机上就是「拖着滚、光标还是跟着跑」—— 编译不报、JVM 单测里没有 View，
@@ -34,7 +34,7 @@ class EditorDragGuardWiringTest {
             "dragGuard.onMove(",
             "isFinger(event),",
             "(event.metaState and KeyEvent.META_SHIFT_ON) != 0,",
-            // 没上锁照常交给框架；上锁的那一下先取消长按（顺带让抬手不再挪光标）
+            // 没上锁照常交给框架；上锁的那一下先取消长按（之后的挪动框架收不到了）
             "is EditorDragGuard.Move.Forward -> super.onTouchEvent(event)",
             "if (move.first) cancelLongPress()",
             // 自己滚：只动纵向，夹在可滚范围内
@@ -56,6 +56,29 @@ class EditorDragGuardWiringTest {
         assertTrue("抬手 / 取消那一支里应先调框架收尾", framework >= 0)
         assertTrue("抬手 / 取消那一支里应再问光标锁要不要摆回", restore >= 0)
         assertTrue("摆回必须排在框架收尾之后（framework=$framework，restore=$restore）", framework < restore)
+    }
+
+    @Test
+    fun `上锁的拖动抬手时不让框架挪光标`() {
+        val text = source("CodeEditText.kt")
+        listOf(
+            "setMovementMethod(DragAwareMovementMethod())",
+            "suppressFrameworkCaretMove = dragGuard.isLocked",
+            "suppressFrameworkCaretMove = false",
+            "private class DragAwareMovementMethod : ArrowKeyMovementMethod()",
+            "override fun onTouchEvent(widget: TextView, buffer: Spannable, event: MotionEvent): Boolean",
+            "(widget as? CodeEditText)?.suppressFrameworkCaretMove != true",
+            "cancel.action = MotionEvent.ACTION_CANCEL",
+            "super.onTouchEvent(widget, buffer, cancel)",
+            "cancel.recycle()",
+        ).forEach { assertTrue("CodeEditText 缺 $it", text.contains(it)) }
+        // 抬手 / 取消那一支里：上锁的拖动先置真，再交给框架收尾，最后复位
+        val branch = text.substringAfterLast("MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {")
+        val set = branch.indexOf("suppressFrameworkCaretMove = dragGuard.isLocked")
+        val framework = branch.indexOf("super.onTouchEvent(event)")
+        val reset = branch.indexOf("suppressFrameworkCaretMove = false")
+        assertTrue("上锁的拖动应在框架收尾之前置真（set=$set，framework=$framework）", set in 0 until framework)
+        assertTrue("框架收尾之后必须复位（framework=$framework，reset=$reset）", reset > framework)
     }
 
     @Test

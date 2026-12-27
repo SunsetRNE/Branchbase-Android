@@ -756,6 +756,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 393 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
    已知边界：只管本层自己的绘制；甩动时黄条与行号比正文晚一帧（外层读 `scrollY` 早于输入框的 `computeScroll`）在 778 修。
 
+53 **文本编辑器高亮引擎 · 光标跳的根因：上锁的拖动抬手时不让框架挪光标**（2026-12-27，versionCode 777）：
+   `versionCode` 776 → 777。
+   为什么：775 的诊断日志查实了 774 复验失败的根因 —— 抬手时挪光标的是 **AOSP 自带**的 `ArrowKeyMovementMethod.onTouchEvent`
+   的 `ACTION_UP` 分支：只要这一下手势里滚动过，就调 `TextView.moveCursorToVisibleOffset()`，把光标挪到「视口里看得见的偏移」
+   （视口顶往下第 2 排 / 底往上倒数第 2 排，与 774 录屏的落点吻合）。775「框架收尾后再摆回」包住了（16 次抬手都是框架挪走、
+   1 毫秒后摆回），但摆回触发框架的 `bringPointIntoView` 把视口滚回去（日志 `scroll 833→369`）、甩动又滚回来，
+   抬手那一帧黄条与行号错位（775 录屏 20.48 秒、26.69 秒各一次）。
+   改了什么：`:editor` 新增 `DragAwareMovementMethod`（`ArrowKeyMovementMethod` 的子类，同在 `CodeEditText.kt`）：
+   `CodeEditText` 在把上锁过的拖动的抬手交给框架之前置 `suppressFrameworkCaretMove`，它就把这一下当作「手势被收走」
+   递给框架，不走框架那个挪光标的分支；点按、长按、选区拖动照旧。775 的「摆回」留着当兜底。
+   钉子：`EditorDragGuardWiringTest` 4 → 5 条（源码级）。
+   实测：`:editor` 394 条、`:app` 1935 条（standard）/ 1935 条（onnx）单测全绿（1 条 skipped 是原有的）。真机复验装包看。
+   已知边界：只拦上锁的拖动；鼠标、触控笔、按住 Shift、长按与双击拖出来的选区仍归框架。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -5977,7 +5991,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：776 → 424）
+## 三、`versionCode` 流水（当前：777 → 424）
+
+- **777**：**文本编辑器高亮引擎 · 光标跳的根因：上锁的拖动抬手时不让框架挪光标** —— 775 的诊断日志查实根因是 AOSP 自带的 `ArrowKeyMovementMethod` 抬手分支调 `moveCursorToVisibleOffset`（774 复验失败的原因，775 只是包住）；新增 `DragAwareMovementMethod`，上锁的拖动抬手时不走那个分支，顺带消掉抬手那一帧黄条与行号的闪烁。钉子：`EditorDragGuardWiringTest` 4 → 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 53。
 
 - **776**：**文本编辑器高亮引擎 · 渲染层级：外层绘制裁到自身边界** —— 775 真机录屏里黄条整条画到编辑器外 705 帧（6.1 秒）、行号与折行箭头压在副栏上；根因是 Compose 的 `AndroidView` 不按视图边界裁剪，而外层绘制不夹紧到视口。`BranchbaseEditorView.draw` 整层 `clipRect` 到自身边界，一处管住黄条 / 行号 / 折行箭头 / 缩进参考线。钉子：新增 `EditorDrawClipWiringTest` 2 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 52。
 

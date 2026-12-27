@@ -3,6 +3,7 @@ package com.branchbase.editor
 import android.content.Context
 import android.text.Spannable
 import android.text.Spanned
+import android.text.method.ArrowKeyMovementMethod
 import android.text.style.BackgroundColorSpan
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -14,11 +15,12 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.widget.EditText
 import android.widget.OverScroller
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * 打底的 [EditText]：只加六件 `TextView` 自己没有对外接口的事。
+ * 打底的 [EditText]：只加七件 `TextView` 自己没有对外接口的事。
  *
  * 1. **把变化告诉外层**：滚动 / 文本 / 选区 / 布局变了就回调，[BranchbaseEditorView] 据此重画行号栏；
  *    光标动了另外回调一次，外层把横向滚动条带到光标处。
@@ -29,6 +31,8 @@ import kotlin.math.max
  * 5. **拖动光标锁**：手指拖动只滚内容、光标一步不动（[EditorDragGuard]，versionCode 774）。
  * 6. **诊断钩子**：触摸 / 选区 / 滚动 / 预绘制各留一个口子给调试包的探针（[EditorProbe]，versionCode 775），
  *    正式包里全是空操作。
+ * 7. **上锁的拖动抬手不挪光标**：框架的 movement method 在抬手时会把光标挪到「视口里看得见的偏移」，
+ *    上锁的拖动不走那个分支（[DragAwareMovementMethod]，versionCode 777）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -88,6 +92,17 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     /** 拖动光标锁：手指拖动越过触摸容差之后，挪动由输入框自己滚、光标不许动（versionCode 774）。 */
     private val dragGuard = EditorDragGuard(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+
+    /**
+     * 抬手 / 取消那一下正在交给框架：上锁过的拖动要让 [DragAwareMovementMethod] 别走框架那个挪光标的分支
+     * （versionCode 777）。只在 [onTouchEvent] 的抬手 / 取消那一支里、框架收尾前后为真。
+     */
+    internal var suppressFrameworkCaretMove: Boolean = false
+
+    init {
+        // 抬手那一下由它决定要不要走框架「把光标挪到视口里」的分支（versionCode 777）
+        setMovementMethod(DragAwareMovementMethod())
+    }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
@@ -247,7 +262,8 @@ internal class CodeEditText(context: Context) : EditText(context) {
      *
      * 手指拖动越过触摸容差之后，挪动改由 [dragScroll] 自己滚（光标不动）；抬手 / 取消时先让框架收尾，
      * 再看光标有没有被动过，被动过就摆回上锁时的位置（775：摆回排在框架后面 —— 框架要是在抬手
-     * 那一下里把光标挪了，排在它前面的摆回会被盖掉）。
+     * 那一下里把光标挪了，排在它前面的摆回会被盖掉；777：上锁的拖动抬手时先让 [DragAwareMovementMethod]
+     * 别走框架那个挪光标的分支，摆回只是兜底）。
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val probe = EditorProbes.active
@@ -277,7 +293,13 @@ internal class CodeEditText(context: Context) : EditText(context) {
         val handled = when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (trackingTouch) dragScroll(event) else super.onTouchEvent(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                super.onTouchEvent(event)
+                // 上锁过的拖动：框架的抬手分支会把光标挪到「视口里看得见的偏移」，先告诉 movement method 别走那一支（777）
+                suppressFrameworkCaretMove = dragGuard.isLocked
+                try {
+                    super.onTouchEvent(event)
+                } finally {
+                    suppressFrameworkCaretMove = false
+                }
                 val finish = dragGuard.onFinish(selectionStart, selectionEnd)
                 if (finish.restoreStart >= 0) setSelection(finish.restoreStart, finish.restoreEnd)
                 true
@@ -311,8 +333,8 @@ internal class CodeEditText(context: Context) : EditText(context) {
     /**
      * 手指挪动：上锁之后自己滚（纵向跟手），没上锁照常交给框架。
      *
-     * 上锁的那一下要 [cancelLongPress]：之后的挪动框架收不到了，长按得取消；它同时让框架在抬手时
-     * 不再把光标挪到手指处 —— 拖动只滚内容。
+     * 上锁的那一下要 [cancelLongPress]：之后的挪动框架收不到了，长按得取消。它顺带让 `Editor.onTouchUpEvent`
+     * 在抬手时不走，但抬手挪光标的其实是 movement method 的抬手分支 —— 那一支在 777 里拦。
      */
     private fun dragScroll(event: MotionEvent): Boolean {
         val move = dragGuard.onMove(
@@ -384,5 +406,34 @@ internal class CodeEditText(context: Context) : EditText(context) {
 
     private companion object {
         const val VELOCITY_UNITS_PX_PER_SECOND = 1000
+    }
+}
+
+/**
+ * [ArrowKeyMovementMethod] 的子类：上锁的拖动抬手时，不让框架把光标挪走（versionCode 777）。
+ *
+ * 框架的抬手分支（`ArrowKeyMovementMethod.onTouchEvent` 的 `ACTION_UP`）：只要这一下手势里滚动过
+ * （按下时的 `scrollY` 与抬手时不一样），就调 `TextView.moveCursorToVisibleOffset()` —— 光标行不在视口里时
+ * 把光标挪到「视口里看得见的偏移」（视口顶往下第 2 排 / 底往上倒数第 2 排）。774 的光标锁因此在真机上没守住；
+ * 775 改成「框架收尾后再摆回」包住了，但摆回又触发框架的 `bringPointIntoView` 把视口滚回去、和甩动打架，
+ * 抬手那一帧黄条与行号会闪一下。
+ *
+ * 这里从源头断掉：输入框把抬手交给框架之前把 [CodeEditText.suppressFrameworkCaretMove] 置真，本类就把这一下
+ * 当作「手势被收走」递给框架，不进步骤方法自己的抬手分支。点按、长按、选区拖动照旧。
+ */
+private class DragAwareMovementMethod : ArrowKeyMovementMethod() {
+
+    override fun onTouchEvent(widget: TextView, buffer: Spannable, event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_UP) return super.onTouchEvent(widget, buffer, event)
+        if ((widget as? CodeEditText)?.suppressFrameworkCaretMove != true) {
+            return super.onTouchEvent(widget, buffer, event)
+        }
+        val cancel = MotionEvent.obtain(event)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        try {
+            return super.onTouchEvent(widget, buffer, cancel)
+        } finally {
+            cancel.recycle()
+        }
     }
 }
