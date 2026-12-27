@@ -971,6 +971,15 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+79 **`EditorHighlightStage.LOAD` 的注释按实际改：加载这一步不编译正则**（2026-12-28，versionCode 803）：
+   `versionCode` 802 → 803。
+   为什么：`LOAD` 的注释写着「加载语法（读资产、解析 JSON、编译正则）」。实际加载（`EditorSyntaxCache.load`）只读资产、解析 JSON、建成注册表；
+   正则的翻译与编译在分词线程上首次用到某组规则时才做（`EditorSyntax.expand` → `EditorRegex` 按变体惰性编译）。
+   后果是设备上编不过的正则不会成为 LOAD 失败：要么静默变成「那条规则永不匹配」（`EditorRegex.unsupported`），要么分词时抛出、算 RENDER 失败。
+   改了什么：`EditorHighlightFailure.kt` 的 `LOAD` 注释去掉「编译正则」，写清正则在哪一步编译。只改注释，不动行为。
+   实测：只改注释，没有重跑单测（`:editor` 上一单 413 条全绿）。
+   已知边界：无。
+
 78 **高亮自检按生产的口径建注册表；`includes` 表与语法文件的一致性 24 个语种逐个钉**（2026-12-28，versionCode 802）：
    `versionCode` 801 → 802。
    为什么：自检把 24 个语法全放进一个注册表（`fromSources(EditorLanguage.values().map { … })`），生产按「语种 + 前置」建（`EditorSyntaxCache.load`）。
@@ -6371,7 +6380,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：802 → 424）
+## 三、`versionCode` 流水（当前：803 → 424）
+
+- **803**：**`EditorHighlightStage.LOAD` 的注释按实际改** —— 加载只读资产、解析 JSON；正则的翻译与编译在分词线程上首次用到那组规则时才做，编不过的正则不会成为 LOAD 失败。只改注释。**只 +1**：不动 `versionName`。见 §二 2.3.5 79。
 
 - **802**：**高亮自检按生产的口径建注册表；`includes` 表 24 个语种逐个与语法文件对** —— 自检原来 24 个语法全进一个注册表，`includes` 漏带时查不出来；改成每个语种各自建（复用 `readSyntaxSources`）。`EditorLanguageTest` 的 `includes` 钉子从「只有 Markdown 推导」扩到 24 个语种。**只 +1**：不动 `versionName`。见 §二 2.3.5 78。
 

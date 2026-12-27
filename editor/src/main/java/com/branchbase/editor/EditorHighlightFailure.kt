@@ -4,7 +4,12 @@ package com.branchbase.editor
  * 高亮在哪一步出的错（versionCode 782）。
  */
 enum class EditorHighlightStage {
-    /** 加载语法（读资产、解析 JSON、编译正则）。单个语种的语法文件有问题属于这一类。 */
+    /**
+     * 加载语法（读资产、解析 JSON）。单个语种的语法文件有问题属于这一类。
+     *
+     * 正则的翻译与编译**不在这一步**：分词线程上首次用到某组规则时才做（[EditorSyntax.expand] → [EditorRegex] 按变体惰性编译）。
+     * 所以设备上编不过的正则不会成为 LOAD 失败 —— 要么静默变成「那条规则永不匹配」（[EditorRegex.unsupported]），要么分词时抛出、算 RENDER 失败。
+     */
     LOAD,
 
     /** 分词或往正文上挂颜色（渲染期）。 */
