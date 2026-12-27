@@ -971,6 +971,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+77 **语法展开：删掉 `EditorPatternList` 里永远不会触发的「环截断」闸，注释按实际改**（2026-12-28，versionCode 801）：
+   `versionCode` 800 → 801。
+   为什么：`EditorPatternList` 的 `resolving` 标志与类注释写着「正在展开这一组时又问到这一组，返回空表」。`expand()` 全程不调用任何 `get()`
+   （它只摊平容器与 `include`、把实体规则编译成 `EditorCompiledRule`），`get()` 的调用方只有分词器（压层、捕获里的子规则、根状态）与调试包自检，
+   都不在展开过程中 —— 这道闸永远不会触发。真正截断环的是 `EditorSyntax.expand` 里的 `visiting`（按规则对象与语法根去重）。
+   留着它，注释就成了一句不成立的承诺：将来加语法时它给不了保护。
+   改了什么：
+   - `EditorPatternList`：删掉 `resolving` 及其判断；类注释改成实际口径（环在 `EditorSyntax.expand` 里按对象截断，一组只展开一次）。
+   - 钉子：`EditorTokenizerTest` 加 1 条「跨组的互相引用」—— `source.t` 的根带 `source.b`、`source.b` 的括号规则里又带 `source.t` 的根时，
+     两组各展开一次，分词时按文本递归（`[[x]]` 嵌两层），不靠那道闸。
+   实测：`:editor` 413 条单测全绿（`--max-workers=2`）。本单只动 `:editor`，`:app` 没有重跑。
+   已知边界：行为没有变化（那道闸本来就不触发）；现有 24 个语法之间没有成环的互相引用，跨组递归只由分词时的步数上限（单行 4096 步）与零长度闸兜底。
+
 76 **语法缓存：依赖语种的语法文件读不到只跳过，不再让整个语种不可用**（2026-12-28，versionCode 800）：
    `versionCode` 799 → 800。
    为什么：`EditorSyntaxCache.load` 读主语种和它 `include` 的那几个语种的资产时，任何一个读不到（`IOException`）都落进同一个 `catch (Exception)`，
@@ -6346,7 +6359,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：800 → 424）
+## 三、`versionCode` 流水（当前：801 → 424）
+
+- **801**：**语法展开：删掉 `EditorPatternList` 里永远不会触发的「环截断」闸** —— `expand()` 全程不调 `get()`，`resolving` 永远不会为真；真正截断环的是 `EditorSyntax.expand` 的 `visiting`。删标志、注释按实际改，`EditorTokenizerTest` 加 1 条跨组互相引用。**只 +1**：不动 `versionName`。见 §二 2.3.5 77。
 
 - **800**：**语法缓存：依赖语种的语法文件读不到只跳过** —— 读来源抽成 `readSyntaxSources`（主语种读不到原样抛出，依赖读不到只跳过它和它的依赖），新增 `EditorSyntaxCacheTest` 4 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 76。
 

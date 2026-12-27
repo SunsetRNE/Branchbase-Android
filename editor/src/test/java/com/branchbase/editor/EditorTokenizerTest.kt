@@ -368,6 +368,36 @@ class EditorTokenizerTest {
     }
 
     @Test
+    fun `跨组的互相引用：每组各展开一次，分词时按文本递归`() {
+        // source.t 的根带 source.b；source.b 的括号规则里又带 source.t 的根 —— 两组互相引用
+        val a = """{"scopeName":"source.t","patterns":[{"include":"source.b"},{"match":"x","name":"x"}]}"""
+        val b = """{"scopeName":"source.b","patterns":[{"begin":"\\[","end":"\\]","name":"br","patterns":[{"include":"source.t"}]}]}"""
+        val (tokens, depths) = tokenizer(a, b).run("[x]", "[[x]]", "x")
+        // 被 include 的语法的规则就地摊进这一组，作用域叠在引用它的 source.t 上（不另起 source.b）
+        assertEquals(
+            listOf(
+                "0-1 source.t br",
+                "1-2 source.t br x",
+                "2-3 source.t br",
+            ),
+            tokens[0],
+        )
+        // 括号套两层：内层那一组是同一份展开结果，不是「正在展开时又问到这一组」
+        assertEquals(
+            listOf(
+                "0-1 source.t br",
+                "1-2 source.t br br",
+                "2-3 source.t br br x",
+                "3-4 source.t br br",
+                "4-5 source.t br",
+            ),
+            tokens[1],
+        )
+        assertEquals(listOf("0-1 source.t x"), tokens[2])
+        assertEquals(listOf(0, 0, 0), depths)
+    }
+
+    @Test
     fun `规则里的子规则全展开成空时，规则本身照常留着`() {
         val tokens = tokenizer(
             grammar("""{"begin":"<","end":">","name":"tag","patterns":[{"include":"source.nope"}]}"""),

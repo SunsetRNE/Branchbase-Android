@@ -180,8 +180,9 @@ internal class EditorSyntax internal constructor(
  * 一组子规则（规则的 `patterns`、捕获里挂的 `patterns`、语法的顶层 `patterns`），第一次用到时才展开。
  *
  * 展开结果按「原始规则对象」缓存；同一条规则被多处引用时拿到的是同一份编译结果。
- * 环（`a` 的子规则里套着 `b`、`b` 的子规则里又套着 `a`，或 `$self` 套着自己）在这里截断：
- * 正在展开这一组时又问到这一组，返回空表。
+ * 展开时遇到的环（`a` 的子规则里套着 `b`、`b` 的子规则里又套着 `a`，或 `$self` 套着自己）在
+ * [EditorSyntax.expand] 里按对象截断。一组只展开一次：展开过程中不会再问到别的组
+ * （`expand` 只摊平容器与 `include`、编译实体规则，不调用 [get]）。
  */
 internal class EditorPatternList(
     private val owner: EditorSyntax,
@@ -190,7 +191,6 @@ internal class EditorPatternList(
 
     @Volatile
     private var resolved: List<EditorCompiledRule>? = null
-    private var resolving = false
 
     val isEmpty: Boolean get() = raw.isEmpty()
 
@@ -200,15 +200,9 @@ internal class EditorPatternList(
         // 所有语法的展开共用注册表上的一把锁：互相引用的两个语法不会各拿一把锁互相等
         synchronized(owner.registry.lock) {
             resolved?.let { return it }
-            if (resolving) return emptyList()
-            resolving = true
-            try {
-                val out = owner.expand(raw)
-                resolved = out
-                return out
-            } finally {
-                resolving = false
-            }
+            val out = owner.expand(raw)
+            resolved = out
+            return out
         }
     }
 }
