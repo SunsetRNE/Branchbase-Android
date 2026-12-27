@@ -1,0 +1,114 @@
+# 静默兜底基线（versionCode 787）。规则见 docs/specs/agent-constraints.md §四；由 SilentCatchRatchetTest 逐条核对。
+# 列（制表符分隔）：路径 / 键 / 类别 / 理由
+# 键 = runCatching 那一行去首尾空白后的原文（制表符换成空格）+「 #n」= 同一文件里同文行的第 n 次出现。不带行号。
+# 类别：A 有意设计的产品降级（理由里写 EXEMPTED #n，且落地说明 §六 真有这一条）
+#       B 合法的异常恢复（runCatching 上面一行或 runCatching / 收尾那一行有注释，写明为什么可以不管）
+#       C 缺口（不许进基线：先修，留痕或排期）
+#       D 未盘点 / 尚未留痕（数量不许超过 SilentCatchRatchetTest.D_CEILING）
+# 改源码时：多出一处 → 先留痕再登记；少了一处 → 删掉那一行；D 变少 → 同步调低 D_CEILING。
+app/src/main/java/com/branchbase/cache/PrefsJsonCache.kt	runCatching { file.delete() } #1	B	注释：头坏了 / 写了一半，删掉等下一次网络成功重写
+app/src/main/java/com/branchbase/core/AccountChecks.kt	runCatching { conn?.disconnect() } #1	D	断开连接失败静默；无注释
+app/src/main/java/com/branchbase/core/CredentialVault.kt	ids.forEach { runCatching { get(context, it) } } #1	D	预热读凭据失败静默；无注释
+app/src/main/java/com/branchbase/core/CredentialVault.kt	runCatching { #1	D	KeyStore 删条目失败静默（随后清 prefs）；无注释
+app/src/main/java/com/branchbase/core/CredentialVault.kt	runCatching { migrate(legacy) } #1	D	凭据迁移失败仍返回旧值；无注释
+app/src/main/java/com/branchbase/core/GithubWebSession.kt	runCatching { #1	D	清 Cookie 失败静默；无注释
+app/src/main/java/com/branchbase/core/LocalRepos.kt	runCatching { mark.writeText("v2") } #1	D	写布局标记失败静默；无注释
+app/src/main/java/com/branchbase/core/LocalRepos.kt	runCatching { f.renameTo(dest) } #1	D	疑似掩盖失败：仓库目录改名失败后仍会写 v2 标记；待裁决
+app/src/main/java/com/branchbase/core/LocalRepos.kt	runCatching { mark.writeText("v2") } #2	D	疑似掩盖失败：仓库目录改名失败后仍会写 v2 标记；待裁决
+app/src/main/java/com/branchbase/core/RustBridge.kt	runCatching { nativeGitCloneCancel() } #1	D	取消克隆的 native 调用失败静默；无注释
+app/src/main/java/com/branchbase/core/SessionRepository.kt	runCatching { GithubWebSession.clear(context, cleanHost) } #1	B	注释：纯 JVM 单测里 CookieManager 不可用，生产路径不该因为清 Cookie 失败而崩
+app/src/main/java/com/branchbase/core/update/BackgroundDownloadNotice.kt	runCatching { DownloaderRuntime.onAppBackgrounded(context.applicationContext) } #1	D	切后台通知下载器失败静默；无注释
+app/src/main/java/com/branchbase/core/update/ShizukuInstaller.kt	runCatching { Shizuku.unbindUserService(args, null, true) } #1	D	解绑 Shizuku 服务失败静默；无注释
+app/src/main/java/com/branchbase/core/update/ShizukuInstaller.kt	mainHandler.post { runCatching { Shizuku.unbindUserService(args, connection, true) } } #1	D	解绑 Shizuku 服务失败静默；无注释
+app/src/main/java/com/branchbase/ui/auth/CommitModeGuide.kt	runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) } #1	D	拉起权限框失败静默；无注释
+app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #2	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { clipboard.setText(AnnotatedString(userCode)) } #1	D	疑似假成功：复制设备码失败也提示已复制；待裁决
+app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { clipboard.setText(AnnotatedString(userCode)) } #2	D	疑似假成功：复制设备码失败也提示已复制；待裁决
+app/src/main/java/com/branchbase/ui/auth/LoginScreens.kt	runCatching { #3	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/decision/CollabScreens.kt	runCatching { #1	D	删草稿与旁挂失败静默（随后按文件是否还在计数）；无注释
+app/src/main/java/com/branchbase/ui/decision/PrMemory.kt	runCatching { #1	D	写 PR 记忆库失败静默；无注释
+app/src/main/java/com/branchbase/ui/log/CrashCapture.kt	runCatching { record(thread.name, error) } #1	A	EXEMPTED #4：抓现场绝不能把崩溃变成另一种崩溃
+app/src/main/java/com/branchbase/ui/log/ExitReport.kt	scope.launch { runCatching { reportNow(app) } } #1	D	退出上报失败静默（异步）；EXEMPTED #4 的范围只写了 record(…)，不含这里；待裁决
+app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { #1	B	注释：升级后清掉旧位置的日志
+app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { File(root, LOG_ROOT).deleteRecursively() } #1	D	删旧日志目录失败静默；无注释
+app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { cleanupLegacyLogFile(root) } #1	D	删旧日志文件失败静默；无注释
+app/src/main/java/com/branchbase/ui/log/Logging.kt	runCatching { file.parentFile?.mkdirs() } #1	D	建日志目录失败静默；无注释
+app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { launcher.launch(NotificationPermission.PERMISSION) } #1	D	拉起权限框失败静默；无注释
+app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { context.startActivity(NotificationPermission.settingsIntent(context)) } #1	D	拉起系统设置失败静默；无注释
+app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { launcher.launch(request.permission) } #1	D	拉起权限框失败静默；无注释
+app/src/main/java/com/branchbase/ui/notification/SystemNotificationPermission.kt	runCatching { context.startActivity(request.intent) } #1	D	拉起系统设置失败静默；无注释
+app/src/main/java/com/branchbase/ui/profile/SubPageScreens.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/ArtifactInstall.kt	runCatching { dir.deleteRecursively() } #1	D	疑似掩盖失败：解压前清目录失败，残留会被当成这次的产物；待裁决
+app/src/main/java/com/branchbase/ui/repository/GitRailOverlays.kt	LaunchedEffect(Unit) { runCatching { dismissFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt	LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/GitRailPushFlow.kt	LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } } #1	D	请求焦点失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepoActions.kt	runCatching { #1	D	写关系缓存失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt	runCatching { #1	D	提交成功后删草稿与旁挂失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt	runCatching { side.delete() } #1	B	注释：写失败后删半截 .remote；删除本身失败不再兜
+app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt	runCatching { focus.requestFocus() } #1	D	请求焦点失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt	runCatching { focus.requestFocus() } #2	D	请求焦点失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryListScreens.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } #2	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/WorkflowRunDetailScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/repository/WorkflowRunDetailScreen.kt	runCatching { #1	D	疑似掩盖失败：下载入队失败时点了没反应；待裁决
+app/src/main/java/com/branchbase/ui/search/SearchScreen.kt	is SearchTarget.Web -> runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #1	D	写任务进度失败静默；无注释
+app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #2	D	疑似掩盖失败：任务结束写库失败会停在运行中；待裁决
+app/src/main/java/com/branchbase/ui/task/TaskStore.kt	withContext(Dispatchers.IO) { runCatching { dao(context).delete(id) } } #1	D	删任务记录失败静默；无注释
+app/src/main/java/com/branchbase/ui/update/SilentInstallRow.kt	runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } #1	D	拉起安装器 / 应用选择器失败静默；无注释
+app/src/main/java/com/branchbase/ui/update/UpdateHost.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
+app/src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt	runCatching { notificationPermission.launch(NotificationPermission.PERMISSION) } #1	D	拉起权限框失败静默；无注释
+app/src/main/java/com/branchbase/ui/update/UpdateSettingsScreen.kt	runCatching { context.startActivity(intent) } #1	D	拉起全屏通知设置失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadEngine.kt	runCatching { conn.disconnect() } #1	D	断开连接失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadIslandExtension.kt	runCatching { extension.decorate(context, builder, state) } #1	A	EXEMPTED #3：扩展永远不能影响下载
+downloader/src/main/java/com/branchbase/downloader/DownloadIslandExtension.kt	runCatching { extension.onFinished(context, state, ok) } #1	A	EXEMPTED #3：扩展永远不能影响下载
+downloader/src/main/java/com/branchbase/downloader/DownloadIslandExtension.kt	runCatching { extension.onRemoved(context, taskId) } #1	A	EXEMPTED #3：扩展永远不能影响下载
+downloader/src/main/java/com/branchbase/downloader/DownloadLog.kt	runCatching { DownloaderRuntime.config.downloadLog(line) } #1	D	写下载日志失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #1	D	发完成通知失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #2	D	发后台横幅失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #3	D	撤通知失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { runTask(id) } #1	D	疑似掩盖失败：runTask 抛错被吞，任务会停在运行中；待裁决
+downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { startForegroundCompat(notifications.placeholder()) } #1	D	起前台服务失败静默（任务不存在时的收尾）；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { startForegroundCompat(notifications.progress(current, done, total)) } #1	D	刷新前台通知失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloaderRuntime.kt	runCatching { #1	D	建通知渠道失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt	runCatching { #1	D	拉起分享面板失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { if (run) webView.onResume() else webView.onPause() } #1	D	WebView 暂停 / 恢复失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.stopLoading() } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.onPause() } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.removeJavascriptInterface("BBTranslate") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.removeJavascriptInterface("BBImage") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.removeJavascriptInterface("BBReadme") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { (view.parent as? android.view.ViewGroup)?.removeView(view) } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.destroy() } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	webView.post { runCatching { webView.evaluateJavascript(js, null) } } #1	D	向 WebView 注入脚本失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { #1	D	向 WebView 注入脚本失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { webView.evaluateJavascript(host.commandJs(command, arg), null) } #1	D	向 WebView 注入脚本失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { webView.removeJavascriptInterface("BBTranslate") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { webView.removeJavascriptInterface("BBImage") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { webView.removeJavascriptInterface("BBReadme") } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { webView.destroy() } #1	D	WebView 收尾各步失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { #2	D	URL 解析失败走 substringAfter 兜底；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { #3	D	测量正文高度失败静默（页面高度不更新）；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) } #1	D	拉起浏览器失败静默；无注释
+feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) } #2	D	拉起浏览器失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/BuiltinFont.kt	runCatching { input.close() } #1	D	关流失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontPackage.kt	runCatching { workDir.deleteRecursively() } #1	D	清工作目录失败静默（随后返回 Bad）；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { FontIndex.write(indexFile(context), alive) } #1	D	写字体索引失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { File(targetDir, "LICENSE.txt").writeText(text) } #1	D	写 LICENSE 失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { file.copyTo(File(previewDir, "%02d.%s".format(index + 1, ext)), overwrite = true) } #1	D	复制预览字体失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { File(dir(context), "$id.ttf").delete() } #1	D	删字体文件失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { File(dir(context), id).deleteRecursively() } #1	D	删字体目录失败静默；无注释
+fonts/src/main/java/com/branchbase/core/fonts/FontStore.kt	runCatching { workDir.deleteRecursively() } #1	D	清工作目录失败静默；无注释
+imageviewer/src/main/java/com/branchbase/imageviewer/ImageViewerDialog.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
+translate-onnx/src/main/java/com/branchbase/translate/onnx/ModelStore.kt	runCatching { #1	D	拉模型清单失败不抛（返回 Result）；无注释
+translate-onnx/src/main/java/com/branchbase/translate/onnx/OpusMtModel.kt	runCatching { encoder.close() } #1	D	关模型会话失败静默；无注释
+translate-onnx/src/main/java/com/branchbase/translate/onnx/OpusMtModel.kt	runCatching { decoder.close() } #1	D	关模型会话失败静默；无注释
+translate/src/main/java/com/branchbase/translate/TranslateBridge.kt	runCatching { onReport(json) } #1	D	页面回报解析失败静默；无注释
+translate/src/main/java/com/branchbase/translate/TranslateCache.kt	runCatching { file.delete() } #1	D	删缓存文件失败静默；无注释
+translate/src/main/java/com/branchbase/translate/TranslateCache.kt	runCatching { #1	D	读缓存失败静默（块内注释讲的是 LRU 顺序，不是兜底）；无注释
+translate/src/main/java/com/branchbase/translate/TranslateCache.kt	runCatching { #2	D	压缩缓存文件失败静默；无注释
+ui-kit/src/main/java/com/branchbase/uikit/rail/SideRail.kt	runCatching { requester.requestFocus() } #1	D	请求焦点失败静默；无注释

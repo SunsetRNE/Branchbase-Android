@@ -903,6 +903,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 414 条、`:app` 1960 条（standard）/ 1960 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）；`python3 tools/i18n/check-i18n.py` 通过（13 条提示是原有的）。第一次构建红在 aapt2：法语译文里的撇号没转义（`l'enregistrement` 要写成 `l\'enregistrement`），改正后通过。
    已知边界：只改提示与清理，不改另存本身（仍是直接写文件，没有临时文件 + 改名）；删除半截文件本身失败时不再兜一层（提示已经给出）。
 
+63 **静默兜底基线与棘轮 —— 106 处结果被忽略的 `runCatching` 逐条登记**（2026-12-28，versionCode 787）：
+   `versionCode` 786 → 787。
+   为什么：用户 2026-12-28 裁决「兜底必须留痕」这条新约束与棘轮要立（`docs/specs/agent-constraints.md` §四）。785 补了 20 处已知的，
+   其余的要有清单与红线：新增的静默兜底必须先留痕再登记，存量只许减不许增。
+   改了什么：
+   - 新增 `SilentCatchRatchetTest`（4 条）：扫 13 个模块 `src/main/java` 里语句位置的 `runCatching { … }`（屏蔽注释与字符串后配对花括号，
+     判断结果是否被链式调用 / 参数 / 赋值用掉），与基线逐条核对。基线不存在时按当前源码生成一份（全部 D）并失败。
+   - 新增 `app/src/test/resources/silent-catch-baseline.tsv`：106 条，每条是 路径 / 键（那一行原文 + 第几次出现，不带行号）/ 类别 / 理由。
+     A 4 条（下载扩展派发 ×3 → EXEMPTED #3；崩溃抓现场 → EXEMPTED #4）、B 4 条（代码里有注释说明的）、D 98 条。
+   - `docs/specs/agent-constraints.md` §四 按落地的棘轮改写分类定义：B 要有注释、D = 未盘点 / 尚未留痕；写明扫什么、红线、首次盘点数。
+   钉子：新增 `SilentCatchRatchetTest` 4 条 —— 基线与源码逐条一致；每一种违规（多一处、少一处、C 进基线、D 超上限、理由为空、
+     A 引用的 EXEMPTED 不存在 / 没写、B 没有注释、重复登记、类别写错、列数不对）都报得出来；扫描器认得出哪些 `runCatching` 的结果被忽略；
+     扫描器分得清注释与字符串、认得留痕注释。
+   实测：`:editor` 414 条、`:app` 1964 条（standard）/ 1964 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。棘轮校准（隔离副本，不动工作区）：副本里原样跑 → 绿；往副本的 `app/src/main/java` 加一个只有一处裸 `runCatching` 的新文件 → 红，报「源码里有、基线里没有：…/CalibrationProbe.kt:6」。
+   已知边界：第一版只扫 `runCatching`（`catch` 块与 `getOrDefault` / `getOrElse` 这类失败转值不扫，靠评审）；只扫 `src/main/java`
+     （`app/src/{standard,onnx,debug}` 三个源集里没有这类站点）；D 的 98 条只写了「做什么、为什么还没留痕」，补注释或日志不在本次裁决范围内，未动；
+     其中 9 条标了「待裁决」（疑似掩盖真实错误）：复制设备码失败也提示已复制（2 处）、下载入队失败没反应、任务结束写库失败停在运行中、
+     下载任务抛错被吞、仓库目录改名失败后仍写迁移标记（2 处）、解压前清目录失败、退出上报失败（EXEMPTED #4 的范围没覆盖它）。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6124,7 +6143,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：786 → 424）
+## 三、`versionCode` 流水（当前：787 → 424）
+
+- **787**：**静默兜底基线与棘轮** —— 新增 `SilentCatchRatchetTest` 与 `app/src/test/resources/silent-catch-baseline.tsv`：13 个模块里 106 处结果被忽略的 `runCatching` 逐条登记（A 4 / B 4 / D 98），新增的静默兜底不登记就红、C 不许进基线、B 要有注释、D 只许减不许增。**只 +1**：不动 `versionName`。见 §二 2.3.5 63。
 
 - **786**：**「已另存为」假成功改提示** —— 冲突弹窗「复制远端为新文件」写 `.remote` 失败时不再报成功：提示「远端版本另存失败」并删掉可能留下的半截文件；新增文案 `state_remote_save_failed` × 10 份 strings + tsv。钉子：`FileEditorWiringTest` +1。**只 +1**：不动 `versionName`。见 §二 2.3.5 62。
 
