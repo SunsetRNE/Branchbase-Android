@@ -16,7 +16,7 @@ import org.junit.Test
  * - 源码里有、基线里没有 → 红：新增的静默兜底必须先登记（留痕后登记 B，或由用户登记 A）；
  * - 基线里有、源码里没有 → 红：条目过期，删掉；键变了就按新键重新登记；
  * - 类别：C 不许进基线；B 必须有注释（`runCatching` 上面一行，或 `runCatching` / 收尾那一行行尾）；
- *   A 的理由里要写 `EXEMPTED #n` 且落地说明 §六 里真有这一条；D 的数量不许超过 [D_CEILING]；
+ *   A 的理由里要写 `EXEMPTED #n` 且落地说明 §六 里真有这一条；D 的数量必须等于 [D_CEILING]（基线里 D 变少时同步调低）；
  * - 理由不能空。
  *
  * 基线不存在时按当前源码生成一份（全部 D）并失败 —— 生成出来的是清单，不是结论，逐条看过再填类别与理由。
@@ -32,7 +32,7 @@ class SilentCatchRatchetTest {
     private data class Entry(val path: String, val key: String, val klass: String, val reason: String)
 
     private companion object {
-        /** D（未盘点 / 尚未留痕）的上限：基线里 D 变少时同步调低，不许调高。 */
+        /** D（未盘点 / 尚未留痕）的条数：基线里 D 变少时同步调低，不许调高；核对时必须与基线里的 D 条数相等。 */
         const val D_CEILING = 88
 
         val MODULES = listOf(
@@ -142,6 +142,7 @@ class SilentCatchRatchetTest {
             if (e.reason.isEmpty()) problems += "理由不能空：$where"
         }
         if (dCount > ceiling) problems += "D 有 $dCount 条，超过上限 $ceiling（D 只许减不许增）"
+        else if (dCount < ceiling) problems += "D 有 $dCount 条，上限还是 $ceiling：基线里 D 变少时要同步调低 D_CEILING"
         return problems
     }
 
@@ -176,10 +177,10 @@ class SilentCatchRatchetTest {
         fun row(s: Site, klass: String, reason: String) = "${s.path}\t${s.key}\t$klass\t$reason"
         fun baseline(vararg rows: String) = rows.joinToString("\n") + "\n"
         val ok = baseline(row(a, "A", "EXEMPTED #1：抓现场"), row(b, "B", "注释已说明"), row(c, "D", "未盘点"))
-        fun problemsOf(text: String, list: List<Site> = sites, ceiling: Int = D_CEILING) =
+        fun problemsOf(text: String, list: List<Site> = sites, ceiling: Int = 1) =
             verify(list, text, doc, ceiling)
 
-        assertEquals("合规的基线不该报任何问题", emptyList<String>(), verify(sites, ok, doc))
+        assertEquals("合规的基线不该报任何问题", emptyList<String>(), verify(sites, ok, doc, ceiling = 1))
 
         // 新增一处没登记
         val newcomer = Site("app/src/main/java/d.kt", "runCatching { d() } #1", 1, traced = false)
@@ -194,6 +195,8 @@ class SilentCatchRatchetTest {
         )
         // D 超过上限
         assertTrue(problemsOf(ok, ceiling = 0).any { it.contains("超过上限") })
+        // D 变少没同步调低上限（797：794、796 两次都差点漏掉，全靠人算）
+        assertTrue(problemsOf(ok, ceiling = 2).any { it.contains("同步调低") })
         // 理由为空
         assertTrue(
             problemsOf(baseline(row(a, "A", "EXEMPTED #1：抓现场"), row(b, "B", "注释已说明"), row(c, "D", "")))
