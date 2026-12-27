@@ -37,6 +37,9 @@
 
 ## 其他
 
+- **工程约束（Agent 行为）**：[`AGENT_CONSTRAINTS.md`](AGENT_CONSTRAINTS.md)（英文原文，逐字不动）+
+  [`docs/specs/agent-constraints.md`](docs/specs/agent-constraints.md)（本项目落地：权威模型 / 落点与执行状态 /
+  兜底留痕 / EXEMPTED 登记 / 裁决记录）。
 - 接手工作台：`.local-plan/HANDOFF.md`（本机，不入库）；排单与裁决：`.local-plan/BACKLOG.md`（不入库）。
 - 构建只走单槽：所在环境的构建包装（如 `android-build`），不要在 bash 里直接跑 gradle；
   包装语法、设备通道、内存口径以该环境的本地说明为准（`.local-plan/`，不入库）。
