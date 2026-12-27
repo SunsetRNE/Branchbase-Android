@@ -9,6 +9,8 @@ import com.branchbase.editor.EditorHighlightFailure
 import com.branchbase.editor.EditorHighlightStage
 import com.branchbase.editor.EditorLanguage
 import com.branchbase.editor.EditorSyntaxCache
+import com.branchbase.ui.log.LogCategory
+import com.branchbase.ui.log.Logger
 import com.branchbase.ui.log.decodeExitTrace
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -96,20 +98,30 @@ internal object HighlightCrashWatch {
 
     private val ERROR_TYPE = Regex("""[\w.$]*?(\w+(?:Exception|Error))""")
 
+    /**
+     * 兜底留痕（785）：失败只记一条日志（步骤 + 异常类型），不记异常消息。
+     *
+     * 面包屑写不进去、读不到退出记录、提示记不下来，都不该让高亮页面或启动跟着出事。
+     */
+    private inline fun <T> logged(step: String, block: () -> T): Result<T> =
+        runCatching(block).onFailure {
+            Logger.warn(LogCategory.LOCAL_TASK, "高亮守望", "$step 失败：${it.javaClass.simpleName}")
+        }
+
     // ───────────────── 面包屑 ─────────────────
 
     /** 某页挂上了 [language] 的高亮（主线程）。 */
     fun markActive(context: Context, token: String, language: EditorLanguage) {
         active[token] = language
         val app = context.applicationContext
-        scope.launch { runCatching { writeBreadcrumb(app) } }
+        scope.launch { logged("写面包屑") { writeBreadcrumb(app) } }
     }
 
     /** 某页不再挂着高亮（离开页面 / 换语种 / 降级）。 */
     fun markInactive(context: Context, token: String) {
         active.remove(token)
         val app = context.applicationContext
-        scope.launch { runCatching { writeBreadcrumb(app) } }
+        scope.launch { logged("写面包屑") { writeBreadcrumb(app) } }
     }
 
     private fun breadcrumbFile(context: Context) = File(context.filesDir, BREADCRUMB)
@@ -148,14 +160,15 @@ internal object HighlightCrashWatch {
         val app = context.applicationContext
         val file = breadcrumbFile(app)
         if (!file.exists()) return
-        val previous = runCatching { file.readLines() }.getOrNull().orEmpty().mapNotNull { parseBreadcrumb(it) }
+        val previous = logged("读面包屑") { file.readLines() }
+            .getOrNull().orEmpty().mapNotNull { parseBreadcrumb(it) }
         file.delete()
         // 同一进程留下的（上次没清干净）：不是上一程
         val fromPreviousProcess = previous.filter { it.pid != Process.myPid() }
         if (fromPreviousProcess.isEmpty()) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val manager = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
-        val exits = runCatching {
+        val exits = logged("读退出记录") {
             manager.getHistoricalProcessExitReasons(app.packageName, 0, 8)
         }.getOrNull().orEmpty()
         val last = fromPreviousProcess.last()
@@ -163,7 +176,7 @@ internal object HighlightCrashWatch {
         val crashed = info.reason == ApplicationExitInfo.REASON_CRASH ||
             info.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
         if (!crashed) return
-        val trace = runCatching {
+        val trace = logged("读崩溃栈") {
             info.traceInputStream?.use { decodeExitTrace(it.readNBytes(TRACE_LIMIT)) }
         }.getOrNull().orEmpty()
         if (HIGHLIGHT_FRAMES.none { trace.contains(it) }) return
@@ -196,7 +209,7 @@ internal object HighlightCrashWatch {
             failure.language,
             failure.error.javaClass.simpleName,
         )
-        scope.launch { runCatching { record(app, notice) } }
+        scope.launch { logged("记提示") { record(app, notice) } }
     }
 
     /** 预缓存整体出事（`Error` 级，或预缓存任务本身失败）。 */
@@ -208,7 +221,7 @@ internal object HighlightCrashWatch {
             null,
             error.javaClass.simpleName,
         )
-        scope.launch { runCatching { record(app, notice) } }
+        scope.launch { logged("记提示") { record(app, notice) } }
     }
 
     // ───────────────── 预缓存 ─────────────────

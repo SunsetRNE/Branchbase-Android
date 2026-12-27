@@ -271,6 +271,12 @@ object FrameWatch {
             displayManager = dm
             displayListener = dl
             dm.registerDisplayListener(dl, Handler(Looper.getMainLooper()))
+        }.onFailure {
+            // 兜底留痕（785）：注册不上只是日志里的 Hz 不随切换更新，不影响记帧
+            Logger.warn(
+                LogCategory.LOCAL_TASK, TAG,
+                "刷新率监听注册失败，日志里的 Hz 不会随切换更新：${it.javaClass.simpleName}",
+            )
         }
     }
 

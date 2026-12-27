@@ -108,6 +108,9 @@ internal object DeviceProfile {
         val mem = ActivityManager.MemoryInfo()
         runCatching {
             (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+        }.onFailure {
+            // 兜底留痕（785）：读不到就记 0，不让采集整体失败
+            Logger.warn(LogCategory.LOCAL_TASK, TAG, "内存信息读取失败，档案里的内存记为 0：${it.javaClass.simpleName}")
         }
         val power = runCatching {
             (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
@@ -137,6 +140,9 @@ internal object DeviceProfile {
                 .getOrDefault(0f),
             colorOsRefreshRate = runCatching {
                 Settings.Secure.getInt(resolver, "oplus_customize_screen_refresh_rate", Int.MIN_VALUE)
+            }.onFailure {
+                // 兜底留痕（785）：这个键只有部分 ROM 有，读不到就不显示这一项
+                Logger.warn(LogCategory.LOCAL_TASK, TAG, "ColorOS 刷新率键读取失败：${it.javaClass.simpleName}")
             }.getOrNull()?.takeIf { it != Int.MIN_VALUE },
             memTotalMb = mem.totalMem / (1024 * 1024),
             memAvailMb = mem.availMem / (1024 * 1024),
@@ -196,6 +202,12 @@ internal fun liveDisplayLine(context: Context): String? = runCatching {
     val peak = Settings.System.getFloat(context.contentResolver, "peak_refresh_rate", 0f)
     val key = runCatching {
         Settings.Secure.getInt(context.contentResolver, "oplus_customize_screen_refresh_rate", Int.MIN_VALUE)
+    }.onFailure {
+        // 兜底留痕（785）：导出报告里这一项留空
+        Logger.warn(
+            LogCategory.LOCAL_TASK, DeviceProfile.TAG,
+            "ColorOS 刷新率键读取失败：${it.javaClass.simpleName}",
+        )
     }.getOrNull()?.takeIf { it != Int.MIN_VALUE }
     buildString {
         append("刷新率 ${one(hz)}Hz（支持 $modes，峰值 ${if (peak > 0f) one(peak) else "?"}Hz）")

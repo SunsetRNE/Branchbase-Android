@@ -875,6 +875,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：原文是用户在对话里贴的，钉子记的是写入后的哈希，不能证明与用户手里的原件逐字一致；Experimental 按「条款即 P0、§12 试验待做」执行，
      用户可改；§八 列的三个缺口（署名规则 CI 无执行者、模块依赖方向无单一真源、§12 试验）未批准、没做。
 
+61 **兜底留痕 · 补日志 —— 启动各步、高亮守望、刷新率监听、设备档案**（2026-12-28，versionCode 785）：
+   `versionCode` 784 → 785。
+   为什么：用户 2026-12-28 裁决立「兜底必须留痕」（`docs/specs/agent-constraints.md` §四）：结果被忽略的兜底要有用户可见的后果、进日志、
+   或注释写明为什么可以不管。上一轮调查在这四个文件里找到 20 处结果被忽略的兜底，都没有留痕。
+   改了什么（只加日志，产品行为不变）：
+   - `StartupWork.kt`：加 `step(name) { … }`（`runCatching` + 一条 `Logger.warn`），9 个启动步骤各带一个步骤名
+     （会话加载 / 旧设置迁移 / 任务清理 / 高亮开关归并 / 高亮闪退归因 / 本地仓库迁移 / 账号检查 / 头像预热 / 字体预取）；
+     预热那处本来就有上报（按预缓存崩溃记），没动。类注释里「异常只记日志」原来没有落到代码，现在对上了。
+   - `HighlightCrashWatch.kt`：加 `logged(step) { … }`，7 处（写面包屑 ×2、读面包屑、读退出记录、读崩溃栈、记提示 ×2）。
+   - `FrameWatch.kt`：刷新率监听注册失败补 `onFailure` 日志。
+   - `DeviceProfile.kt`：内存信息读取、ColorOS 刷新率键（采集与导出各一处）补 `onFailure` 日志。
+   日志只记步骤名 + 异常类型（`javaClass.simpleName`），不记异常消息（可能带路径或令牌）。
+   钉子：新增 `SilentFallbackTraceTest`（4 条）：四个文件里的兜底都经过留痕包装、只记类型不记消息。
+   实测：`:editor` 414 条、`:app` 1959 条（standard）/ 1959 条（onnx）单测全绿（1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。新钉子第一次跑有 1 条红（`FrameWatch` 那条的正则把 `})` 写成了相邻，实际是 `))` 换行 `}`），改正后全绿。
+   已知边界：下载扩展派发（`:downloader`）与退出上报保持原样 —— 前者模块不依赖 App 的日志、留痕方式是代码注释，后者是进程正在死时的有意降级，
+     两条都已在 §六 登记 EXEMPTED；`DeviceProfile.logAsync` 外层的 `runCatching { collect(…) }`（采集整体失败）没有留痕，不在本次裁决的范围内，未动。
+
 ### 2.3.4
 
 测试版：「本地仓库」的仓库操作抽屉拆成独立页面并按分支管理页的版式重绘，「进入 Git 工作台」砍掉（versionCode 723）。
@@ -6096,7 +6113,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：784 → 424）
+## 三、`versionCode` 流水（当前：785 → 424）
+
+- **785**：**兜底留痕 · 补日志** —— `StartupWork` 9 个启动步骤、`HighlightCrashWatch` 7 处、`FrameWatch` 刷新率监听注册、`DeviceProfile` 3 处结果被忽略的兜底各补一条失败日志（步骤名 + 异常类型，不记消息），产品行为不变。钉子：新增 `SilentFallbackTraceTest` 4 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 61。
 
 - **784**：**Agent 工程约束入库（原文放根目录 + 本项目落地说明）** —— 根目录 `AGENT_CONSTRAINTS.md` 逐字入库；新增 `docs/specs/agent-constraints.md`（权威模型 / 落点与四档状态 / 兜底留痕 / 提交契约映射 / EXEMPTED 4 条 / 裁决记录 / 已知缺口）；`AGENTS.md` 入口、索引两行。钉子：新增 `AgentConstraintsWiringTest` 5 条。**只 +1**：不动 `versionName`。见 §二 2.3.5 60。
 

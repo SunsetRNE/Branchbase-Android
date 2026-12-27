@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
  * 没有父子关系、异常无处可去，而且和首屏取数抢同一个 IO 池。现在：
  * - `Choreographer.postFrameCallback` 在首帧绘制那一拍之后启动；
  * - 一个 `SupervisorJob + Dispatchers.IO` 的 scope 统一持有，单个任务失败不影响其它任务；
- * - 每个任务 `runCatching` 包住，异常只记日志，不会把整个 App 带走。
+ * - 每个任务用 `step` 包住：失败只记一条日志（步骤名 + 异常类型），不会把整个 App 带走。
  *
  * ## 迁移放在这一阶段的最前面
  *
@@ -64,6 +64,16 @@ object StartupWork {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * 启动里的一步：失败只记一条日志（785「兜底留痕」），不让它把整个 App 带走。
+     *
+     * 记步骤名 + 异常类型，不记异常消息（可能带路径或令牌）。
+     */
+    private inline fun <T> step(name: String, block: () -> T): Result<T> =
+        runCatching(block).onFailure {
+            Logger.warn(LogCategory.LOCAL_TASK, "启动", "$name 失败：${it.javaClass.simpleName}")
+        }
+
     /** 在**首帧绘制之后**启动全部启动后台工作（主线程调用）。 */
     fun startAfterFirstFrame(activity: Activity) {
         Choreographer.getInstance().postFrameCallback {
@@ -79,23 +89,23 @@ object StartupWork {
         val app = context.applicationContext
         scope.launch {
             // 会话先就位：缓存按账号命名空间隔离，迁移必须落在当前账号的目录里。
-            runCatching { SessionRepository.ensureLoaded(app) }
-            runCatching { migrateLegacyPrefs(app) }
+            step("会话加载") { SessionRepository.ensureLoaded(app) }
+            step("旧设置迁移") { migrateLegacyPrefs(app) }
 
             supervisorScope {
-                launch { runCatching { TaskStore.prune(app) } }
+                launch { step("任务清理") { TaskStore.prune(app) } }
 
                 launch {
                     // 语法高亮（782）：先归因上一程（挂着高亮时闪退 → 自动关掉那个语种），
                     // 再按开关预热最近用过的语种；预缓存整体出事按崩溃记
-                    runCatching { HighlightPrefs.settleEnabled(app) }
-                    runCatching { HighlightCrashWatch.checkPreviousCrash(app) }
+                    step("高亮开关归并") { HighlightPrefs.settleEnabled(app) }
+                    step("高亮闪退归因") { HighlightCrashWatch.checkPreviousCrash(app) }
                     runCatching { HighlightCrashWatch.warm(app) }
                         .onFailure { HighlightCrashWatch.reportPreCacheCrash(app, it) }
                 }
 
                 launch {
-                    runCatching {
+                    step("本地仓库迁移") {
                         val migration = LocalRepos.migrateFromExternal(app)
                         val root = LocalRepos.base(app).absolutePath
                         Logger.local(
@@ -110,11 +120,11 @@ object StartupWork {
                     }
                 }
 
-                launch { runCatching { AccountChecks.checkAll(app) } }
+                launch { step("账号检查") { AccountChecks.checkAll(app) } }
 
                 launch {
-                    runCatching {
-                        val acc = AccountStore.current(app) ?: return@runCatching
+                    step("头像预热") {
+                        val acc = AccountStore.current(app) ?: return@step
                         val url = acc.avatarUrl
                         if (url != null && !AvatarCache.has(app, acc.login)) {
                             AvatarCache.refresh(app, acc.login, url)
@@ -123,7 +133,7 @@ object StartupWork {
                 }
 
                 launch {
-                    runCatching {
+                    step("字体预取") {
                         if (fontPreference(app) == FontPick.Wenkai && !BuiltinFont.isInstalled(app)) {
                             BuiltinFont.ensure(app)
                             // 下载完成且用户没有在这期间改成别的档位 → 立刻生效。
