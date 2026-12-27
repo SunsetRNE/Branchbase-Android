@@ -9,6 +9,7 @@ import android.os.IBinder
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +68,15 @@ class DownloadService : Service() {
         scope.launch {
             while (true) {
                 val id = queue.receive()
-                runCatching { runTask(id) }
+                try {
+                    runTask(id)
+                } catch (cancellation: CancellationException) {
+                    // 服务销毁时协程被取消：任务表在内存里，随进程一起没；取消信号必须照常往上走
+                    throw cancellation
+                } catch (error: Throwable) {
+                    // 795 之前这里是 runCatching { runTask(id) }：意外异常被吞，任务永远停在「运行中」
+                    failOnCrash(id, error)
+                }
                 if (pending.decrementAndGet() <= 0 && stopSelfResult(lastStartId)) stopSelfSafely()
             }
         }
@@ -200,6 +209,23 @@ class DownloadService : Service() {
             onNote = { note -> emitDownloadLog(DownloadLogLine(id, DownloadLogLevel.INFO, note)) },
         )
         finalize(id, target, result, resumeFrom, startedAt)
+    }
+
+    /**
+     * `runTask` 抛出意外异常时的收尾（795）：任务不能停在「运行中」。
+     *
+     * 引擎自己把网络异常都转成了 `DownloadResult.Failed`（`HttpDownloadEngine` 的 `catch`），
+     * 走到这里的只剩任务表 / 通知这些环节的意外异常 —— 照样落成可重试的失败态，并写一行下载日志。
+     * 已经结束的任务（异常出在收尾通知里）不动。
+     */
+    private fun failOnCrash(id: String, error: Throwable) {
+        val name = error.javaClass.simpleName
+        emitDownloadLog(DownloadLogLine(id, DownloadLogLevel.WARN, "失败 ▸ UNKNOWN（$name）· 任务处理中抛出意外异常"))
+        val active = DownloadStore.task(id)?.takeIf { it.isActive } ?: return
+        val failed = active.failedByCrash(error, System.currentTimeMillis())
+        DownloadStore.update(id) { failed }
+        // 收尾通知尽力而为：任务状态已经落成失败态，它自己再抛也不能把下载服务打崩
+        runCatching { notifications.finished(failed, ok = false) }
     }
 
     /** 一行里的「已下 / 总量 · 用时 · 均速」三段（进度、失败、完成三处共用）。 */

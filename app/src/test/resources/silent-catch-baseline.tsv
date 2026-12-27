@@ -49,7 +49,6 @@ app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching {
 app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching { #1	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/repository/RepositoryScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } #2	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/repository/WorkflowRunDetailScreen.kt	runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } #1	D	拉起浏览器失败静默；无注释
-app/src/main/java/com/branchbase/ui/repository/WorkflowRunDetailScreen.kt	runCatching { #1	D	疑似掩盖失败：下载入队失败时点了没反应；待裁决
 app/src/main/java/com/branchbase/ui/search/SearchScreen.kt	is SearchTarget.Web -> runCatching { #1	D	拉起浏览器失败静默；无注释
 app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #1	D	写任务进度失败静默；无注释
 app/src/main/java/com/branchbase/ui/task/TaskStore.kt	runCatching { #2	D	疑似掩盖失败：任务结束写库失败会停在运行中；待裁决
@@ -66,9 +65,9 @@ downloader/src/main/java/com/branchbase/downloader/DownloadLog.kt	runCatching { 
 downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #1	D	发完成通知失败静默；无注释
 downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #2	D	发后台横幅失败静默；无注释
 downloader/src/main/java/com/branchbase/downloader/DownloadNotifications.kt	runCatching { #3	D	撤通知失败静默；无注释
-downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { runTask(id) } #1	D	疑似掩盖失败：runTask 抛错被吞，任务会停在运行中；待裁决
 downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { startForegroundCompat(notifications.placeholder()) } #1	D	起前台服务失败静默（任务不存在时的收尾）；无注释
 downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { startForegroundCompat(notifications.progress(current, done, total)) } #1	D	刷新前台通知失败静默；无注释
+downloader/src/main/java/com/branchbase/downloader/DownloadService.kt	runCatching { notifications.finished(failed, ok = false) } #1	B	注释：收尾通知尽力而为，任务状态已经落成失败态
 downloader/src/main/java/com/branchbase/downloader/DownloaderRuntime.kt	runCatching { #1	D	建通知渠道失败静默；无注释
 feature-browse/src/main/java/com/branchbase/ui/repository/IssueDetailContent.kt	runCatching { #1	D	拉起分享面板失败静默；无注释
 feature-browse/src/main/java/com/branchbase/ui/repository/ReadmeWebView.kt	runCatching { if (run) webView.onResume() else webView.onPause() } #1	D	WebView 暂停 / 恢复失败静默；无注释

@@ -971,6 +971,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+71 **下载链路两处失败不再停在「运行中 / 排队中」—— 落成可重试的失败态**（2026-12-28，versionCode 795）：
+   `versionCode` 794 → 795。
+   为什么：787 盘点出的两处静默兜底：`DownloadService` 队列循环的 `runCatching { runTask(id) }`（`runTask` 抛意外异常被吞，
+   任务永远停在「运行中」，通知停在进度条、界面只给「取消」）；产物行的 `runCatching { DownloaderRuntime.enqueue(…) }`
+   （入队时起前台服务被拒，任务已写进任务表却没人处理，停在「排队中」，用户点了没反应）。
+   引擎自己把网络异常都转成了 `DownloadResult.Failed`，走到这两处的只剩任务表 / 通知 / 起服务这些环节的意外异常。
+   用户 2026-12-28 裁决：能明确判断的直接处理，不逐条问。
+   改了什么：
+   - `DownloadService`：队列循环改 `try` / `catch` —— `CancellationException` 照常往上走（服务销毁），其余进 `failOnCrash`：
+     写一行下载日志、还在跑的任务落成 `FAILED` + `UNKNOWN`（带异常类名）、发收尾通知（尽力而为，注释 + 基线 B）；已经结束的任务不动。
+   - `DownloadModels` 新增纯函数 `DownloadTask.failedByCrash`（失败态的形状只有一处定义）。
+   - `WorkflowRunDetailScreen` 产物行：入队失败时把刚入队的任务落成失败态，这一行给原因和「重试」（用 `:downloader` 已有的公开 `DownloadStore.update`，不改模块接口）。
+   - 钉子：`DownloadCrashFallbackTest`（`:downloader`，3 条，纯函数）；`DownloadFailureFeedbackTest`（`:app`，3 条，源码级 —— CI 的 `3 test` 不跑 `:downloader` 的单测）。
+   - 静默兜底基线删两行、加一行 B，`D_CEILING` 93 → 91。
+   实测：`:downloader` 83 条、`:editor` 414 条、`:app` 1978 条（standard）/ 1978 条（onnx）单测全绿（`:app` 各 1 条 skipped 是原有的；`--max-workers=1` 串行跑，原因见 60）。
+   已知边界：两处都只改失败路径（原先卡住 → 现在落成失败态）；发布附件行与更新下载两处入队没有兜底（会崩而不是静默），没动；
+     `failOnCrash` 的收尾通知再失败只留注释、不记日志。
+
 70 **本地仓库平铺迁移：改名失败不再写标记 —— 搬不走的仓库下次再试**（2026-12-28，versionCode 794）：
    `versionCode` 793 → 794。
    为什么：787 的静默兜底盘点把 `migrateFlatLayout` 的两处标成「疑似掩盖失败」：`runCatching { f.renameTo(dest) }` 的结果被忽略，
@@ -6259,7 +6277,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：794 → 424）
+## 三、`versionCode` 流水（当前：795 → 424）
+
+- **795**：**下载链路两处失败不再停在「运行中 / 排队中」** —— `DownloadService` 队列循环改 `try` / `catch`（取消信号照常往上走，其余进 `failOnCrash` 落成 `FAILED` + `UNKNOWN`），新增纯函数 `DownloadTask.failedByCrash`；产物行入队失败落成失败态、给原因和「重试」；钉子 `DownloadCrashFallbackTest`（`:downloader`）与 `DownloadFailureFeedbackTest`（`:app`）；静默兜底基线删两行、加一行 B，`D_CEILING` 93 → 91。**只 +1**：不动 `versionName`。见 §二 2.3.5 71。
 
 - **794**：**本地仓库平铺迁移：改名失败不再写标记** —— `LocalRepos.migrateFlatLayout` 读 `renameTo` 的结果，有失败就不写 v2 标记（搬不走的仓库下次再试，不再从账号目录里消失）；`LocalReposMigrationTest` 新增 3 条；静默兜底基线删两行、一行 D → B，`D_CEILING` 96 → 93。**只 +1**：不动 `versionName`。见 §二 2.3.5 70。
 

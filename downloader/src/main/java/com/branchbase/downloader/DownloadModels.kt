@@ -52,3 +52,20 @@ data class DownloadTask(
     val percentText: String
         get() = progress?.let { "${(it * 100).toInt()}%" } ?: ""
 }
+
+/**
+ * 任务处理中抛出意外异常时，把**还在跑**的任务落成可重试的失败态（795）；已经结束的原样返回。
+ *
+ * 纯函数，可 JVM 单测（`DownloadCrashFallbackTest`）。分类用 [DownloadErrorCode.UNKNOWN] + 异常类名，
+ * 与 [DownloadErrors.forException] 的兜底分支同一形状。
+ */
+internal fun DownloadTask.failedByCrash(error: Throwable, nowMs: Long): DownloadTask =
+    if (isActive) {
+        copy(
+            status = DownloadStatus.FAILED,
+            failure = DownloadFailure(DownloadErrorCode.UNKNOWN, listOf(error.javaClass.simpleName)),
+            updatedAtMs = nowMs,
+        )
+    } else {
+        this
+    }

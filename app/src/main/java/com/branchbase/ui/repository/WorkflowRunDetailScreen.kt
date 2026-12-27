@@ -51,8 +51,11 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.cache.networkMetered
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
+import com.branchbase.downloader.DownloadErrorCode
+import com.branchbase.downloader.DownloadFailure
 import com.branchbase.downloader.DownloadRequest
 import com.branchbase.downloader.DownloadStatus
+import com.branchbase.downloader.DownloadStore
 import com.branchbase.downloader.DownloadTask
 import com.branchbase.downloader.DownloaderRuntime
 import com.branchbase.downloader.resolve
@@ -604,6 +607,20 @@ private fun ArtifactRow(
                             sizeHint = artifact.sizeInBytes,
                         ),
                     )
+                }.onFailure { error ->
+                    // 入队失败（起前台服务被拒等）：任务已写进任务表却没人处理，会永远停在「排队中」——
+                    // 落成失败态，这一行给原因和「重试」（795）
+                    DownloadStore.update(artifactTaskId(artifact.id)) { task ->
+                        if (task.isActive) {
+                            task.copy(
+                                status = DownloadStatus.FAILED,
+                                failure = DownloadFailure(DownloadErrorCode.UNKNOWN, listOf(error.javaClass.simpleName)),
+                                updatedAtMs = System.currentTimeMillis(),
+                            )
+                        } else {
+                            task
+                        }
+                    }
                 }
             }
         }
