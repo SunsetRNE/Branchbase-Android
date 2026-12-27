@@ -36,6 +36,24 @@ What is known to be coming next:
    exclusive states and UI details; better ideas are welcome as
    [issues](https://github.com/SunsetRNE/Branchbase-Android/issues) or PRs.
 
+## Known unfixed issues (temporary log)
+
+> Kept here temporarily since 2026-12-27: each entry states only the problem and what it looks like,
+> and is deleted once it is fixed. No fix is written down before the root cause is confirmed; the
+> per-version investigation history is in [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md).
+
+### File page · editor
+
+1. **The status row is too tall — halve its height** (2026-12-27, marked by the user on a screenshot).
+   Where: `FileEditorStatusBar` (`app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt`) —
+   the row with file name / line / column / encoding / line ending / word wrap; 4.dp padding top and
+   bottom, 12.sp text.
+2. **The "line" and "column" readouts are inaccurate** (2026-12-27, reported by the user; which case is
+   inaccurate has not been specified yet).
+   Lead (unconfirmed): the numbers come from the editor's caret (`EditorController.cursorLine` /
+   `cursorColumn`); in the Markdown preview the editor is hidden and read-only (`alpha(0f)` +
+   `readOnly`), yet the row still shows its caret position, so it does not follow what is on screen.
+
 ## Download
 
 | Channel | Package | Signing | Where |

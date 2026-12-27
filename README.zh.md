@@ -29,6 +29,20 @@
 4. **交互与 UI 细节**：开发者仍在认真打磨一些交互逻辑、互斥关系与 UI 细节；
    如有更好的建议，欢迎提 [Issue](https://github.com/SunsetRNE/Branchbase-Android/issues) 或 PR。
 
+## 🐞 已知未修问题（临时记录）
+
+> 2026-12-27 起临时记在这里：每条只写「问题与现象」，修掉一条就删一条。
+> 根因没查实之前不写修法；逐版的排查过程在 [`docs/specs/VERSION-NOTES.md`](docs/specs/VERSION-NOTES.md)。
+
+### 文件页 · 编辑器
+
+1. **副栏那一行太高，行高要砍掉一半**（2026-12-27，用户在截图上标注）。
+   位置：`FileEditorStatusBar`（`app/src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt`）——
+   文件名 / 行 / 列 / 编码 / 换行符 / 自动换行那一行，上下内边距各 4.dp、文字 12.sp。
+2. **副栏的「行」「列」数据不准**（2026-12-27，用户报告；具体是哪种情况不准，还没说清）。
+   线索（未查实）：读数来自编辑框的光标位置（`EditorController.cursorLine` / `cursorColumn`）；
+   Markdown 预览态下编辑框是隐藏且只读的（`alpha(0f)` + `readOnly`），副栏照旧显示它的光标位置，不跟着屏幕上看到的内容走。
+
 ## 📥 下载与安装
 
 | 通道 | 包名 | 签名 | 从哪拿 |
