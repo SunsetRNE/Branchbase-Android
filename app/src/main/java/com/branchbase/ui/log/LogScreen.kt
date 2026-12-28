@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.CardSegments
@@ -489,7 +490,7 @@ private fun SearchCard(
             value = keyword,
             onValueChange = onKeyword,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+            textStyle = themedTextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
             cursorBrush = SolidColor(Primer.Blue500),
             modifier = Modifier.weight(1f).focusRequester(focus),
             decorationBox = { inner ->

@@ -54,6 +54,7 @@ import com.branchbase.R
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.optNonNullString
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.PageHeaderScaffold
@@ -429,11 +430,13 @@ private fun EditField(
             onValueChange = onChange,
             singleLine = singleLine,
             maxLines = if (singleLine) 1 else 6,
-            textStyle = TextStyle(
-                fontSize = 12.5.sp,
-                lineHeight = 15.sp,
-                color = Primer.TextPrimary,
-                fontFamily = font,
+            textStyle = themedTextStyle(
+                TextStyle(
+                    fontSize = 12.5.sp,
+                    lineHeight = 15.sp,
+                    color = Primer.TextPrimary,
+                    fontFamily = font,
+                ),
             ),
             cursorBrush = SolidColor(Primer.Blue500),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },

@@ -57,6 +57,7 @@ import com.branchbase.translate.ApiAddress
 import com.branchbase.translate.TranslateProtocol
 import com.branchbase.translate.TranslateThinking
 import com.branchbase.theme.Primer
+import com.branchbase.ui.theme.themedTextStyle
 
 /**
  * 翻译页「凭据与模型」块用到的两个弹窗与小控件（2026-11 第六轮）。
@@ -118,12 +119,14 @@ internal fun CompactField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(
-                fontSize = 13.sp,
-                // 固定行高：光标高度跟它走，不再让占位符的默认行盒把输入行顶高
-                lineHeight = 16.sp,
-                color = Primer.TextPrimary,
-                fontFamily = if (mono) FontFamily.Monospace else null,
+            textStyle = themedTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    // 固定行高：光标高度跟它走，不再让占位符的默认行盒把输入行顶高
+                    lineHeight = 16.sp,
+                    color = Primer.TextPrimary,
+                    fontFamily = if (mono) FontFamily.Monospace else null,
+                ),
             ),
             visualTransformation = visualTransformation,
             cursorBrush = SolidColor(Primer.Blue500),

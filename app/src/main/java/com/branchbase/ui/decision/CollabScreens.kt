@@ -73,6 +73,7 @@ import com.branchbase.ui.repository.headBranchDeleteTarget
 import com.branchbase.ui.repository.parseFileContent
 import com.branchbase.ui.repository.pruneEmptyDirs
 import com.branchbase.ui.repository.sidecar
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -426,7 +427,7 @@ fun PrOnestopScreen(
                                             onValueChange = { message = it },
                                             enabled = !busy,
                                             modifier = Modifier.fillMaxWidth(),
-                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                                            textStyle = themedTextStyle(fontSize = 13.sp),
                                         )
                                         Text(
                                             stringResource(R.string.note_commit_message_becomes_title),
@@ -464,7 +465,7 @@ fun PrOnestopScreen(
                                             value = title,
                                             onValueChange = { title = it; titleEdited = true },
                                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                                            textStyle = themedTextStyle(fontSize = 13.sp),
                                             singleLine = true,
                                         )
                                         Text(stringResource(R.string.label_description_prefilled), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
@@ -472,7 +473,7 @@ fun PrOnestopScreen(
                                             value = description,
                                             onValueChange = { description = it },
                                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+                                            textStyle = themedTextStyle(fontSize = 12.sp),
                                         )
                                     }
                                     FlowSectionHead(stringResource(R.string.label_options))

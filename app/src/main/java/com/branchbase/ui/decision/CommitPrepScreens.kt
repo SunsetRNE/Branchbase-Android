@@ -46,6 +46,7 @@ import com.branchbase.ui.profile.CommitModePickerDialog
 import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
 import com.branchbase.theme.Primer
+import com.branchbase.ui.theme.themedTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -218,7 +219,7 @@ internal fun StageCommitScreen(
                     onValueChange = { message = it },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.hint_describe_change), fontSize = 13.sp, color = Primer.TextTertiary) },
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    textStyle = themedTextStyle(fontSize = 13.sp),
                 )
             }
         }
@@ -300,7 +301,7 @@ fun AuthorIdentityScreen(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                    textStyle = themedTextStyle(fontSize = 13.sp),
                     singleLine = true,
                 )
                 Text(stringResource(R.string.label_author_email_required), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))

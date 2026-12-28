@@ -119,6 +119,7 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.AvatarCache
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.CardElevation
 import com.branchbase.uikit.CardSegments
@@ -1490,7 +1491,7 @@ private fun RepoSearchCard(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+            textStyle = themedTextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
             cursorBrush = SolidColor(Primer.Blue500),
             // 本地过滤没有「提交」这一步：回车只收键盘，不给它一个看起来要发请求的动作
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

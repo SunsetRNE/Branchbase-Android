@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.CodeSyntax
 import com.branchbase.theme.Primer
+import com.branchbase.ui.theme.themedTextStyle
 
 /**
  * 发布说明编辑器：**行标识槽 + 无框正文**。
@@ -147,7 +148,7 @@ fun ReleaseNotesEditor(
                 field = it
                 onTextChange(it.text)
             },
-            textStyle = TextStyle(fontSize = 13.sp, lineHeight = LINE_H, color = bodyColor),
+            textStyle = themedTextStyle(fontSize = 13.sp, lineHeight = LINE_H, color = bodyColor),
             cursorBrush = SolidColor(caretColor),
             onTextLayout = { layout = it },
             modifier = Modifier

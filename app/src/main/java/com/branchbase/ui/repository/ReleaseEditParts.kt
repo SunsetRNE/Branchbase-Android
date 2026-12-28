@@ -51,6 +51,7 @@ import com.branchbase.R
 import com.branchbase.core.AttachmentStatus
 import com.branchbase.core.DraftAttachment
 import com.branchbase.downloader.DownloadPaths
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.theme.ElementMotion
 import com.branchbase.theme.Primer
@@ -258,7 +259,7 @@ internal fun ReleaseTagTitleRow(
                 value = title,
                 onValueChange = onTitle,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
+                textStyle = themedTextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
                 cursorBrush = SolidColor(Primer.Blue500),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->

@@ -103,6 +103,7 @@ import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
 import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.ui.theme.androidTypeface
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -2047,7 +2048,7 @@ private fun FileEditorStatusBar(
     // 这一条底色的高度就是文字的行盒。系统字体的自然行盒约 24dp（12.sp 的两倍），原先再加上下各 4.dp
     // 内边距共 32dp —— 用户 2026-12-27 在截图上标注、2026-12-28 说清「这层底」要砍掉一半。
     // 行盒钉成 16.sp、不留上下内边距：16dp，是原来的一半。
-    val textStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+    val textStyle = themedTextStyle(fontSize = 12.sp, lineHeight = 16.sp)
     Row(
         modifier.fillMaxWidth().background(surface).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2421,7 +2422,7 @@ private fun FileEditorSearchBar(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                textStyle = themedTextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
                 cursorBrush = SolidColor(Primer.Blue500),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onNext() }),
@@ -2511,7 +2512,7 @@ private fun FileEditorSearchBar(
                     value = replaceText,
                     onValueChange = onReplaceTextChange,
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                    textStyle = themedTextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
                     cursorBrush = SolidColor(Primer.Blue500),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onReplaceCurrent() }),

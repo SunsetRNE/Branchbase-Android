@@ -52,6 +52,7 @@ import com.branchbase.cache.SearchCacheManager
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.core.engineErrorText
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.navigation.LocalFloatingBarReservedHeight
 import com.branchbase.ui.navigation.PageBackHandler
@@ -655,7 +656,7 @@ private fun CommentComposer(
                 BasicTextField(
                     value = draft,
                     onValueChange = onDraft,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+                    textStyle = themedTextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
                     cursorBrush = androidx.compose.ui.graphics.SolidColor(Primer.Blue500),
                     modifier = Modifier.fillMaxWidth(),
                 )

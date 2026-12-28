@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.core.engineErrorOrRaw
 import com.branchbase.R
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.LocalizedText
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -807,7 +808,7 @@ fun UndoCommitScreen(
                             value = newMessage,
                             onValueChange = { newMessage = it },
                             modifier = Modifier.fillMaxWidth(),
-                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+                            textStyle = themedTextStyle(fontSize = 13.sp),
                             placeholder = { Text(stringResource(R.string.hint_brief_description), fontSize = 13.sp, color = Primer.TextTertiary) },
                         )
                         Spacer(Modifier.height(8.dp))

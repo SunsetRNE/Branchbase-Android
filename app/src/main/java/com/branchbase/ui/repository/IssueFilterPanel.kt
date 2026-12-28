@@ -65,6 +65,7 @@ import com.branchbase.core.RustBridge
 import com.branchbase.theme.Primer
 import com.branchbase.theme.TintRole
 import com.branchbase.ui.theme.Avatar
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardSegments
 import com.branchbase.uikit.DrawerOptionRow
 import com.branchbase.uikit.FloatCardRowHeight
@@ -618,7 +619,7 @@ private fun FilterSearchField(value: String, onValueChange: (String) -> Unit, pl
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+                textStyle = themedTextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
                 cursorBrush = SolidColor(Primer.Blue500),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.uikit.navigation.rememberImeVisible
 import com.branchbase.theme.Primer
@@ -392,7 +393,7 @@ fun ForkSheet(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
+                    textStyle = themedTextStyle(fontSize = 13.sp, color = Primer.TextPrimary),
                     cursorBrush = SolidColor(Primer.Blue500),
                     modifier = Modifier.fillMaxWidth(),
                 )

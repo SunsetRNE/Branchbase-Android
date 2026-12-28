@@ -1046,6 +1046,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：代码排版仍是按文件加载的等宽字体，中文按系统回落字体画（没有做成「等宽 + 文楷」的合成家族）；
      导入字体读不出来时回落系统默认字体，与 App 其它地方一致。
 
+86 **显式 TextStyle 不再丢主题字体：副栏与各处输入框跟着 App 的字体档位走**（2026-12-28，versionCode 810）：
+   `versionCode` 809 → 810。
+   为什么：798 把文件页副栏五个 `Text` 的样式换成裸 `TextStyle(fontSize, lineHeight)`，默认样式（带着 App 的字体档位）整个被换掉，
+   副栏的字从文楷变成系统字体（12-28 03:44 的截图还是文楷，14:26 之后是宋体）；同一类写法在各处输入框还有 26 处。
+   改了什么：
+   - 新增 `ThemedTextStyle.kt`：`themedTextStyle(…)` 把调用方给的样式并到 `LocalTextStyle.current` 上（字体家族、字重、字距沿用默认的）。
+   - 文件页副栏与 26 处输入框（`textStyle = TextStyle(…)` / `androidx.compose.ui.text.TextStyle(…)`）都改成 `themedTextStyle(…)`；
+     自己写了 `fontFamily = FontFamily.Monospace` 的等宽输入框不动。
+   - 钉子：`FileEditorWiringTest` 的副栏钉子跟着改；新增 `ThemedTextStyleWiringTest`（3 条，源码级：全仓不再有裸的显式 TextStyle、helper 并到默认样式上、副栏走主题字体）。
+   实测：`:app` 1985 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+   已知边界：只改了不带字体家族的显式样式；带 `fontFamily` 的等宽输入框仍然用系统等宽家族（与 `:editor` 的按文件加载无关）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6467,7 +6479,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：809 → 424）
+## 三、`versionCode` 流水（当前：810 → 424）
+
+- **810**：**显式 TextStyle 不再丢主题字体** —— 新增 `themedTextStyle(…)`（并到 `LocalTextStyle.current` 上），文件页副栏（798 换成裸 `TextStyle` 之后丢了文楷）与 26 处输入框都改成走它；带 `fontFamily` 的等宽输入框不动。**只 +1**：不动 `versionName`。见 §二 2.3.5 86。
 
 - **809**：**编辑器正文跟着 App 的字体档位走** —— `BranchbaseFonts.kt` 加 `FontPick.androidTypeface`（文楷与导入字体按文件加载，系统档不设），`BranchbaseEditorView` 加 `applyBodyTypeface`，`BranchbaseCodeEditor` 加 `bodyTypeface` 参数，文件页按 `FontRuntime.pick` 传进去；纯文本与实时预览排版用 App 的字体，代码排版始终等宽。**只 +1**：不动 `versionName`。见 §二 2.3.5 85。
 

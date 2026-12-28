@@ -71,6 +71,7 @@ import com.branchbase.core.RepoCredentialStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.engineErrorText
 import com.branchbase.core.optNonNullString
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.LoadState
 import com.branchbase.uikit.PageHeaderGap
 import com.branchbase.uikit.PageHeaderScaffold
@@ -2499,7 +2500,7 @@ private fun BranchSwitchDialog(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
+                            textStyle = themedTextStyle(fontSize = 12.5.sp, color = Primer.TextPrimary),
                             cursorBrush = SolidColor(Primer.Blue500),
                             modifier = Modifier.fillMaxWidth(),
                         )

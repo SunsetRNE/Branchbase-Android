@@ -70,6 +70,7 @@ import com.branchbase.ui.repository.parseBranches
 import com.branchbase.ui.repository.parseCompareResult
 import com.branchbase.ui.repository.pendingDraftPaths
 import com.branchbase.ui.repository.sessionInfo
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardDrawer
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.LocalizedText
@@ -678,7 +679,7 @@ fun PrCommitToBranchScreen(
                                 onValueChange = { message = it },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(fontSize = 13.sp),
+                                textStyle = themedTextStyle(fontSize = 13.sp),
                             )
                         }
                     }
@@ -865,7 +866,7 @@ fun PrOpenPrScreen(
                                 onValueChange = { title = it },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = TextStyle(fontSize = 13.sp),
+                                textStyle = themedTextStyle(fontSize = 13.sp),
                                 singleLine = true,
                             )
                             Text(stringResource(R.string.label_description_prefilled), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Primer.TextSecondary, modifier = Modifier.padding(top = 10.dp))
@@ -874,7 +875,7 @@ fun PrOpenPrScreen(
                                 onValueChange = { description = it },
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                textStyle = TextStyle(fontSize = 12.sp),
+                                textStyle = themedTextStyle(fontSize = 12.sp),
                             )
                         }
                     }

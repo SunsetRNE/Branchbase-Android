@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.branchbase.R
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.CardShape
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -729,7 +730,7 @@ fun KeyInputScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = !busy,
                                         singleLine = true,
-                                        textStyle = TextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
+                                        textStyle = themedTextStyle(fontSize = 13.5.sp, color = Primer.TextPrimary),
                                         cursorBrush = SolidColor(Primer.Blue500),
                                         visualTransformation = if (visible) {
                                             VisualTransformation.None

@@ -49,6 +49,7 @@ import com.branchbase.ui.decision.parseSensitiveHits
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.theme.CodeSyntax
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.theme.Primer
 import kotlinx.coroutines.Dispatchers
@@ -211,7 +212,7 @@ internal fun MergeConflictScreen(
             value = message,
             onValueChange = { message = it; messageEdited = true },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+            textStyle = themedTextStyle(fontSize = 13.sp),
         )
         sensitive.forEach { hit ->
             DecisionNote(stringResource(R.string.warning_sensitive_line, hit))

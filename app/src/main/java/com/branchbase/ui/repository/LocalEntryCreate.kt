@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.branchbase.R
 import com.branchbase.theme.Primer
 import com.branchbase.ui.decision.FeedbackLine
+import com.branchbase.ui.theme.themedTextStyle
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.icons.BranchbaseIcons
 import java.io.File
@@ -361,7 +362,7 @@ private fun CreateEntryDialog(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
+                    textStyle = themedTextStyle(fontSize = 14.sp, color = Primer.TextPrimary),
                     cursorBrush = SolidColor(Primer.Blue500),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),

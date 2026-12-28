@@ -182,7 +182,11 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         // 底色行高砍掉一半（798）：行盒钉成 16.sp、上下不再留内边距
         val bar = text.substringAfter("private fun FileEditorStatusBar(").substringBefore("private fun FileEditorEolDialog(")
-        assertTrue("副栏底色的行高没钉成 16.sp", bar.contains("TextStyle(fontSize = 12.sp, lineHeight = 16.sp)"))
+        assertTrue("副栏底色的行高没钉成 16.sp", bar.contains("themedTextStyle(fontSize = 12.sp, lineHeight = 16.sp)"))
+        assertTrue(
+            "副栏的字要跟着 App 的字体档位走：显式给 Text 传不带字体家族的 TextStyle 会把主题字体丢掉（810）",
+            bar.contains("val textStyle = themedTextStyle("),
+        )
         assertFalse("副栏底色还留着上下内边距", bar.contains("vertical = 4.dp"))
         assertTrue(
             "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
