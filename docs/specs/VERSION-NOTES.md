@@ -1195,6 +1195,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 470 条单测全绿；`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
    已知边界：点一下首行（光标落上去）就照旧露出 `# `；代码行编辑不受影响。
 
+98 **Markdown 编辑：文件开头的 frontmatter 认出来了 —— 界标之间的正文按 YAML 着色**（2026-12-29，versionCode 822）：
+   `versionCode` 821 → 822。
+   为什么：语法文件里 `applyEndPatternLast` 写的是数字 1（仓库里 8 处全是这个写法：markdown 4、cpp 2、shell 1、sql 1），
+     加载器用 `optBoolean` 读，数字会退回 false —— 那条规则变成「结束规则先试」，文档第一行的 `---` 被结束规则吃掉，整块 frontmatter 认不出来。
+   改了什么：
+   - `EditorGrammar`：加 `truthy`（布尔 true / 数字非 0 / 字符串 `true`），`applyEndPatternLast` 改用它读。
+   - 连带生效：cpp 的块注释与三目、shell 的函数定义、sql 的方括号、Markdown 强调里跳过 HTML 的三条规则。shell 自检样本有 4 行因此变了
+     （`greet() {` 的 `{` 与函数体归到 `meta.function.body.shell`），按新结果重录了期望文件（自检的期望文件是本机自录的基线，不是独立基准）。
+   - 钉子：新 `EditorFrontmatterTest`（4 条）；`EditorGrammarTest` 加一条；`EditorLivePreviewTest` 里 frontmatter 那条按新行为改写。
+   实测：`:editor` 475 条单测全绿；`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+   对照：拿 vscode-textmate 9.2.0（Oniguruma WASM）逐行逐 token 比了一遍 —— frontmatter 的 4 份文档（正常收尾、三个点收尾、没收尾、不在开头）、
+     三目里的 `::`、sql 方括号、Markdown 强调里的 HTML 全部一致；shell / cpp 样本只在下面第一条存量偏差上不同。
+   已知边界：没有收尾界标的 frontmatter 按语法本身处理，整篇都算 frontmatter；frontmatter 块内仍是源码显示，不做渲染。
+     存量偏差（与 822 无关，未改）：
+     ① 语法里 1466 处「空格分隔的多作用域名」被当成一个带空格的名字（基准拆成多个）；现有 12 条主题规则下有 110 种会因此少命中后面的名字
+        （如 JS/TS 的函数名、CSS 属性名、`new` 现在不上色），改它会动到多个语种的可见配色，另立一单；
+     ② shell 里紧跟在 `{` / `(` 之后的语句，行首空白少一个 `meta.statement.command.shell`（主题里没有这条规则，看不出来）；
+     ③ Markdown 围栏的语言标识少一个 `fenced_code.block.language`（同上，看不出来）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6616,7 +6635,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：821 → 424）
+## 三、`versionCode` 流水（当前：822 → 424）
+
+- **822**：**Markdown 编辑：文件开头的 frontmatter 认出来了** —— 语法加载器读 `applyEndPatternLast` 时把数字 1 也当真（原先 `optBoolean` 读数字退回 false，结束规则先试，文档第一行的 `---` 被吃掉）；cpp / shell / sql / Markdown 里同样的写法一并生效，shell 自检期望文件按新结果重录。**只 +1**：不动 `versionName`。见 §二 2.3.5 98。
 
 - **821**：**Markdown 编辑：打开文件时首行不再露着源码** —— 「光标所在的行露出源码」改成用户真的挪过光标之后才生效；打开、重新加载、恢复草稿时首行先按渲染态显示（大标题不挂 `# `）。**只 +1**：不动 `versionName`。见 §二 2.3.5 97。
 

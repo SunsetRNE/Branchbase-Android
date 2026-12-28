@@ -194,7 +194,7 @@ internal object EditorGrammarLoader {
                 beginCaptures = beginCaptures,
                 endCaptures = endCaptures,
                 patterns = patterns,
-                applyEndPatternLast = obj.optBoolean("applyEndPatternLast", false),
+                applyEndPatternLast = truthy(obj.opt("applyEndPatternLast")),
             )
         }
         if (obj.has("patterns")) return EditorRule.Group(rules(obj.optJSONArray("patterns")))
@@ -217,6 +217,21 @@ internal object EditorGrammarLoader {
     private fun strings(array: JSONArray?): List<String> {
         if (array == null) return emptyList()
         return List(array.length()) { array.optString(it) }
+    }
+
+    /**
+     * JSON 里的「真」：布尔 true、数字非 0、字符串 `true`。
+     *
+     * `applyEndPatternLast` 在语法文件里写的是数字 1（markdown / cpp / shell / sql），`optBoolean` 读数字会退回 false ——
+     * 那条规则就变成「结束规则先试」，Markdown 的 frontmatter 第一行 `---` 会被结束规则吃掉（822）。
+     *
+     * 引擎之间对字符串的读法不统一（vscode-textmate 9.2.0 直接按 JS 真值，字符串 `false` 也算真），这里只认 `true`。
+     */
+    private fun truthy(value: Any?): Boolean = when (value) {
+        is Boolean -> value
+        is Number -> value.toDouble() != 0.0
+        is String -> value == "true"
+        else -> false
     }
 
     /** 键存在、且值不是 JSON null 时取字符串；否则 null。 */

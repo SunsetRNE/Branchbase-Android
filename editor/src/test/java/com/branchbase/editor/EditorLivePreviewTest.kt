@@ -272,11 +272,15 @@ class EditorLivePreviewTest {
 
     @Test
     fun `文件开头的横线是 frontmatter 的界标，不是分隔线`() {
-        // 语法把文件第一行的 `---` 当成 frontmatter 的界标（不认成分隔线）：照常显示、不画横线
+        // 语法把文件第一行的 `---` 当成 frontmatter 的界标（不认成分隔线）：照常显示、不画横线。
+        // 界标之间的正文按 YAML 着色，但仍是源码显示（822 之前整块认不出来，正文没有颜色）
         val lines = tokenize("---", "title: x", "---")
         assertEquals(emptyList<String>(), ranges("---", lines[0]))
         assertNull(decoration(lines[0]))
-        assertEquals(emptyList<String>(), ranges("title: x", lines[1]))
+        assertEquals(listOf("0-5 blue+mono", "5-7 mono", "7-8 string+mono"), ranges("title: x", lines[1]))
+        assertNull(decoration(lines[1]))
+        assertEquals(emptyList<String>(), ranges("---", lines[2]))
+        assertNull("收尾的界标也不画横线", decoration(lines[2]))
     }
 
     @Test

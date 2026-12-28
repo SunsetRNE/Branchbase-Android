@@ -3,6 +3,7 @@ package com.branchbase.editor
 import java.io.File
 import org.json.JSONException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -372,6 +373,28 @@ class EditorGrammarTest {
 
         assertEquals(setOf("L:source.demo"), grammar.injections.keys)
         assertEquals(1, (grammar.injections.getValue("L:source.demo") as EditorRule.Group).patterns.size)
+    }
+
+    @Test
+    fun `applyEndPatternLast 写成数字 1 也认`() {
+        // markdown / cpp / shell / sql 里写的是数字 1；`optBoolean` 读数字会退回 false（822）
+        fun flag(value: String): Boolean =
+            (
+                EditorGrammarLoader.parse(
+                    """{"scopeName": "source.demo", "patterns": [{"begin": "a", "end": "b", "applyEndPatternLast": $value}]}""",
+                ).patterns.single() as EditorRule.BeginEnd
+                ).applyEndPatternLast
+        assertTrue("数字 1", flag("1"))
+        assertTrue("布尔 true", flag("true"))
+        assertTrue("字符串 true", flag("\"true\""))
+        assertFalse("数字 0", flag("0"))
+        assertFalse("布尔 false", flag("false"))
+        assertFalse("字符串 yes", flag("\"yes\""))
+        assertFalse("null", flag("null"))
+        val missing = EditorGrammarLoader.parse(
+            """{"scopeName": "source.demo", "patterns": [{"begin": "a", "end": "b"}]}""",
+        ).patterns.single() as EditorRule.BeginEnd
+        assertFalse("没写这个键", missing.applyEndPatternLast)
     }
 
     @Test
