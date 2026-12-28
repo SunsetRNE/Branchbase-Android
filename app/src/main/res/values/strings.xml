@@ -564,6 +564,7 @@
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">编辑</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">实时预览</string>
     <string name="view_mode_code">代码</string>
     <string name="view_mode_plain_text">纯文本</string>
     <string name="nav_downloads">下载</string>

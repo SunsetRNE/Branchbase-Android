@@ -85,12 +85,12 @@ class FileEditorWiringTest {
     @Test
     fun `代码视图按勾选的语种传语种与五种令牌色`() {
         val text = code(viewerPath)
-        // 语法高亮（773）：只在代码视图里高亮，纯文本视图与 Markdown 预览不高亮；
+        // 语法高亮（773）：代码视图与实时预览（806）要语法，纯文本视图与 Markdown 预览不要；
         // 782 起语种按用户在编辑器设置页勾选的定（冲突的扩展名取第一个勾着的），不再无条件按扩展名；
         // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），少传一个就少一种颜色
         assertTrue(
-            "代码视图必须按用户勾选的语种高亮",
-            Regex("""if \(viewMode == FileViewMode\.CODE\) HighlightPrefs\.languageFor\(context, path\) else null""")
+            "代码视图与实时预览必须按用户勾选的语种高亮",
+            Regex("""if \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.LIVE\) HighlightPrefs\.languageFor\(context, path\) else null""")
                 .containsMatchIn(text),
         )
         val tokens = listOf(
@@ -116,7 +116,7 @@ class FileEditorWiringTest {
             "FileEditorSyntaxDialog(",
             // 换文件（path 变了）回到自动：选择不进设置、不落盘
             "var syntaxChoice by remember(path) { mutableStateOf<SyntaxChoice>(SyntaxChoice.Auto) }",
-            "if (viewMode == FileViewMode.CODE) syntaxChoice.resolve(autoLanguage) else null",
+            "if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) syntaxChoice.resolve(autoLanguage) else null",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         val dialog = text.substringAfter("private fun FileEditorSyntaxDialog(").substringBefore("private fun SyntaxChoiceRow(")
         listOf("SyntaxChoice.Auto", "EditorLanguage.entries", "SyntaxChoice.Plain").forEach {
@@ -186,8 +186,8 @@ class FileEditorWiringTest {
     fun `自动换行开关在副栏右侧`() {
         val text = source(viewerPath)
         listOf(
-            // 用户没拨过就跟着视图段走，拨过就按用户的
-            "val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN)",
+            // 用户没拨过就跟着视图段走（纯文本与实时预览换行），拨过就按用户的
+            "val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE)",
             "onToggleWrap = { wrapOverride = !wordWrap }",
             "R.string.editor_status_wrap",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
@@ -226,7 +226,7 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
             "符号栏必须排在编辑态那个编辑器之后（编辑器下面、贴着键盘上沿）",
-            Regex("""BranchbaseCodeEditor\([\s\S]{0,2600}?BranchbaseSymbolBar\(""").containsMatchIn(text),
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,3200}?BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertTrue(
             "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现；设置页里关掉了也不画（765）",

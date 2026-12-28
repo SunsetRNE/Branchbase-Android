@@ -524,6 +524,7 @@
     <string name="label_update_content">Novedades</string>
     <string name="action_edit">Editar</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">Vista previa en vivo</string>
     <string name="view_mode_code">Código</string>
     <string name="view_mode_plain_text">Texto sin formato</string>
     <string name="nav_downloads">Descargas</string>

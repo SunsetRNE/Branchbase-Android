@@ -989,6 +989,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      点按落在收起标记的那一行时，光标按偏移落位，露出源码后与手指位置会差出标记的宽度；
      分词器认不出 frontmatter 规则（文件第一行的 `---` 被当成它的结束界标），所以文件开头的 `---` 不画横线。
 
+82 **文件页：Markdown 多一段「实时预览」，`.md` 打开落在这一段**（2026-12-28，versionCode 806，用户裁决「对标所见即所得的编辑态」并批准范围）：
+   `versionCode` 805 → 806。
+   为什么：805 只把样式器做进了 `:editor`，文件页还没有入口。用户批准 `.md` 变四段、打开时落在「实时预览」。
+   改了什么：
+   - `FileViewMode` 加 `LIVE`；`.md` / `.markdown` 给四段（实时预览 / Markdown / 代码 / 纯文本），其余文件照旧两段；「更多」列表里实时预览用眼睛图标。
+   - 文件页：实时预览用纯文本那套排版（比例字体、自动换行、没有行号）、白面；语法按后缀定死，设置页的勾选与「语法选择」照常生效；
+     语法是 Markdown 时才收标记（`livePreview = …`）；位置与代码 / 纯文本同一套按行对齐。
+   - 打开时的默认段（新纯函数 `defaultViewMode`）：新文件落代码；`.md` 落实时预览；Markdown 高亮在设置里关着时仍落预览 —— 实时预览要有语法才画得出来。
+   - 文案 `view_mode_live_preview` 十种语言。
+   - 钉子：`FileViewerViewModesTest` 加「打开时落在哪一段」与「实时预览接在文件页上」，三处钉子跟着改；`FileEditorWiringTest` 三处、`HighlightWiringTest` 一处钉子跟着改。
+   实测：`:app` 1981 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）；`check-i18n.py --min-coverage 100` 通过。真机未验。
+   已知边界：实时预览里的「行」「列」是光标在源码里的位置；副栏那条已知问题（预览态的行列读数）没动；Markdown 高亮关着时选「实时预览」看到的是不带样式的纯文本。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6410,7 +6423,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：805 → 424）
+## 三、`versionCode` 流水（当前：806 → 424）
+
+- **806**：**文件页给 Markdown 加「实时预览」段** —— `FileViewMode` 加 `LIVE`，`.md` 变四段、打开落在这一段（新纯函数 `defaultViewMode`：新文件落代码、Markdown 高亮关着时仍落预览），实时预览用纯文本排版与白面、语法是 Markdown 才收标记；文案 `view_mode_live_preview` 十种语言。**只 +1**：不动 `versionName`。见 §二 2.3.5 82。
 
 - **805**：**Markdown 实时预览（第一阶段）** —— `:editor` 新增 `EditorLivePreview.kt`（token → 样式段与行底纹），`BranchbaseEditorView` 加 `applyLivePreview`（标记用零宽 span 收起、光标与选区所在的行露出源码、预览态不画当前行高亮 / 折行箭头 / 续拍缩进），`BranchbaseCodeEditor` 加 `livePreview` 参数，`EditorTheme` 加 `matchedSelector`；只加 span、不改正文。**只 +1**：不动 `versionName`。见 §二 2.3.5 81。
 

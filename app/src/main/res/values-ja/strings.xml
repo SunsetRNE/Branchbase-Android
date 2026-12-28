@@ -524,6 +524,7 @@
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">編集</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">ライブプレビュー</string>
     <string name="view_mode_code">コード</string>
     <string name="view_mode_plain_text">プレーンテキスト</string>
     <string name="nav_downloads">ダウンロード</string>

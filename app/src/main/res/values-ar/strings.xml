@@ -524,6 +524,7 @@
     <string name="label_update_content">محتوى التحديث</string>
     <string name="action_edit">تعديل</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">معاينة حية</string>
     <string name="view_mode_code">الشيفرة</string>
     <string name="view_mode_plain_text">نص عادي</string>
     <string name="nav_downloads">التنزيلات</string>

@@ -40,7 +40,8 @@ import com.branchbase.uikit.theme.CardShadowLevel
 import kotlin.math.ceil
 
 /**
- * 文件页的三段视图：Markdown 预览 / 代码 / 纯文本（versionCode 601 引入；741 起从视图轨道改成「更多」列表）。
+ * 文件页的视图段：实时预览 / Markdown 预览 / 代码 / 纯文本（versionCode 601 引入；741 起从视图轨道改成「更多」列表；
+ * 806 起 Markdown 多一段「实时预览」）。
  *
  * ## 怎么看
  *
@@ -50,18 +51,35 @@ import kotlin.math.ceil
  *
  * ## 段数按文件类型
  *
- * 只有 `.md` / `.markdown` 给三段；其余文件两段 —— 在 `.kt` 上给一段 Markdown 只能显示原文，
+ * 只有 `.md` / `.markdown` 给四段；其余文件两段 —— 在 `.kt` 上给一段 Markdown 只能显示原文，
  * 等于一段点了没反应的分段，比少一段更糟。
+ *
+ * 「实时预览」（806）是能打字的渲染态：标记收起来、光标所在的行露出源码（样式器在 `:editor`）。
+ * 「预览」仍是只读的渲染结果（WebView，图片、徽章、表格齐全，要联网）。
  */
-enum class FileViewMode { MARKDOWN, CODE, PLAIN }
+enum class FileViewMode { LIVE, MARKDOWN, CODE, PLAIN }
 
 /** 这个路径给哪几段（纯函数：有几段只由扩展名决定）。 */
 fun fileViewModes(path: String): List<FileViewMode> =
     if (isMarkdownPath(path)) {
-        listOf(FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN)
+        listOf(FileViewMode.LIVE, FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN)
     } else {
         listOf(FileViewMode.CODE, FileViewMode.PLAIN)
     }
+
+/**
+ * 打开时落在哪一段（纯函数）。
+ *
+ * - 新文件落「代码」：还没有原文可预览。
+ * - Markdown 落「实时预览」；但实时预览要有 Markdown 语法才画得出来 —— 设置里把 Markdown 高亮关掉了
+ *   （[highlighted] 为假）就仍落「预览」，不让默认那一屏变成纯文本。
+ * - 其余文件落第一段（「代码」）。
+ */
+fun defaultViewMode(modes: List<FileViewMode>, newFile: Boolean, highlighted: Boolean): FileViewMode = when {
+    newFile -> FileViewMode.CODE
+    modes.firstOrNull() == FileViewMode.LIVE && !highlighted -> FileViewMode.MARKDOWN
+    else -> modes.first()
+}
 
 private fun isMarkdownPath(path: String): Boolean {
     // 只看最后一个点之后的那一段：`docs/v1.2/README` 的「扩展名」不是 `2/README`
@@ -213,12 +231,14 @@ fun FileViewerModeSheet(
 }
 
 private fun FileViewMode.labelRes(): Int = when (this) {
+    FileViewMode.LIVE -> R.string.view_mode_live_preview
     FileViewMode.MARKDOWN -> R.string.view_mode_markdown
     FileViewMode.CODE -> R.string.view_mode_code
     FileViewMode.PLAIN -> R.string.view_mode_plain_text
 }
 
 private fun FileViewMode.icon(): ImageVector = when (this) {
+    FileViewMode.LIVE -> BranchbaseIcons.Filled.Visibility
     FileViewMode.MARKDOWN -> BranchbaseIcons.Filled.Description
     FileViewMode.CODE -> BranchbaseIcons.Filled.Code
     FileViewMode.PLAIN -> BranchbaseIcons.Filled.Article

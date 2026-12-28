@@ -524,6 +524,7 @@
     <string name="label_update_content">Isi pembaruan</string>
     <string name="action_edit">Edit</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">Pratinjau langsung</string>
     <string name="view_mode_code">Kode</string>
     <string name="view_mode_plain_text">Teks biasa</string>
     <string name="nav_downloads">Unduhan</string>

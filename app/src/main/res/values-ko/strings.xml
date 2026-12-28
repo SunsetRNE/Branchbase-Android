@@ -524,6 +524,7 @@
     <string name="label_update_content">업데이트 내용</string>
     <string name="action_edit">편집</string>
     <string name="view_mode_markdown" translatable="false">Markdown</string>
+    <string name="view_mode_live_preview">실시간 미리보기</string>
     <string name="view_mode_code">코드</string>
     <string name="view_mode_plain_text">일반 텍스트</string>
     <string name="nav_downloads">다운로드</string>
