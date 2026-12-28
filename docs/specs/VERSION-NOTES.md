@@ -1120,6 +1120,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:app` 1986 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）；i18n 校验通过（各语言 100%）。真机未验。
    已知边界：纯文本预览只读 —— 想改纯文本得先切回代码行编辑；切换、搜索、转到指定行、符号栏、替换都按「是不是预览」判断。
 
+92 **HTML 预览：只给 `.html` / `.htm`**（2026-12-28，versionCode 816，用户裁决「HTML 预览只给 .html / .htm（推荐）」）：
+   `versionCode` 815 → 816。
+   为什么：用户在 815 的裁决里把 HTML 预览与 Markdown 预览、纯文本预览归为「预览」一组；这一条把它做出来。
+   改了什么：
+   - `FileViewMode` 加 `HTML_PREVIEW`（预览组）；`.html` / `.htm` 给三段（HTML 预览 / 纯文本预览 / 代码行编辑），其余文件不变。
+   - 新文件 `FileViewerHtmlPreview.kt`：草稿原样交给一个只读 WebView —— 脚本关着、本地文件与 `content://` 读不了、混合内容不许、点链接不跳走；
+     联网的图片与样式照常加载；不带任何鉴权信息（令牌不进请求头）。相对地址按这个文件所在目录的 raw 路径解析（`htmlPreviewBaseUrl`）。
+     深色主题下允许 WebView 自动变暗（Android 13 起）；超过 60 万字符的正文不给预览（`data:` 网址有长度上限），给一行说明。
+   - 文件页：WebView 画的两种预览期间编辑器隐藏；HTML 预览的 WebView 由页面持有（切走再切回来不重载、位置还在），进入时按锚点行折算滚动比例。
+   - 文案：`view_mode_html_preview` 与 `view_mode_html_preview_too_large`，10 种语言补齐。
+   - 钉子：`FileViewerViewModesTest` 加三条（段数、基准网址、接线与安全口径），一条既有钉子跟着改；`FileEditorWiringTest` 里「编辑器到符号栏」的字符上限放宽。
+   实测：`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）；i18n 校验通过（各语言 100%）。真机未验。
+   已知边界：私有仓库里同目录的图片与样式要鉴权，WebView 拿不到，显示不出来；不跑脚本，靠脚本渲染的页面是空白或静态的；点链接没有反应；
+     正文超过 60 万字符不给预览；HTML 预览与源码之间的位置换算是按 Markdown 那套估的，很粗。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6541,7 +6556,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：815 → 424）
+## 三、`versionCode` 流水（当前：816 → 424）
+
+- **816**：**HTML 预览：只给 `.html` / `.htm`** —— `FileViewMode` 加 `HTML_PREVIEW`，新文件 `FileViewerHtmlPreview.kt`（草稿原样交给只读 WebView：脚本关着、联网图片与样式照常、点链接不跳走、不带鉴权信息，相对地址按文件所在目录的 raw 路径解析）。**只 +1**：不动 `versionName`。见 §二 2.3.5 92。
 
 - **815**：**文件页的视图切换按「预览 / 编辑」分成两组** —— `FileViewMode` 改成 `MARKDOWN_PREVIEW / PLAIN_PREVIEW / MARKDOWN_EDIT / CODE_EDIT`，加 `FileViewGroup` 与 `FileViewMode.group`，「更多」列表里两组各带小标题；预览两段只读（纯文本预览不再能打字），`.md` 默认落 Markdown 编辑。10 种语言的文案补齐。**只 +1**：不动 `versionName`。见 §二 2.3.5 91。
 

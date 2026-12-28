@@ -524,6 +524,8 @@
     <string name="label_update_content">Contenu de la mise à jour</string>
     <string name="action_edit">Modifier</string>
     <string name="view_mode_markdown_preview">Aperçu Markdown</string>
+    <string name="view_mode_html_preview">Aperçu HTML</string>
+    <string name="view_mode_html_preview_too_large">Le fichier est trop volumineux pour l’aperçu HTML. Utilisez l’Édition de code pour le consulter.</string>
     <string name="view_mode_plain_text_preview">Aperçu du texte brut</string>
     <string name="view_mode_markdown_edit">Édition Markdown</string>
     <string name="view_mode_code_edit">Édition de code</string>

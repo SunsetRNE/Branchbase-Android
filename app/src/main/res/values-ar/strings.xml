@@ -524,6 +524,8 @@
     <string name="label_update_content">محتوى التحديث</string>
     <string name="action_edit">تعديل</string>
     <string name="view_mode_markdown_preview">معاينة Markdown</string>
+    <string name="view_mode_html_preview">معاينة HTML</string>
+    <string name="view_mode_html_preview_too_large">الملف أكبر من أن يُعرض في معاينة HTML. استخدم تحرير الشيفرة لعرضه.</string>
     <string name="view_mode_plain_text_preview">معاينة النص العادي</string>
     <string name="view_mode_markdown_edit">تحرير Markdown</string>
     <string name="view_mode_code_edit">تحرير الشيفرة</string>

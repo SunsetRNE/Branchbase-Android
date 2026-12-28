@@ -524,6 +524,8 @@
     <string name="label_update_content">업데이트 내용</string>
     <string name="action_edit">편집</string>
     <string name="view_mode_markdown_preview">Markdown 미리보기</string>
+    <string name="view_mode_html_preview">HTML 미리보기</string>
+    <string name="view_mode_html_preview_too_large">파일이 너무 커서 HTML 미리보기로 표시할 수 없습니다. 코드 편집으로 확인하세요.</string>
     <string name="view_mode_plain_text_preview">일반 텍스트 미리보기</string>
     <string name="view_mode_markdown_edit">Markdown 편집</string>
     <string name="view_mode_code_edit">코드 편집</string>

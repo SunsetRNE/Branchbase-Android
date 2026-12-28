@@ -210,6 +210,8 @@ fun FileViewerScreen(
                 ?: defaultViewMode(viewModes, newFile, HighlightPrefs.languageFor(context, path) != null),
         )
     }
+    // 预览里哪一种是 WebView 画的（编辑器被盖住、不参与显示）：Markdown 预览与 HTML 预览
+    val webPreview = viewMode == FileViewMode.MARKDOWN_PREVIEW || viewMode == FileViewMode.HTML_PREVIEW
     // 新文件：缓存提交模式下这里可能已经有草稿（点「创建」时直接打开它）；没有就是空文件。
     // 已有文件：正文到位后由下面那个 effect 把草稿跟上去（打开即编辑，没有「点一下编辑」那一步了）。
     var draft by remember {
@@ -245,6 +247,11 @@ fun FileViewerScreen(
     // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
     val previewHolder = remember { ReadmeViewHolder() }
     DisposableEffect(Unit) { onDispose { previewHolder.release() } }
+    // HTML 预览的 WebView 持有者（816）：跟着页面活，切到别的视图时只是被摘下来；页面离开时销毁
+    val htmlHolder = remember { HtmlPreviewHolder() }
+    DisposableEffect(Unit) { onDispose { htmlHolder.release() } }
+    // 页面里的相对地址（图片、样式）按这个文件所在目录的 raw 路径解析
+    val htmlBaseUrl = remember(host, owner, repo, ref, path) { htmlPreviewBaseUrl(host, owner, repo, ref, path) }
     var anchorLine by remember(path) { mutableIntStateOf(visit?.line ?: 0) }
     // 每次对齐 +1：进入的那一段据此把自己摆到 anchorLine；0 = 没有要对齐的
     var syncTick by remember(path) { mutableIntStateOf(if (visit != null) 1 else 0) }
@@ -258,6 +265,8 @@ fun FileViewerScreen(
             } else {
                 0
             }
+        // HTML 预览没有行坐标：按 WebView 自己滚到整篇的哪儿折算（与 Markdown 预览同一套估法）
+        FileViewMode.HTML_PREVIEW -> FileViewAnchor.of(previewSource).lineAtFraction(htmlHolder.scrollFraction())
     }
 
     fun selectView(next: FileViewMode) {
@@ -1517,7 +1526,7 @@ fun FileViewerScreen(
                     BranchbaseCodeEditor(
                         text = draft,
                         onTextChange = { draft = it },
-                        modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN_PREVIEW) 0f else 1f),
+                        modifier = Modifier.fillMaxSize().alpha(if (webPreview) 0f else 1f),
                         // Markdown 编辑与纯文本预览用纯文本那套排版：比例字体、自动换行、没有行号 —— 看着像文档，不像代码
                         appearance = if (viewMode == FileViewMode.CODE_EDIT) {
                             EditorAppearance.CODE
@@ -1552,9 +1561,24 @@ fun FileViewerScreen(
                     LaunchedEffect(syncTick) {
                         if (syncTick > 0) editAnchor.scrollToLine(anchorLine)
                     }
+                    // 进入 HTML 预览：把锚点那一行换算成滚动比例（WebView 自己记着位置；正文改过、重装了才用得上）
+                    LaunchedEffect(syncTick) {
+                        if (syncTick == 0 || viewMode != FileViewMode.HTML_PREVIEW) return@LaunchedEffect
+                        htmlHolder.scrollToFraction(FileViewAnchor.of(previewSource).fractionOfLine(anchorLine))
+                    }
                     if (viewMode == FileViewMode.MARKDOWN_PREVIEW) {
                         // 预览的是**草稿**（所见即所得的预览）
                         markdownPreview(Modifier.fillMaxSize())
+                    }
+                    if (viewMode == FileViewMode.HTML_PREVIEW) {
+                        // 预览的是**草稿**：脚本不跑，联网的图片与样式照常
+                        FileViewerHtmlPreview(
+                            source = previewSource,
+                            baseUrl = htmlBaseUrl,
+                            darkTheme = LocalIsDarkTheme.current,
+                            holder = htmlHolder,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
                 // 符号栏（734）：贴着键盘上沿的一栏符号键，只在两段编辑里出现；

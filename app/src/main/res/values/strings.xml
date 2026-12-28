@@ -564,6 +564,8 @@
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">编辑</string>
     <string name="view_mode_markdown_preview">Markdown 预览</string>
+    <string name="view_mode_html_preview">HTML 预览</string>
+    <string name="view_mode_html_preview_too_large">文件太大，HTML 预览放不下；请用代码行编辑查看。</string>
     <string name="view_mode_plain_text_preview">纯文本预览</string>
     <string name="view_mode_markdown_edit">Markdown 编辑</string>
     <string name="view_mode_code_edit">代码行编辑</string>

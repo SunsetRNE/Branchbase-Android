@@ -546,6 +546,8 @@
     <string name="label_update_content">Update content</string>
     <string name="action_edit">Edit</string>
     <string name="view_mode_markdown_preview">Markdown preview</string>
+    <string name="view_mode_html_preview">HTML preview</string>
+    <string name="view_mode_html_preview_too_large">This file is too large for HTML preview. Use Code editing to view it.</string>
     <string name="view_mode_plain_text_preview">Plain text preview</string>
     <string name="view_mode_markdown_edit">Markdown editing</string>
     <string name="view_mode_code_edit">Code editing</string>

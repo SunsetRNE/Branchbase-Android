@@ -247,7 +247,7 @@ class FileEditorWiringTest {
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
             "符号栏必须排在编辑态那个编辑器之后（编辑器下面、贴着键盘上沿）",
-            Regex("""BranchbaseCodeEditor\([\s\S]{0,3200}?BranchbaseSymbolBar\(""").containsMatchIn(text),
+            Regex("""BranchbaseCodeEditor\([\s\S]{0,4800}?BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertTrue(
             "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现；设置页里关掉了也不画（765）",

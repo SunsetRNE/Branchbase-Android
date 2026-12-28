@@ -524,6 +524,8 @@
     <string name="label_update_content">Novedades</string>
     <string name="action_edit">Editar</string>
     <string name="view_mode_markdown_preview">Vista previa de Markdown</string>
+    <string name="view_mode_html_preview">Vista previa HTML</string>
+    <string name="view_mode_html_preview_too_large">El archivo es demasiado grande para la vista previa HTML. Usa la edición de código para verlo.</string>
     <string name="view_mode_plain_text_preview">Vista previa de texto sin formato</string>
     <string name="view_mode_markdown_edit">Edición de Markdown</string>
     <string name="view_mode_code_edit">Edición de código</string>

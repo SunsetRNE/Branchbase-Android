@@ -524,6 +524,8 @@
     <string name="label_update_content">Что обновилось</string>
     <string name="action_edit">Редактировать</string>
     <string name="view_mode_markdown_preview">Предпросмотр Markdown</string>
+    <string name="view_mode_html_preview">Предпросмотр HTML</string>
+    <string name="view_mode_html_preview_too_large">Файл слишком большой для предпросмотра HTML. Откройте его в режиме редактирования кода.</string>
     <string name="view_mode_plain_text_preview">Предпросмотр обычного текста</string>
     <string name="view_mode_markdown_edit">Редактирование Markdown</string>
     <string name="view_mode_code_edit">Редактирование кода</string>

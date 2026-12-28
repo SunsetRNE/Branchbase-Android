@@ -47,18 +47,20 @@ import kotlin.math.ceil
  *
  * 用户指出原先「实时预览 / Markdown 预览 / 代码 / 纯文本」四段平铺在一起，是把两类东西混在了一排：
  * 看渲染结果的（Markdown 预览、纯文本预览、HTML 预览）是一组，能打字的（Markdown 编辑、代码行编辑）是另一组。
+ * HTML 预览（816）只给 `.html` / `.htm`：不跑脚本，联网的图片与样式照常加载（用户 2026-12-28 的裁决）。
  * 现在 [FileViewerModeSheet] 里两组各带一个小标题，段名也改成「什么 + 预览 / 编辑」。
  *
- * - **预览**都只读：Markdown 预览（WebView，图片、徽章、表格齐全，要联网）、纯文本预览（编辑器只读，比例字体、自动换行）。
+ * - **预览**都只读：Markdown 预览（WebView，图片、徽章、表格齐全，要联网）、HTML 预览（[FileViewerHtmlPreview]）、
+ *   纯文本预览（编辑器只读，比例字体、自动换行）。
  * - **编辑**都能打字：Markdown 编辑是能打字的渲染态（标记收起来、光标所在的行露出源码，样式器在 `:editor`），
  *   代码行编辑是等宽 + 行号 + 语法高亮的源码。
  *
  * ## 段数按文件类型
  *
- * 只有 `.md` / `.markdown` 给 Markdown 那两段；其余文件给纯文本预览 + 代码行编辑 ——
+ * 只有 `.md` / `.markdown` 给 Markdown 那两段，只有 `.html` / `.htm` 多一段 HTML 预览；其余文件给纯文本预览 + 代码行编辑 ——
  * 在 `.kt` 上给一段 Markdown 只能显示原文，等于一段点了没反应的分段，比少一段更糟。
  */
-enum class FileViewMode { MARKDOWN_PREVIEW, PLAIN_PREVIEW, MARKDOWN_EDIT, CODE_EDIT }
+enum class FileViewMode { MARKDOWN_PREVIEW, PLAIN_PREVIEW, HTML_PREVIEW, MARKDOWN_EDIT, CODE_EDIT }
 
 /** 视图段的两组（815）：预览只读，编辑能打字。 */
 enum class FileViewGroup { PREVIEW, EDIT }
@@ -66,17 +68,18 @@ enum class FileViewGroup { PREVIEW, EDIT }
 /** 这一段属于哪一组。 */
 val FileViewMode.group: FileViewGroup
     get() = when (this) {
-        FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW -> FileViewGroup.PREVIEW
+        FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.HTML_PREVIEW -> FileViewGroup.PREVIEW
         FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT -> FileViewGroup.EDIT
     }
 
 /** 这个路径给哪几段（纯函数：有几段只由扩展名决定）；先预览组、后编辑组。 */
-fun fileViewModes(path: String): List<FileViewMode> =
-    if (isMarkdownPath(path)) {
+fun fileViewModes(path: String): List<FileViewMode> = when {
+    isMarkdownPath(path) ->
         listOf(FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT)
-    } else {
-        listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT)
-    }
+    isHtmlPath(path) ->
+        listOf(FileViewMode.HTML_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT)
+    else -> listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT)
+}
 
 /**
  * 打开时落在哪一段（纯函数）。
@@ -96,6 +99,11 @@ private fun isMarkdownPath(path: String): Boolean {
     // 只看最后一个点之后的那一段：`docs/v1.2/README` 的「扩展名」不是 `2/README`
     val ext = path.substringAfterLast('.', "").lowercase()
     return ext == "md" || ext == "markdown"
+}
+
+private fun isHtmlPath(path: String): Boolean {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    return ext == "html" || ext == "htm"
 }
 
 /**
@@ -261,6 +269,7 @@ private fun FileViewerModeRow(mode: FileViewMode, selected: Boolean, onSelect: (
 private fun FileViewMode.labelRes(): Int = when (this) {
     FileViewMode.MARKDOWN_PREVIEW -> R.string.view_mode_markdown_preview
     FileViewMode.PLAIN_PREVIEW -> R.string.view_mode_plain_text_preview
+    FileViewMode.HTML_PREVIEW -> R.string.view_mode_html_preview
     FileViewMode.MARKDOWN_EDIT -> R.string.view_mode_markdown_edit
     FileViewMode.CODE_EDIT -> R.string.view_mode_code_edit
 }
@@ -273,6 +282,7 @@ private fun FileViewGroup.labelRes(): Int = when (this) {
 private fun FileViewMode.icon(): ImageVector = when (this) {
     FileViewMode.MARKDOWN_PREVIEW -> BranchbaseIcons.Filled.Description
     FileViewMode.PLAIN_PREVIEW -> BranchbaseIcons.Filled.Article
+    FileViewMode.HTML_PREVIEW -> BranchbaseIcons.Filled.Visibility
     FileViewMode.MARKDOWN_EDIT -> BranchbaseIcons.Filled.Edit
     FileViewMode.CODE_EDIT -> BranchbaseIcons.Filled.Code
 }

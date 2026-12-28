@@ -46,6 +46,7 @@ class FileViewerViewModesTest {
     fun `预览只读、编辑能打字：每一段各归各组，列表里先预览后编辑`() {
         assertEquals(FileViewGroup.PREVIEW, FileViewMode.MARKDOWN_PREVIEW.group)
         assertEquals(FileViewGroup.PREVIEW, FileViewMode.PLAIN_PREVIEW.group)
+        assertEquals(FileViewGroup.PREVIEW, FileViewMode.HTML_PREVIEW.group)
         assertEquals(FileViewGroup.EDIT, FileViewMode.MARKDOWN_EDIT.group)
         assertEquals(FileViewGroup.EDIT, FileViewMode.CODE_EDIT.group)
         assertEquals(
@@ -53,9 +54,39 @@ class FileViewerViewModesTest {
             fileViewModes("README.md").map { it.group },
         )
         assertEquals(
+            listOf(FileViewGroup.PREVIEW, FileViewGroup.PREVIEW, FileViewGroup.EDIT),
+            fileViewModes("index.html").map { it.group },
+        )
+        assertEquals(
             listOf(FileViewGroup.PREVIEW, FileViewGroup.EDIT),
             fileViewModes("main.kt").map { it.group },
         )
+    }
+
+    @Test
+    fun `html 与 htm 多一段 HTML 预览，其余不多给`() {
+        listOf("index.html", "docs/page.htm", "a.HTML", "x/y/z.Htm").forEach { path ->
+            assertEquals(
+                "$path 应给三段（预览：HTML / 纯文本；编辑：代码行）",
+                listOf(FileViewMode.HTML_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT),
+                fileViewModes(path),
+            )
+        }
+        // `.xhtml` / `.htmlx` / `html.txt` 不是 HTML；目录名里的 html 也不算
+        listOf("page.xhtml", "a.htmlx", "html.txt", "docs/v1.2/html").forEach { path ->
+            assertEquals("$path 不该有 HTML 预览", listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT), fileViewModes(path))
+        }
+    }
+
+    @Test
+    fun `HTML 预览的基准网址：文件所在目录的 raw 路径，逐段编码`() {
+        assertEquals("https://github.com/o/r/raw/main/", htmlPreviewBaseUrl("github.com", "o", "r", "main", "index.html"))
+        assertEquals("https://github.com/o/r/raw/main/docs/", htmlPreviewBaseUrl("github.com", "o", "r", "main", "docs/index.html"))
+        assertEquals("https://github.com/o/r/raw/main/docs/a%20b/", htmlPreviewBaseUrl("github.com", "o", "r", "main", "docs/a b/index.html"))
+        // 分支名里的斜杠不编码
+        assertEquals("https://github.com/o/r/raw/feature/x/docs/", htmlPreviewBaseUrl("github.com", "o", "r", "feature/x", "docs/index.html"))
+        // 目录名里的点不是扩展名：`docs/v1.2/index.html` 的目录是 `docs/v1.2`
+        assertEquals("https://github.com/o/r/raw/main/docs/v1.2/", htmlPreviewBaseUrl("github.com", "o", "r", "main", "docs/v1.2/index.html"))
     }
 
     @Test
@@ -76,7 +107,7 @@ class FileViewerViewModesTest {
 
     @Test
     fun `其余文件只给两段`() {
-        listOf("main.kt", "core/src/lib.rs", "LICENSE", "data.json", "notes.txt", "Makefile").forEach { path ->
+        listOf("main.kt", "core/src/lib.rs", "LICENSE", "data.json", "notes.txt", "Makefile", "page.xhtml", "a.htmlx").forEach { path ->
             assertEquals(
                 "$path 不是 Markdown：给两段（纯文本预览 / 代码行编辑），不给「点了必然空」的分段",
                 listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT),
@@ -93,6 +124,10 @@ class FileViewerViewModesTest {
         assertEquals(
             listOf(FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT),
             fileViewModes("docs/v1.2/README.md"),
+        )
+        assertEquals(
+            listOf(FileViewMode.HTML_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT),
+            fileViewModes("docs/v1.2/index.html"),
         )
     }
 
@@ -171,10 +206,47 @@ class FileViewerViewModesTest {
             Regex("""Box\(Modifier\.weight\(1f\)\.fillMaxWidth\(\)\) \{\s*BranchbaseCodeEditor\(""").containsMatchIn(text),
         )
         assertTrue(
-            "Markdown 预览期间编辑器应被隐藏（alpha 0）；两段预览都只读",
-            Regex("""alpha\(if \(viewMode == FileViewMode\.MARKDOWN_PREVIEW\) 0f else 1f\)""").containsMatchIn(text) &&
+            "WebView 画的预览（Markdown 与 HTML）期间编辑器应被隐藏（alpha 0）；三段预览都只读",
+            text.contains("val webPreview = viewMode == FileViewMode.MARKDOWN_PREVIEW || viewMode == FileViewMode.HTML_PREVIEW") &&
+                Regex("""alpha\(if \(webPreview\) 0f else 1f\)""").containsMatchIn(text) &&
                 Regex("""readOnly = viewMode\.group == FileViewGroup\.PREVIEW""").containsMatchIn(text),
         )
+    }
+
+    @Test
+    fun `HTML 预览接在文件页上：只读 WebView，脚本不跑`() {
+        val text = source(viewerPath)
+        listOf(
+            "FileViewerHtmlPreview(",
+            "htmlPreviewBaseUrl(host, owner, repo, ref, path)",
+            "FileViewMode.HTML_PREVIEW -> FileViewAnchor.of(previewSource).lineAtFraction(htmlHolder.scrollFraction())",
+            "htmlHolder.scrollToFraction(FileViewAnchor.of(previewSource).fractionOfLine(anchorLine))",
+            "DisposableEffect(Unit) { onDispose { htmlHolder.release() } }",
+        ).forEach { assertTrue("文件页漏接了 $it", text.contains(it)) }
+        val preview = source("src/main/java/com/branchbase/ui/repository/FileViewerHtmlPreview.kt")
+        listOf(
+            // 脚本关着、本地文件读不了、混合内容不许
+            "javaScriptEnabled = false",
+            "allowFileAccess = false",
+            "allowContentAccess = false",
+            "mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW",
+            // 联网的图片与样式照常
+            "blockNetworkImage = false",
+            "blockNetworkLoads = false",
+            // 点链接不跳走
+            "request.url.scheme != \"data\"",
+            "webView.loadDataWithBaseURL(baseUrl, source, \"text/html\", \"utf-8\", null)",
+            // 正文没变就不重新装载
+            "if (!holder.needsLoad(source)) return@LaunchedEffect",
+        ).forEach { assertTrue("HTML 预览漏了 $it", preview.contains(it)) }
+        val modes = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
+        listOf(
+            "FileViewMode.HTML_PREVIEW -> R.string.view_mode_html_preview",
+            "FileViewMode.HTML_PREVIEW -> BranchbaseIcons.Filled.Visibility",
+        ).forEach { assertTrue("视图文件漏了 $it", modes.contains(it)) }
+        val strings = source("src/main/res/values/strings.xml")
+        assertTrue("默认语言里要有这一段的文案", strings.contains("name=\"view_mode_html_preview\""))
+        assertTrue("默认语言里要有「太大放不下」的文案", strings.contains("name=\"view_mode_html_preview_too_large\""))
     }
 
     // ───────────────── 预览的目录（versionCode 608） ─────────────────

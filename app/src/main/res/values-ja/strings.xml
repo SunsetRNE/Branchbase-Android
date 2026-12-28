@@ -524,6 +524,8 @@
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">編集</string>
     <string name="view_mode_markdown_preview">Markdown プレビュー</string>
+    <string name="view_mode_html_preview">HTML プレビュー</string>
+    <string name="view_mode_html_preview_too_large">ファイルが大きすぎるため、HTML プレビューでは表示できません。コード編集でご覧ください。</string>
     <string name="view_mode_plain_text_preview">プレーンテキストプレビュー</string>
     <string name="view_mode_markdown_edit">Markdown 編集</string>
     <string name="view_mode_code_edit">コード編集</string>

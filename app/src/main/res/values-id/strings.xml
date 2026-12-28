@@ -524,6 +524,8 @@
     <string name="label_update_content">Isi pembaruan</string>
     <string name="action_edit">Edit</string>
     <string name="view_mode_markdown_preview">Pratinjau Markdown</string>
+    <string name="view_mode_html_preview">Pratinjau HTML</string>
+    <string name="view_mode_html_preview_too_large">Berkas terlalu besar untuk pratinjau HTML. Gunakan Edit kode untuk melihatnya.</string>
     <string name="view_mode_plain_text_preview">Pratinjau teks biasa</string>
     <string name="view_mode_markdown_edit">Edit Markdown</string>
     <string name="view_mode_code_edit">Edit kode</string>
