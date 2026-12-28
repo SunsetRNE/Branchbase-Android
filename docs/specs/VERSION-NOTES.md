@@ -1031,6 +1031,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：假粗体不改字宽，只换字形；按文件加载的等宽字体没有 CJK 字面，中文按系统回落字体画；
      等宽字体文件路径写的是 AOSP 的 `/system/fonts/DroidSansMono.ttf`，没有这个文件的机器回落按家族名创建（与改动前一致）。
 
+85 **编辑器正文跟着 App 的字体档位走：纯文本与实时预览用文楷 / 导入字体**（2026-12-28，versionCode 809）：
+   `versionCode` 808 → 809。
+   为什么：808 之后编辑器不再依赖系统字体引擎，但纯文本与实时预览排版的正文仍然是系统默认字体 ——
+   系统字体被换成 OPPO Serif 之后，编辑器里的正文与顶栏不是一个字体（用户 2026-12-28 截图：实时预览整篇是宋体，顶栏是文楷）。
+   改了什么：
+   - `BranchbaseFonts.kt` 加 `FontPick.androidTypeface(context)`：档位 → 原生 `Typeface`（文楷与导入字体按文件加载，按「路径 + 修改时间 + 长度」缓存；
+     系统档返回 `null`，编辑器据此不设字体），给原生 `EditText` 用。
+   - `BranchbaseEditorView` 加 `applyBodyTypeface`：纯文本 / 实时预览排版用调用方给的字体，没给才回落系统默认；代码排版始终等宽。
+     字体换了按当前排版重落一遍（行高与折行位置会跟着变）。
+   - `BranchbaseCodeEditor` 加 `bodyTypeface` 参数；文件页按 `FontRuntime.pick` 解析后传进去。
+   - 钉子：`EditorTypefacesTest` 加一条、`FileEditorWiringTest` 加一条；`EditorAppearanceTest` 两处钉子跟着改。
+   实测：`:editor` 445 条、`:app`（standard）单测全绿（`--max-workers=1`）。真机未验。
+   已知边界：代码排版仍是按文件加载的等宽字体，中文按系统回落字体画（没有做成「等宽 + 文楷」的合成家族）；
+     导入字体读不出来时回落系统默认字体，与 App 其它地方一致。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6452,7 +6467,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：808 → 424）
+## 三、`versionCode` 流水（当前：809 → 424）
+
+- **809**：**编辑器正文跟着 App 的字体档位走** —— `BranchbaseFonts.kt` 加 `FontPick.androidTypeface`（文楷与导入字体按文件加载，系统档不设），`BranchbaseEditorView` 加 `applyBodyTypeface`，`BranchbaseCodeEditor` 加 `bodyTypeface` 参数，文件页按 `FontRuntime.pick` 传进去；纯文本与实时预览排版用 App 的字体，代码排版始终等宽。**只 +1**：不动 `versionName`。见 §二 2.3.5 85。
 
 - **808**：**编辑器不再依赖系统字体引擎** —— 等宽按文件加载 `/system/fonts/DroidSansMono.ttf`（系统字体被换成 OPPO Serif 之后 `Typeface.MONOSPACE` 与默认字体是同一套），粗体斜体改用自己合成的 `SyntheticStyleSpan`（`StyleSpan` 在系统字体上不加粗）。**只 +1**：不动 `versionName`。见 §二 2.3.5 84。
 

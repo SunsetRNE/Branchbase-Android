@@ -152,6 +152,23 @@ class FileEditorWiringTest {
     }
 
     @Test
+    fun `编辑器正文跟着 App 的字体档位走`() {
+        // 809：系统字体被厂商换掉之后（这台机器上是 OPPO Serif），编辑器里的正文与顶栏不是一个字体。
+        // 纯文本 / 实时预览排版要用 App 的字体档位（文楷 / 导入字体按文件加载），代码排版始终等宽。
+        val text = source(viewerPath)
+        assertTrue("文件页按档位解析出原生字体", text.contains("fontPick.androidTypeface(context)"))
+        assertTrue("文件页把正文字体交给编辑器", text.contains("bodyTypeface = bodyTypeface,"))
+        val fonts = source("src/main/java/com/branchbase/ui/theme/BranchbaseFonts.kt")
+        listOf(
+            "fun FontPick.androidTypeface(context: Context): Typeface?",
+            "FontPick.System -> null",
+            "FontPick.Wenkai -> typefaceOf(BuiltinFont.file(context))",
+            "is FontPick.Imported -> UserFonts.file(context, id)?.let(::typefaceOf)",
+            "Typeface.createFromFile(file)",
+        ).forEach { assertTrue("字体档位解析漏了：$it", fonts.contains(it)) }
+    }
+
+    @Test
     fun `编辑态有行列与编码副栏`() {
         val text = source(viewerPath)
         listOf(

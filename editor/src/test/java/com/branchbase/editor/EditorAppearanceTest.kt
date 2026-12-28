@@ -45,7 +45,7 @@ class EditorAppearanceTest {
         )
         assertTrue(
             "代码等宽、纯文本比例字体（808：等宽按文件加载，不依赖系统的 monospace 家族）",
-            Regex("if \\(code\\) EditorTypefaces\\.monospace else Typeface\\.DEFAULT").containsMatchIn(text),
+            Regex("if \\(code\\) EditorTypefaces\\.monospace else bodyTypeface \\?: Typeface\\.DEFAULT").containsMatchIn(text),
         )
     }
 
@@ -79,7 +79,7 @@ class EditorAppearanceTest {
         )
         assertTrue(
             "换排版 / 换行后把最上面那一行留在顶上（旧的像素位置不再对应同一行）",
-            Regex("""val anchor = firstVisibleLine\(\)[\s\S]{0,900}?scrollToLineNow\(anchor\)""").containsMatchIn(view()),
+            Regex("""val anchor = firstVisibleLine\(\)[\s\S]{0,1400}?scrollToLineNow\(anchor\)""").containsMatchIn(view()),
         )
     }
 

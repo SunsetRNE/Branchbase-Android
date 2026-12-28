@@ -1,5 +1,6 @@
 package com.branchbase.editor
 
+import android.graphics.Typeface
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +60,8 @@ enum class EditorAppearance { CODE, PLAIN }
  *   就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
  * @param highlightColors 语法高亮的五种令牌色（ARGB）：`null` = 不高亮。调用方从主题给（App 的 `CodeSyntax`），
  *   明暗切换时换一组，编辑器只换主题、不重新加载语法。
+ * @param bodyTypeface 正文字体（809）：纯文本 / 实时预览排版用它，`null` = 系统默认。调用方按 App 的字体档位给
+ *   （内置文楷 / 导入字体按文件加载）；代码排版始终等宽，不受它影响。
  * @param livePreview 实时预览（805）：只对 [EditorLanguage.MARKDOWN] 生效 —— 把 Markdown 的标记收起来、
  *   按渲染后的样子显示，光标所在的行整行露出源码。只加样式，**不改正文**。
  * @param onHighlightAttached 高亮挂上之后的回调（主线程）：语法加载好、这一页开始按它上色。
@@ -86,6 +89,7 @@ fun BranchbaseCodeEditor(
     controller: EditorController = rememberEditorController(),
     highlightLanguage: EditorLanguage? = null,
     highlightColors: EditorHighlightColors? = null,
+    bodyTypeface: Typeface? = null,
     livePreview: Boolean = false,
     onHighlightAttached: (EditorLanguage) -> Unit = {},
     onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
@@ -109,6 +113,8 @@ fun BranchbaseCodeEditor(
                 applyPalette(darkTheme, backgroundColor)
                 applyHighlight(highlightLanguage, highlightColors)
                 applyLivePreview(livePreview)
+                applyBodyTypeface(bodyTypeface)
+                wire.appliedBodyTypeface = bodyTypeface
                 applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
                 wire.appliedAppearance = appearance
                 wire.appliedWrap = wordWrap
@@ -153,6 +159,11 @@ fun BranchbaseCodeEditor(
                 wire.appliedFontSize = fontSize
                 wire.appliedLineSpacing = lineSpacing
                 wire.appliedLineNumbers = lineNumbers
+            }
+            // 正文字体（809）：档位变了才动 —— 纯文本 / 实时预览排版跟着换字体，代码排版不受影响
+            if (wire.appliedBodyTypeface !== bodyTypeface) {
+                editor.applyBodyTypeface(bodyTypeface)
+                wire.appliedBodyTypeface = bodyTypeface
             }
             // 缩进参考线（763）：只决定画不画，不动排版
             if (wire.appliedIndentGuides != indentGuides) {
@@ -199,4 +210,7 @@ private class EditorWire {
 
     /** 已经落到编辑器上的实时预览开关（805）。 */
     var appliedLivePreview: Boolean = false
+
+    /** 已经落到编辑器上的正文字体（809；null = 系统默认）。 */
+    var appliedBodyTypeface: Typeface? = null
 }

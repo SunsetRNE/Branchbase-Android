@@ -1,11 +1,13 @@
 package com.branchbase.ui.theme
 
 import android.content.Context
+import android.graphics.Typeface
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.branchbase.core.fonts.BuiltinFont
 import com.branchbase.core.fonts.UserFonts
 import com.branchbase.ui.settings.FontPick
+import java.io.File
 
 /**
  * 内置字体的**唯一真源**：Web 侧的 URL / 家族名 / 家族对象都只在这里声明。
@@ -73,6 +75,31 @@ fun FontPick.composeFamily(context: Context): FontFamily? = when (this) {
     FontPick.System -> null
     FontPick.Wenkai -> wenkaiFamily(context)
     is FontPick.Imported -> importedFamily(context, id)
+}
+
+/**
+ * 档位 → 原生 [Typeface]（给 `:editor` 的输入框用，versionCode 809）。
+ *
+ * Compose 那侧用的是 [composeFamily]；编辑器是原生 `EditText`，只认 `Typeface`，所以同一份字体字节按文件再加载一遍。
+ * 按「路径 + 修改时间 + 长度」缓存：内置文楷重新下载、导入项换文件之后键会变，不会拿到旧字形。
+ *
+ * `System` 档返回 `null`：编辑器据此不设字体，与「系统默认」完全同一条渲染路径。
+ * 文件读不出来时返回 `null`（回落系统字体），不抛异常。
+ */
+fun FontPick.androidTypeface(context: Context): Typeface? = when (this) {
+    FontPick.System -> null
+    FontPick.Wenkai -> typefaceOf(BuiltinFont.file(context))
+    is FontPick.Imported -> UserFonts.file(context, id)?.let(::typefaceOf)
+}
+
+/** 进程级：字体文件 → Typeface。只在主线程（组合期）读写。 */
+private val androidTypefaces = HashMap<String, Typeface>()
+
+private fun typefaceOf(file: File): Typeface? {
+    if (!file.isFile) return null
+    val key = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
+    androidTypefaces[key]?.let { return it }
+    return runCatching { Typeface.createFromFile(file) }.getOrNull()?.also { androidTypefaces[key] = it }
 }
 
 /** 进程级：导入字体 id → FontFamily。只在主线程（组合期）读写。 */

@@ -37,6 +37,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,6 +91,7 @@ import com.branchbase.editor.EditorScrollAnchor
 import com.branchbase.editor.EditorStats
 import com.branchbase.editor.LineOp
 import com.branchbase.editor.rememberEditorController
+import com.branchbase.ui.settings.FontRuntime
 import com.branchbase.ui.settings.HighlightCrashWatch
 import com.branchbase.ui.settings.HighlightPrefs
 import com.branchbase.ui.decision.AuthorIdentityScreen
@@ -100,6 +102,7 @@ import com.branchbase.ui.decision.SensitiveWarningScreen
 import com.branchbase.ui.decision.StageCommitScreen
 import com.branchbase.ui.decision.StageFile
 import com.branchbase.ui.decision.parseSensitiveHits
+import com.branchbase.ui.theme.androidTypeface
 import com.branchbase.uikit.icons.BranchbaseIcons
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
@@ -167,6 +170,9 @@ fun FileViewerScreen(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
+    // 编辑器正文跟着 App 的字体档位走（809）：文楷 / 导入字体按文件加载，系统档不设（编辑器用系统默认）
+    val fontPick by FontRuntime.pick.collectAsState()
+    val bodyTypeface = remember(fontPick, context) { fontPick.androidTypeface(context) }
     val host = remember(sessionJson) { runCatching { JSONObject(sessionJson).optNonNullString("host", "github.com") }.getOrDefault("github.com") }
     val token = remember(sessionJson) { runCatching { JSONObject(sessionJson).optJSONObject("token")?.optNonNullString("access_token").orEmpty() }.getOrDefault("") }
     /**
@@ -1530,6 +1536,8 @@ fun FileViewerScreen(
                         backgroundColor = editorSurface.toArgb(),
                         highlightLanguage = highlightLanguage,
                         highlightColors = highlightColors,
+                        // 正文字体（809）：纯文本 / 实时预览排版跟着 App 的字体档位走
+                        bodyTypeface = bodyTypeface,
                         // 实时预览（806）：这一段是「实时预览」且语法是 Markdown 才收标记；只加样式，不改正文
                         livePreview = viewMode == FileViewMode.LIVE && highlightLanguage == EditorLanguage.MARKDOWN,
                         onHighlightAttached = onHighlightAttached,

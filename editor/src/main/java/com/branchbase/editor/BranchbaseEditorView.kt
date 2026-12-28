@@ -128,6 +128,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var appliedReadOnly: Boolean? = null
     private var palette = EditorPalette.Light
     private var showLineNumbers = true
+    /** 当前排版与调用方给的三项（809：字体换了要按原样重落一遍）。 */
+    private var lastAppearance = EditorAppearance.CODE
+    private var lastWordWrap: Boolean? = null
+    private var lastFontSize: Float? = null
+    private var lastLineSpacing: Float? = null
+    private var lastLineNumbers: Boolean? = null
+    /** 正文字体（809）：纯文本 / 实时预览排版用；null = 系统默认。 */
+    private var bodyTypeface: Typeface? = null
     private var indentGuides = false
     private var wrap = false
     private var wordWrap: Boolean? = null
@@ -600,10 +608,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val code = appearance == EditorAppearance.CODE
         val anchor = firstVisibleLine()
         wrapArrowCache.clear(); indentGuideCache.clear()
+        lastAppearance = appearance
+        lastWordWrap = wordWrap
+        lastFontSize = fontSize
+        lastLineSpacing = lineSpacing
+        lastLineNumbers = lineNumbers
         showLineNumbers = EditorTypography.showLineNumbers(appearance, lineNumbers)
         this.wordWrap = wordWrap
         wrap = wordWrap ?: !code
-        editText.typeface = if (code) EditorTypefaces.monospace else Typeface.DEFAULT
+        editText.typeface = if (code) EditorTypefaces.monospace else bodyTypeface ?: Typeface.DEFAULT
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorTypography.textSizeSp(appearance, fontSize))
         // 行距用倍数而不是固定 dp：不同 ROM 的字体上下行高不同，倍数跟着字体走
         editText.setLineSpacing(0f, EditorTypography.lineSpacingMultiplier(appearance, lineSpacing))
@@ -616,6 +629,18 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         invalidate()
         // 排版或换行一变，旧的像素滚动位置不再对应同一行：把换之前最上面那一行留在顶上
         post { if (!scrollToLineNow(anchor)) postDelayed({ scrollToLineNow(anchor) }, SCROLL_RETRY_DELAY_MS) }
+    }
+
+    /**
+     * 正文字体（versionCode 809）：纯文本 / 实时预览排版用调用方给的字体（App 的字体档位），`null` = 系统默认。
+     * 代码排版始终等宽，不受它影响。
+     *
+     * 字体换了之后按当前排版重新落一遍：行高与折行位置都可能跟着变，旧的像素滚动位置也不再对应同一行。
+     */
+    fun applyBodyTypeface(typeface: Typeface?) {
+        if (bodyTypeface === typeface) return
+        bodyTypeface = typeface
+        applyAppearance(lastAppearance, lastWordWrap, lastFontSize, lastLineSpacing, lastLineNumbers)
     }
 
     /**

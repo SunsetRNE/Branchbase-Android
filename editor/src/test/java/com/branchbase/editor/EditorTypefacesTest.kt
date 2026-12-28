@@ -40,11 +40,32 @@ class EditorTypefacesTest {
         )
         assertTrue(
             "代码排版用按文件加载的等宽",
-            view.contains("if (code) EditorTypefaces.monospace else Typeface.DEFAULT"),
+            view.contains("if (code) EditorTypefaces.monospace else bodyTypeface ?: Typeface.DEFAULT"),
         )
         assertTrue(
             "行内代码的等宽 span 也用它",
             view.contains("TypefaceSpan(EditorTypefaces.monospace)"),
+        )
+    }
+
+    @Test
+    fun `正文跟着调用方给的字体走，代码排版始终等宽`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "纯文本 / 实时预览排版用调用方给的字体，没给才回落系统默认",
+            view.contains("if (code) EditorTypefaces.monospace else bodyTypeface ?: Typeface.DEFAULT"),
+        )
+        val apply = view.substringAfter("fun applyBodyTypeface(typeface: Typeface?) {").substringBefore("fun applyReadOnly(")
+        assertTrue("字体换了要按当前排版重落一遍", apply.contains("applyAppearance(lastAppearance, lastWordWrap, lastFontSize, lastLineSpacing, lastLineNumbers)"))
+        val editor = source("BranchbaseCodeEditor.kt")
+        assertTrue("组件收下正文字体", editor.contains("bodyTypeface: Typeface? = null"))
+        assertTrue(
+            "首次就落",
+            Regex("""factory = \{ ctx ->[\s\S]{0,900}?applyBodyTypeface\(bodyTypeface\)""").containsMatchIn(editor),
+        )
+        assertTrue(
+            "每次重组都问一次（字体变了才真动）",
+            Regex("""update = \{ editor ->[\s\S]{0,2200}?editor\.applyBodyTypeface\(bodyTypeface\)""").containsMatchIn(editor),
         )
     }
 
