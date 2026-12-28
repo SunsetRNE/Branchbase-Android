@@ -110,9 +110,14 @@ class EditorLivePreviewWiringTest {
             view.contains("val lineTop = top.toFloat()") && view.contains("val lineBottom = bottom.toFloat()"),
         )
         assertTrue(
-            "列宽按整张表算，宽了就按比例缩",
-            view.contains("natural[i] = max(natural[i], paint.measureText(cell.text).roundToInt() + padH * 2)") &&
-                view.contains("natural[i].toLong() * available / total"),
+            "列宽按整张表算：每列量「最宽的整格」与「最宽的一个词」两档，交给 fitTableColumns 分（819）",
+            view.contains("widest[i] = max(widest[i], cellPaint.measureText(cell.text).roundToInt() + padH * 2)") &&
+                view.contains("narrowest[i] = max(narrowest[i], narrowestWordWidth(cellPaint, cell.text) + padH * 2)") &&
+                view.contains("val widths = fitTableColumns(narrowest, widest, available)"),
+        )
+        assertTrue(
+            "格子里的文字裁在格子里，不许溢到邻列（819）",
+            view.contains("canvas.clipRect(left, lineTop, right, lineBottom)"),
         )
         assertTrue(
             "分隔行接着表头往下画：只画左右竖线与下边框，不画上边框",

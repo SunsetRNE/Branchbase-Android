@@ -1331,8 +1331,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /**
      * 第 [line] 行是表格行时，返回它在的那张表的排版与这一行的格子；不是表格行返回 null。
      *
-     * 列宽按整张表算（每列取各行最宽的那一格），总宽超过可用宽度就按比例缩、格子里折行；
-     * 对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token 与可用宽度没变就直接给缓存。
+     * 列宽按整张表算：每列量「最宽的整格」与「最宽的一个词」两档，交给 [fitTableColumns] 分（819），
+     * 格子里放不下就折行；对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token 与可用宽度没变就直接给缓存。
      *
      * 分隔行自己占一整行的高度（框架不给只有零宽 span 的行减高），所以它接着表头那一格往下画，
      * 表头那一行露出源码时它也跟着露出来。
@@ -1366,17 +1366,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val padH = (paint.textSize * TABLE_CELL_PAD_H).roundToInt()
         val padV = (paint.textSize * TABLE_CELL_PAD_V).roundToInt()
         val columns = block.rows.maxOf { it.cells.size }
-        val natural = IntArray(columns)
+        val bold = TextPaint(paint).apply { isFakeBoldText = true }
+        // 每列两档宽度（819）：最宽的整格、最宽的一个词。表头是粗体，单独用粗体量
+        val widest = IntArray(columns)
+        val narrowest = IntArray(columns)
         for (row in block.rows) {
             if (row.role == EditorLiveTableRole.DELIMITER) continue
+            val cellPaint = if (row.role == EditorLiveTableRole.HEADER) bold else paint
             row.cells.forEachIndexed { i, cell ->
-                natural[i] = max(natural[i], paint.measureText(cell.text).roundToInt() + padH * 2)
+                widest[i] = max(widest[i], cellPaint.measureText(cell.text).roundToInt() + padH * 2)
+                narrowest[i] = max(narrowest[i], narrowestWordWidth(cellPaint, cell.text) + padH * 2)
             }
         }
-        val total = natural.sum().coerceAtLeast(1)
-        val widths = IntArray(columns) { i ->
-            if (total <= available) natural[i] else max(1, natural[i].toLong() * available / total).toInt()
-        }
+        val widths = fitTableColumns(narrowest, widest, available)
         val aligns = ArrayList<EditorLiveTableAlign>(columns)
         val delimiter = block.rows.firstOrNull { it.role == EditorLiveTableRole.DELIMITER }
         for (i in 0 until columns) {
@@ -1415,6 +1417,20 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         tableCacheKey = key
         tableCache = out
         return out
+    }
+
+    /**
+     * 一格文字里最宽的「不可断的一段」（versionCode 819）：按空格断；
+     * 带中日韩字符的段每个字都能断，只算一个字宽。
+     */
+    private fun narrowestWordWidth(paint: TextPaint, text: String): Int {
+        var width = 0f
+        for (word in text.split(' ')) {
+            if (word.isEmpty()) continue
+            val w = if (word.any { it.code >= 0x2E80 }) paint.measureText("国") else paint.measureText(word)
+            width = max(width, w)
+        }
+        return width.roundToInt()
     }
 
     /** 表格能用的宽度：输入框扣掉左右内边距；还没布局时按屏幕宽度估。 */
@@ -1541,6 +1557,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             canvas.drawLine(right - inset, lineTop, right - inset, lineBottom, border)
             val layout = row.layouts[index] ?: return
             canvas.save()
+            // 文字裁在格子里（819）：列太窄、一个词比格子还宽时不许溢到邻列
+            canvas.clipRect(left, lineTop, right, lineBottom)
             canvas.translate(left + row.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f)
             layout.draw(canvas)
             canvas.restore()
