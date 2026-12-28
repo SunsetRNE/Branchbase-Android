@@ -77,6 +77,11 @@ class EditorLivePreviewWiringTest {
             Regex("""private class HiddenSpan : ReplacementSpan\(\) \{[\s\S]{0,200}?getSize\([^)]*\): Int = 0""").containsMatchIn(view),
         )
         assertTrue("无序列表画成圆点", view.contains("private class BulletSpan(private val color: Int) : ReplacementSpan()"))
+        assertTrue(
+            "圆点按字号的比例画（812），不画字体里的 • 字形",
+            view.contains("canvas.drawCircle(x + size * BULLET_SLOT / 2f, y - size * BULLET_RISE, size * BULLET_RADIUS, dot)") &&
+                !view.contains("drawText(BULLET"),
+        )
         assertTrue("引用标记留出竖线的位置", view.contains("private class QuoteMarkSpan(private val width: Int) : ReplacementSpan()"))
         listOf("RelativeSizeSpan(style.sizeScale)", "StrikethroughSpan()", "UnderlineSpan()", "monospaceSpan()").forEach {
             assertTrue("BranchbaseEditorView 缺 $it", view.contains(it))

@@ -1817,10 +1817,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         ) = Unit
     }
 
-    /** 无序列表的标记（versionCode 805）：画成一枚 `•`。 */
+    /**
+     * 无序列表的标记（versionCode 805）：画成一枚圆点。
+     *
+     * 圆点按字号的比例画（812），不画字体里的 `•` 字形：不同字体的这个字形大小差一倍
+     * （2026-12-28 真机：系统宋体里只有 13px，同一字号的无衬线里约 25px）。
+     */
     private class BulletSpan(private val color: Int) : ReplacementSpan() {
+        private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-            paint.measureText(BULLET).roundToInt()
+            (paint.textSize * BULLET_SLOT).roundToInt()
 
         override fun draw(
             canvas: Canvas,
@@ -1833,10 +1840,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             bottom: Int,
             paint: Paint,
         ) {
-            // 传进来的画笔是这一行共用的，不改它：另拷一份只改颜色
-            val bullet = TextPaint(paint)
-            bullet.color = color
-            canvas.drawText(BULLET, x, y.toFloat(), bullet)
+            val size = paint.textSize
+            canvas.drawCircle(x + size * BULLET_SLOT / 2f, y - size * BULLET_RISE, size * BULLET_RADIUS, dot)
         }
     }
 
@@ -1860,8 +1865,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val Float.dp: Float get() = this * resources.displayMetrics.density
 
     private companion object {
-        /** 实时预览（versionCode 805）：项目符号、引用标记让出的宽度、引用竖线、分隔线的粗细。 */
-        const val BULLET = "•"
+        /** 实时预览（versionCode 805）：引用标记让出的宽度、引用竖线、分隔线的粗细。 */
         const val QUOTE_MARK_WIDTH_DP = 12f
         const val QUOTE_BAR_INSET_DP = 3f
         const val QUOTE_BAR_WIDTH_DP = 3f
@@ -1877,6 +1881,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 没有行号栏的排版（纯文本 / 实时预览）左右各留的边（dp），versionCode 811。 */
         const val TEXT_EDGE_DP = 16f
+
+        /** 项目符号（812）：让出的宽度、圆点半径、圆心高过基线多少，都是字号的倍数。 */
+        const val BULLET_SLOT = 0.5f
+        const val BULLET_RADIUS = 0.17f
+        const val BULLET_RISE = 0.3f
 
         /** 缩进参考线的线宽（dp）与上下各让出的距离（dp），versionCode 763。 */
         const val INDENT_GUIDE_STROKE_DP = 1f
