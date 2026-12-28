@@ -1233,6 +1233,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
         块参数那条规则的后顾里有 `\s+`（长度无上限），翻译器翻不出来、整条丢掉；方法参数那条是「`\G` 规则套在一层零长度前瞻的 begin 里就匹配不上」，原因待查。另立一单。
    真机未验：JS/TS、Python、shell、JSON、CSS 的配色要真机看。
 
+100 **Markdown 编辑：行内代码的底色占满整行行高**（2026-12-29，versionCode 824）：
+   `versionCode` 823 → 824。
+   为什么：行内代码的底色原先用框架的 `BackgroundColorSpan`，它走 `TextPaint.bgColor`，只画「基线 − ascent」到「基线 + descent」那一截
+     （818 录屏 48 秒那帧量过：底色高约 48–54px，行距约 56px），每行上下各留几像素的缝，相邻两行的行内代码底色连不成一片。
+   改了什么：
+   - `BranchbaseEditorView`：行内代码的底色换成自定义的 `InlineCodeBackgroundSpan`（`LineBackgroundSpan`）—— 从这一行的行顶画到行底（`top` / `bottom` 含行距），横向按 span 自己的起止量。
+     框架给行背景 span 传的是这一行的范围而不是 span 自己的，起止要自己从正文里查；Android 16 起接口只有 `drawBackground`（不带排版对象），36 以下是 `draw`（带排版对象），两个都实现。
+   - 行内代码以外的不动：底色还是原来那个颜色，横向范围还是代码那几个字；光标所在的那一行露出源码时照旧没有底色。
+   - 钉子：`EditorLivePreviewWiringTest` 加一条。
+   实测：`:editor` 477 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+   已知边界：这是视觉取舍 —— 网页端的行内代码是带圆角、上下留缝的小块，整行行高是「连成一片」的观感。用户觉得现状好就撤这一单（不占 versionCode，后面的单顺延）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6654,7 +6666,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：823 → 424）
+## 三、`versionCode` 流水（当前：824 → 424）
+
+- **824**：**Markdown 编辑：行内代码的底色占满整行行高** —— 行内代码的底色从框架的 `BackgroundColorSpan`（只画基线上下那一截、每行留缝）换成自定义的行背景 span，从行顶画到行底，相邻两行连成一片。**只 +1**：不动 `versionName`。见 §二 2.3.5 100。
 
 - **823**：**语法高亮：空格分隔的多作用域名拆成多个作用域** —— 语法里 `a.b.c x.y.z` 这样的名字原先当成一个带空格的名字压栈（主题只认第一个名字），改成按空格拆成多个作用域各压一层（`$N` 替换后再拆，与 TextMate 引擎同序）；shell / JS / TS / Python / CSS / JSON 有 44 种名字的最里层配色因此变化，C / C++ / Rust / Markdown 不变。**只 +1**：不动 `versionName`。见 §二 2.3.5 99。
 

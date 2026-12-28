@@ -136,6 +136,32 @@ class EditorLivePreviewWiringTest {
     }
 
     @Test
+    fun `行内代码的底色占满整行行高（824）`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "行内代码的底色走自定义的行背景 span，不再用框架的 BackgroundColorSpan",
+            view.contains("if (style.codeBackground) spans.add(InlineCodeBackgroundSpan(palette.indentGuide) { editText.layout })") &&
+                !view.contains("if (style.codeBackground) spans.add(BackgroundColorSpan("),
+        )
+        assertTrue(
+            "从这一行的行顶画到行底（含行距），相邻两行连成一片",
+            view.contains("private class InlineCodeBackgroundSpan(") &&
+                view.contains("canvas.drawRect(min(x0, x1), top.toFloat(), max(x0, x1), bottom.toFloat(), paint)"),
+        )
+        assertTrue(
+            "横向按 span 自己的起止量（框架给行背景 span 的是这一行的范围）",
+            view.contains("val from = max(spanned.getSpanStart(this), lineStart)") &&
+                view.contains("val to = min(spanned.getSpanEnd(this), lineEnd)"),
+        )
+        assertTrue(
+            "Android 16 起接口只有 drawBackground，36 以下是 draw：两个都实现",
+            view.contains(") : LineBackgroundSpan {") &&
+                view.contains("override fun drawBackground(") &&
+                view.contains("fun draw("),
+        )
+    }
+
+    @Test
     fun `打开文件时不露出光标所在的行，用户挪过光标之后才露（821）`() {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")

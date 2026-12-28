@@ -23,6 +23,7 @@ import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
+import android.text.style.LineBackgroundSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
@@ -1657,7 +1658,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (style.underline) spans.add(UnderlineSpan())
         if (style.monospace) spans.add(monospaceSpan())
         if (style.sizeScale != 1f) spans.add(RelativeSizeSpan(style.sizeScale))
-        if (style.codeBackground) spans.add(BackgroundColorSpan(palette.indentGuide))
+        if (style.codeBackground) spans.add(InlineCodeBackgroundSpan(palette.indentGuide) { editText.layout })
         for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
@@ -2199,6 +2200,79 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         when {
             x < scrollX + margin -> horizontalScroller.scrollTo(max(0, (x - margin).roundToInt()), 0)
             x > scrollX + viewport - margin -> horizontalScroller.scrollTo((x - viewport + margin).roundToInt(), 0)
+        }
+    }
+
+    /**
+     * 行内代码的底色（versionCode 824）：从这一行的行顶画到行底，相邻两行都有行内代码时连成一片。
+     *
+     * 框架的 `BackgroundColorSpan` 走 `TextPaint.bgColor`，只画「基线 − ascent」到「基线 + descent」那一截，
+     * 行距多出来的部分留白。`LineBackgroundSpan` 拿到的是整行的上下沿（`top` / `bottom` 含行距），
+     * 但它收到的 `start` / `end` 是这一行的范围而不是 span 自己的，横向上下沿自己按 span 的起止去量。
+     *
+     * Android 16 起接口只有 `drawBackground`（不带排版对象），36 以下是 `draw`（带排版对象）—— 两个都实现：
+     * 编译用的 SDK 里已经没有 `draw`，它不能写 `override`；在 36 以下的设备上虚拟机按签名把它对上接口方法。
+     */
+    private class InlineCodeBackgroundSpan(
+        private val color: Int,
+        private val layout: () -> Layout?,
+    ) : LineBackgroundSpan {
+
+        override fun drawBackground(
+            canvas: Canvas,
+            paint: Paint,
+            left: Int,
+            right: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            lineNumber: Int,
+        ) {
+            val layout = layout() ?: return
+            if (lineNumber < 0 || lineNumber >= layout.lineCount) return
+            fill(canvas, paint, text, layout, layout.getLineStart(lineNumber), layout.getLineEnd(lineNumber), top, bottom)
+        }
+
+        @Suppress("unused")
+        fun draw(
+            canvas: Canvas,
+            paint: Paint,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            ltop: Int,
+            lbaseline: Int,
+            lbottom: Int,
+            layout: Layout?,
+        ) {
+            if (layout == null) return
+            fill(canvas, paint, text, layout, start, end, ltop, lbottom)
+        }
+
+        /** 画 [lineStart]..[lineEnd] 这一行里属于本 span 的那一截；一行里没有本 span 的字就不画。 */
+        private fun fill(
+            canvas: Canvas,
+            paint: Paint,
+            text: CharSequence,
+            layout: Layout,
+            lineStart: Int,
+            lineEnd: Int,
+            top: Int,
+            bottom: Int,
+        ) {
+            val spanned = text as? Spanned ?: return
+            val from = max(spanned.getSpanStart(this), lineStart)
+            val to = min(spanned.getSpanEnd(this), lineEnd)
+            if (to <= from) return
+            val x0 = layout.getPrimaryHorizontal(from)
+            val x1 = layout.getPrimaryHorizontal(to)
+            val previous = paint.color
+            paint.color = color
+            canvas.drawRect(min(x0, x1), top.toFloat(), max(x0, x1), bottom.toFloat(), paint)
+            paint.color = previous
         }
     }
 
