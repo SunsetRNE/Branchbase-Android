@@ -29,7 +29,7 @@ internal class EditorSyntax internal constructor(
     private val compiled = IdentityHashMap<EditorRule, EditorCompiledRule>()
 
     /** 顶层 `patterns`。 */
-    val rootPatterns = EditorPatternList(this, grammar.patterns)
+    val rootPatterns = EditorPatternList(this, grammar.patterns, grammar.repository)
 
     /** 每个 token 最外层的作用域：语法自己的 `scopeName`。 */
     val rootScopes: EditorScopeStack = EditorScopeStack.EMPTY.push(listOf(scopeName))
@@ -44,32 +44,35 @@ internal class EditorSyntax internal constructor(
      *
      * 只在 [EditorPatternList.get] 里调（拿着注册表的锁）。
      */
-    internal fun expand(rules: List<EditorRule>): List<EditorCompiledRule> {
+    internal fun expand(rules: List<EditorRule>, repository: Map<String, EditorRule>): List<EditorCompiledRule> {
         val out = ArrayList<EditorCompiledRule>(rules.size)
         val visiting = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-        for (rule in rules) expandRule(rule, out, visiting)
+        for (rule in rules) expandRule(rule, out, visiting, repository)
         return out
     }
 
-    private fun expandRule(rule: EditorRule, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>) {
+    private fun expandRule(rule: EditorRule, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>, repository: Map<String, EditorRule>) {
         when (rule) {
-            is EditorRule.Include -> expandReference(rule.reference, out, visiting)
+            is EditorRule.Include -> expandReference(rule.reference, out, visiting, repository)
             is EditorRule.Group -> if (visiting.add(rule)) {
                 try {
-                    for (child in rule.patterns) expandRule(child, out, visiting)
+                    // 容器自己又套的那层 repository 先查，查不到再回落到外层（versionCode 826，与 TextMate 引擎一致）。
+                    // 合并顺序：外层在前、套的那层在后 —— `Map.plus` 是右边的覆盖左边的，同名时套的那层说了算。
+                    val scope = if (rule.repository.isEmpty()) repository else repository + rule.repository
+                    for (child in rule.patterns) expandRule(child, out, visiting, scope)
                 } finally {
                     visiting.remove(rule)
                 }
             }
-            else -> out += compile(rule)
+            else -> out += compile(rule, repository)
         }
     }
 
-    private fun expandReference(reference: String, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>) {
+    private fun expandReference(reference: String, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>, repository: Map<String, EditorRule>) {
         when {
             reference == "\$self" -> expandRoot(this, out, visiting)
             reference == "\$base" -> expandRoot(base ?: this, out, visiting)
-            reference.startsWith("#") -> expandEntry(this, reference.substring(1), out, visiting)
+            reference.startsWith("#") -> expandEntry(this, reference.substring(1), out, visiting, repository)
             else -> {
                 val hash = reference.indexOf('#')
                 val scope = if (hash < 0) reference else reference.substring(0, hash)
@@ -77,7 +80,7 @@ internal class EditorSyntax internal constructor(
                 if (hash < 0) {
                     expandRoot(external, out, visiting)
                 } else {
-                    expandEntry(external, reference.substring(hash + 1), out, visiting)
+                    expandEntry(external, reference.substring(hash + 1), out, visiting, external.grammar.repository)
                 }
             }
         }
@@ -86,29 +89,34 @@ internal class EditorSyntax internal constructor(
     private fun expandRoot(syntax: EditorSyntax, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>) {
         if (!visiting.add(syntax.rootKey)) return
         try {
-            for (rule in syntax.grammar.patterns) syntax.expandRule(rule, out, visiting)
+            for (rule in syntax.grammar.patterns) syntax.expandRule(rule, out, visiting, syntax.grammar.repository)
         } finally {
             visiting.remove(syntax.rootKey)
         }
     }
 
-    private fun expandEntry(syntax: EditorSyntax, name: String, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>) {
-        val target = syntax.grammar.repository[name] ?: return
+    private fun expandEntry(syntax: EditorSyntax, name: String, out: MutableList<EditorCompiledRule>, visiting: MutableSet<Any>, repository: Map<String, EditorRule>) {
+        val target = repository[name] ?: return
         // 仓库项本身只是个 include 时（`#a` 指向 `{"include": "#b"}`）要防环；容器与实体规则在 expandRule 里处理
         if (target is EditorRule.Include) {
             if (!visiting.add(target)) return
             try {
-                syntax.expandRule(target, out, visiting)
+                syntax.expandRule(target, out, visiting, repository)
             } finally {
                 visiting.remove(target)
             }
         } else {
-            syntax.expandRule(target, out, visiting)
+            syntax.expandRule(target, out, visiting, repository)
         }
     }
 
-    /** 一条实体规则 → 编译结果（按规则对象缓存：同一个仓库项被引用十处也只编译一次）。 */
-    private fun compile(rule: EditorRule): EditorCompiledRule {
+    /**
+     * 一条实体规则 → 编译结果（按规则对象缓存：同一个仓库项被引用十处也只编译一次）。
+     *
+     * [repository]：这条规则所在那层的 `repository` —— 它的子规则与捕获里挂的子规则里 `#名字` 就按这一层解析
+     * （容器自己又套的那层先查，再回落到外层；versionCode 826）。一条规则在语法树里只占一个位置，所在的那层是固定的。
+     */
+    private fun compile(rule: EditorRule, repository: Map<String, EditorRule>): EditorCompiledRule {
         compiled[rule]?.let { return it }
         val result = when (rule) {
             is EditorRule.Match -> EditorMatchRule(
@@ -116,7 +124,7 @@ internal class EditorSyntax internal constructor(
                 regex = regex(rule.regex, EditorRegexKind.MATCH),
                 name = scopes(rule.name),
                 contentName = scopes(rule.contentName),
-                captures = captures(rule.captures),
+                captures = captures(rule.captures, repository),
             )
             is EditorRule.BeginEnd -> EditorBeginEndRule(
                 syntax = this,
@@ -124,9 +132,9 @@ internal class EditorSyntax internal constructor(
                 end = rule.end?.let { regex(it, EditorRegexKind.TEMPLATE) },
                 name = scopes(rule.name),
                 contentName = scopes(rule.contentName),
-                beginCaptures = captures(rule.beginCaptures),
-                endCaptures = captures(rule.endCaptures),
-                patterns = EditorPatternList(this, rule.patterns),
+                beginCaptures = captures(rule.beginCaptures, repository),
+                endCaptures = captures(rule.endCaptures, repository),
+                patterns = EditorPatternList(this, rule.patterns, repository),
                 applyEndPatternLast = rule.applyEndPatternLast,
             )
             is EditorRule.BeginWhile -> EditorBeginWhileRule(
@@ -135,9 +143,9 @@ internal class EditorSyntax internal constructor(
                 whileRegex = regex(rule.whileRegex, EditorRegexKind.TEMPLATE),
                 name = scopes(rule.name),
                 contentName = scopes(rule.contentName),
-                beginCaptures = captures(rule.beginCaptures),
-                whileCaptures = captures(rule.whileCaptures),
-                patterns = EditorPatternList(this, rule.patterns),
+                beginCaptures = captures(rule.beginCaptures, repository),
+                whileCaptures = captures(rule.whileCaptures, repository),
+                patterns = EditorPatternList(this, rule.patterns, repository),
             )
             is EditorRule.Include, is EditorRule.Group -> error("容器与 include 在展开时就地摊平，不进编译缓存")
         }
@@ -164,7 +172,7 @@ internal class EditorSyntax internal constructor(
     }
 
     /** 捕获表 → 按组号排的数组（没写的组是 null）。 */
-    private fun captures(list: List<EditorCapture>): Array<EditorCompiledCapture?> {
+    private fun captures(list: List<EditorCapture>, repository: Map<String, EditorRule>): Array<EditorCompiledCapture?> {
         if (list.isEmpty()) return EMPTY_CAPTURES
         val out = arrayOfNulls<EditorCompiledCapture>(list.maxOf { it.index } + 1)
         for (capture in list) {
@@ -172,7 +180,7 @@ internal class EditorSyntax internal constructor(
                 index = capture.index,
                 name = scopes(capture.name),
                 contentName = scopes(capture.contentName),
-                patterns = EditorPatternList(this, capture.patterns),
+                patterns = EditorPatternList(this, capture.patterns, repository),
             )
         }
         return out
@@ -190,6 +198,8 @@ internal class EditorSyntax internal constructor(
 internal class EditorPatternList(
     private val owner: EditorSyntax,
     private val raw: List<EditorRule>,
+    /** 这一组子规则所在那层的 `repository`（`#名字` 按它解析；versionCode 826）。 */
+    private val repository: Map<String, EditorRule> = emptyMap(),
 ) {
 
     @Volatile
@@ -203,7 +213,7 @@ internal class EditorPatternList(
         // 所有语法的展开共用注册表上的一把锁：互相引用的两个语法不会各拿一把锁互相等
         synchronized(owner.registry.lock) {
             resolved?.let { return it }
-            val out = owner.expand(raw)
+            val out = owner.expand(raw, repository)
             resolved = out
             return out
         }
@@ -310,7 +320,10 @@ internal class EditorSyntaxRegistry(
         while (pending.isNotEmpty()) {
             when (val rule: EditorRule = pending.removeLast()) {
                 is EditorRule.Include -> if (rule.reference == "\$base") return@getOrPut true
-                is EditorRule.Group -> pending.addAll(rule.patterns)
+                is EditorRule.Group -> {
+                    pending.addAll(rule.patterns)
+                    pending.addAll(rule.repository.values)
+                }
                 is EditorRule.Match -> rule.captures.forEach { pending.addAll(it.patterns) }
                 is EditorRule.BeginEnd -> {
                     pending.addAll(rule.patterns)

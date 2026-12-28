@@ -89,8 +89,16 @@ internal sealed class EditorRule {
         override val patterns: List<EditorRule> get() = emptyList()
     }
 
-    /** `{"patterns": […]}`：只装子规则的容器（仓库项写成数组时也归成这一种）。 */
-    internal data class Group(override val patterns: List<EditorRule>) : EditorRule() {
+    /**
+     * `{"patterns": […]}`：只装子规则的容器（仓库项写成数组时也归成这一种）。
+     *
+     * [repository]：容器自己又套的那层 `repository`（versionCode 826；24 个语法里只有 HTML 的 math / svg 与 Ruby 的
+     * method_parameters 三处）。这一层的子规则里 `#名字` 先在这里找，找不到再回落到外层（与 TextMate 引擎一致）。
+     */
+    internal data class Group(
+        override val patterns: List<EditorRule>,
+        val repository: Map<String, EditorRule> = emptyMap(),
+    ) : EditorRule() {
         override val name: String? get() = null
         override val contentName: String? get() = null
     }
@@ -121,7 +129,8 @@ internal class EditorGrammar(
  * 三处按 TextMate 的惯例处理，都是 24 个语法里真实存在的写法：
  * - `begin` 没有 `end` 也没有 `while`：[EditorRule.BeginEnd.end] 为 null；
  * - 仓库项的名字可以叫 `include`（C++ 里 `#include` 指令那条规则就叫这个）：仓库的键是名字，不是引用；
- * - 仓库项里再套一层 `repository`（HTML 的 math / svg、Ruby 的 method_parameters）：只认顶层那一份，套的那层不加载。
+ * - 仓库项里再套一层 `repository`（HTML 的 math / svg、Ruby 的 method_parameters）：套的那层也加载（versionCode 826），
+ *   这一层的子规则里 `#名字` 先在套的那层里找，找不到再回落到外层（与 TextMate 引擎一致）。
  *
  * 加载器写错不报错、只是那一段不高亮，所以 `EditorGrammarTest` 按语法逐个钉住条数。
  */
@@ -197,7 +206,9 @@ internal object EditorGrammarLoader {
                 applyEndPatternLast = truthy(obj.opt("applyEndPatternLast")),
             )
         }
-        if (obj.has("patterns")) return EditorRule.Group(rules(obj.optJSONArray("patterns")))
+        if (obj.has("patterns")) {
+            return EditorRule.Group(rules(obj.optJSONArray("patterns")), namedRules(obj.optJSONObject("repository")))
+        }
         return null
     }
 

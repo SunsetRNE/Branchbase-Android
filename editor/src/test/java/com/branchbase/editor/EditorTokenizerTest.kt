@@ -175,6 +175,32 @@ class EditorTokenizerTest {
         assertEquals(listOf("0-1 source.t x y"), commas[0])
     }
 
+    @Test
+    fun `仓库项里又套了一层的 repository：井号引用先在那一层里找，找不到再回落到外层`() {
+        // versionCode 826：容器自己带的 repository 也加载（Ruby 的 method_parameters、HTML 的 math / svg 是这么写的）。
+        // 同名时套的那层说了算（HTML 顶层有通用的 attribute，math / svg 各有自己的 attribute）
+        val tokens = tokenizer(
+            grammar(
+                """{"include":"#box"}""",
+                """"box":{"patterns":[{"include":"#inner"},{"include":"#shadow"},{"include":"#outer"},{"include":"#deep"}],
+                          "repository":{"inner":{"match":"a","name":"box.inner"},
+                                        "shadow":{"match":"b","name":"box.shadow"},
+                                        "deep":{"begin":"\\[","end":"\\]","name":"box.deep","patterns":[{"include":"#inner"},{"include":"#shadow"},{"include":"#outer"}]}}},
+                   "outer":{"match":"c","name":"outer.c"},
+                   "shadow":{"match":"b","name":"outer.shadow"}""",
+            ),
+        ).run("a b c [a b c]").first
+        assertEquals(
+            listOf(
+                // 只在套的那层里有：命中内层；两层都有：内层说了算；只在顶层有：回落
+                "0-1 source.t box.inner", "1-2 source.t", "2-3 source.t box.shadow", "3-4 source.t", "4-5 source.t outer.c", "5-6 source.t",
+                "6-7 source.t box.deep", "7-8 source.t box.deep box.inner", "8-9 source.t box.deep", "9-10 source.t box.deep box.shadow",
+                "10-11 source.t box.deep", "11-12 source.t box.deep outer.c", "12-13 source.t box.deep",
+            ),
+            tokens[0],
+        )
+    }
+
     // ───────────────── \G 与 \A ─────────────────
 
     @Test
@@ -495,7 +521,7 @@ class EditorTokenizerTest {
             EditorLanguage.JAVA to 312,
             EditorLanguage.LUA to 155,
             EditorLanguage.PHP to 203,
-            EditorLanguage.RUBY to 176,
+            EditorLanguage.RUBY to 179,
             EditorLanguage.SQL to 137,
             EditorLanguage.SWIFT to 229,
             EditorLanguage.TYPESCRIPT to 313,

@@ -1230,7 +1230,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      ① shell 里紧跟在 `{` / `(` 之后的语句，行首空白少一个 `meta.statement.command.shell`（主题里没有这条规则，看不出来）；
      ② Markdown 围栏的语言标识少一个 `fenced_code.block.language`（同上）；
      ③ 新查出：Ruby 的方法参数（`def foo(name)` 的 `name`）少 `variable.parameter.function.ruby`、块参数（`do |p|` 的 `p`）少 `meta.block.parameters.ruby`。
-        块参数那条规则的后顾里有 `\s+`（长度无上限），翻译器翻不出来、整条丢掉；方法参数那条是「`\G` 规则套在一层零长度前瞻的 begin 里就匹配不上」，原因待查。另立一单。
+        块参数那条规则的后顾里有 `\s+`（长度无上限），翻译器翻不出来、整条丢掉；方法参数那条的根因是 `method_parameters` 仓库项自己又套了一层 `repository`、加载器只认顶层那一份（826 修，与 `\G` 无关）。
    真机未验：JS/TS、Python、shell、JSON、CSS 的配色要真机看。
 
 100 **Markdown 编辑：行内代码的底色占满整行行高**（2026-12-29，versionCode 824）：
@@ -1259,6 +1259,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorLivePreviewWiringTest` 加一条。
    实测：`:editor` 478 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
    已知边界：所有带表头的表格都会变，要用户点头。真机要看三种表：普通表、空表头表（`| | |`）、光标落在表头或分隔行那一行（露出源码）。
+
+102 **语法高亮：仓库项里又套了一层的 `repository` 也加载**（2026-12-29，versionCode 826）：
+   `versionCode` 825 → 826。
+   为什么：823 拿 vscode-textmate 9.2.0 把 24 个语种对了一遍，查出 Ruby 的方法参数（`def foo(name)` 的 `name`）少 `variable.parameter.function.ruby`。
+     根因是 Ruby 的 `method_parameters` 这个仓库项自己又套了一层 `repository`（`params` / `braces` / `brackets` / `parens`），加载器只认顶层那一份，`#params` 等解析成空，那一段只剩 `$self`。
+     24 个语法里这么写的只有三处：Ruby 的 `method_parameters`、HTML 的 `math` 与 `svg`（各带 `attribute` / `tags`）。
+   改了什么：
+   - `EditorGrammar`：`Group` 带自己的 `repository`，加载器把它读进来。
+   - `EditorSyntax`：展开时带着「所在那层的 `repository`」走 —— 容器自己带的那层先查，查不到再回落到外层，同名时套的那层说了算
+     （与 TextMate 引擎一致：拿小语法实测过基准）；`$self` / `$base` / 外部语法照旧。
+   - 可见变化：Ruby 方法参数里的 `*` / `&` / `name:` 按基准着色；HTML `<math>` / `<svg>` 的属性名与标签按基准着色。
+   - 钉子：`EditorTokenizerTest` 加一条（只在套的那层里有 / 两层同名 / 只在顶层有），Ruby 样本的 token 条数 176 → 179；
+     `EditorGrammarTest` 加一条，「仓库里没有的 `#` 引用」清单里指向嵌套仓库的 6 条不再算悬空。
+   实测：`:editor` 480 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）；自检期望文件按新结果重录（Ruby 那一行变了）。
+   对照：拿 vscode-textmate 9.2.0 把 24 个语种的样本与 20 份针对性文档逐行逐 token 又对了一遍 —— 只剩 7 行不一致，都是与本次无关的存量偏差：
+     shell 语句行首空白 4 行、Markdown 围栏语言标识 1 行、Ruby 块参数 2 行（后顾长度无上限，翻不出来）。
+   更正：99 条 ③ 里把 Ruby 方法参数那条写成「`\G` 规则套在一层零长度前瞻的 begin 里就匹配不上」，是错的；根因是上面这条，与 `\G` 无关。
+   真机未验。
 
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
@@ -6681,7 +6699,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：825 → 424）
+## 三、`versionCode` 流水（当前：826 → 424）
+
+- **826**：**语法高亮：仓库项里又套了一层的 `repository` 也加载** —— 容器规则自己带的 `repository`（Ruby 的 `method_parameters`、HTML 的 `math` / `svg`）原先不加载，`#params` 等解析成空；改成带着所在那层展开（套的那层先查、查不到回落外层、同名内层说了算）。**只 +1**：不动 `versionName`。见 §二 2.3.5 102。
 
 - **825**：**Markdown 编辑：表头灰带不再多出一行** —— 「接着表头往下画」的分隔行挂一枚把行高压到 0 的 span，灰带只剩表头那一行，表头的下边框落在表头的下沿上；光标落在表头或分隔行那一行时照旧露出源码。**只 +1**：不动 `versionName`。见 §二 2.3.5 101。
 

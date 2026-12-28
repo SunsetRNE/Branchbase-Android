@@ -19,8 +19,8 @@ import org.junit.Test
  *   （一份 `captures` 算两处）；`match` 规则自己带的 `patterns` 不加载（Rust 有两条这么写）；
  * - `include` 的形态统计，以及「仓库里没有的 `#` 引用」「引用了但清单里没带的 scope」两张清单。
  *
- * 两张清单里的条目都是语法文件里真实存在的：悬空的 `#` 引用指向套在仓库项里的那层 `repository`
- * （HTML 的 math / svg、Ruby 的 method_parameters）或上游自己的疏漏；缺的那些 scope 是清单没带的语种。
+ * 两张清单里的条目都是语法文件里真实存在的：悬空的 `#` 引用是上游自己的疏漏（826 起，指向套在仓库项里那层
+ * `repository` 的引用已经能解析，不再算悬空）；缺的那些 scope 是清单没带的语种。
  */
 class EditorGrammarTest {
 
@@ -119,6 +119,23 @@ class EditorGrammarTest {
         assertEquals("只有 HTML 带 injections", 1, injections)
     }
 
+    @Test
+    fun `仓库项里又套了一层的 repository 也加载进来（826）`() {
+        // 24 个语法里只有三处：HTML 的 math / svg、Ruby 的 method_parameters
+        val html = grammar(EditorLanguage.HTML)
+        val math = html.repository["math"]
+        val svg = html.repository["svg"]
+        assertTrue("math 是带 repository 的容器", math is EditorRule.Group)
+        assertEquals(setOf("attribute", "tags"), (math as EditorRule.Group).repository.keys)
+        assertEquals(setOf("attribute", "tags"), (svg as EditorRule.Group).repository.keys)
+        val params = grammar(EditorLanguage.RUBY).repository["method_parameters"]
+        assertTrue("method_parameters 是带 repository 的容器", params is EditorRule.Group)
+        assertEquals(setOf("params", "braces", "brackets", "parens"), (params as EditorRule.Group).repository.keys)
+        assertTrue("params 是 match 规则", params.repository["params"] is EditorRule.Match)
+        // 顶层仓库的条数不变
+        assertEquals(1580, EditorLanguage.entries.sumOf { grammar(it).repository.size })
+    }
+
     // ───────────────── include ─────────────────
 
     private class References {
@@ -133,7 +150,8 @@ class EditorGrammarTest {
     private fun references(grammar: EditorGrammar): References {
         val r = References()
         val have = EditorLanguage.entries.mapTo(mutableSetOf()) { it.scopeName }
-        fun walk(rules: List<EditorRule>) {
+        // nested：所在容器自己又套的那层 repository 里的名字（826）；`#名字` 先在那层里找，再回落到顶层仓库
+        fun walk(rules: List<EditorRule>, nested: Set<String> = emptySet()) {
             for (rule in rules) {
                 when (rule) {
                     is EditorRule.Include -> {
@@ -141,7 +159,8 @@ class EditorGrammarTest {
                         when {
                             ref.startsWith("#") -> {
                                 r.hash++
-                                if (!grammar.repository.containsKey(ref.substring(1))) {
+                                val name = ref.substring(1)
+                                if (!grammar.repository.containsKey(name) && name !in nested) {
                                     r.dangling[ref] = (r.dangling[ref] ?: 0) + 1
                                 }
                             }
@@ -154,18 +173,18 @@ class EditorGrammarTest {
                             }
                         }
                     }
-                    is EditorRule.Match -> walkCaptures(rule.captures, ::walk)
+                    is EditorRule.Match -> walkCaptures(rule.captures) { walk(it, nested) }
                     is EditorRule.BeginEnd -> {
-                        walkCaptures(rule.beginCaptures, ::walk)
-                        walkCaptures(rule.endCaptures, ::walk)
-                        walk(rule.patterns)
+                        walkCaptures(rule.beginCaptures) { walk(it, nested) }
+                        walkCaptures(rule.endCaptures) { walk(it, nested) }
+                        walk(rule.patterns, nested)
                     }
                     is EditorRule.BeginWhile -> {
-                        walkCaptures(rule.beginCaptures, ::walk)
-                        walkCaptures(rule.whileCaptures, ::walk)
-                        walk(rule.patterns)
+                        walkCaptures(rule.beginCaptures) { walk(it, nested) }
+                        walkCaptures(rule.whileCaptures) { walk(it, nested) }
+                        walk(rule.patterns, nested)
                     }
-                    is EditorRule.Group -> walk(rule.patterns)
+                    is EditorRule.Group -> walk(rule.patterns, nested + rule.repository.keys)
                 }
             }
         }
@@ -209,10 +228,8 @@ class EditorGrammarTest {
             mapOf(
                 "source.c" to mapOf("#string_context" to 1),
                 "source.kotlin" to mapOf("#type-constraint" to 1),
-                "source.ruby" to mapOf("#braces" to 1, "#brackets" to 1, "#params" to 1, "#parens" to 1),
                 "source.shell" to mapOf("#arithmetic_dollar" to 1, "#line_continuation_character" to 1),
                 "source.swift" to mapOf("#constraint" to 1, "#member-references" to 1),
-                "text.html.basic" to mapOf("#tags" to 2),
             ),
             dangling,
         )
