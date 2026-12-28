@@ -1,7 +1,9 @@
 package com.branchbase.ui.repository
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -47,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -112,6 +115,7 @@ import com.branchbase.ui.profile.commitMode
 import com.branchbase.ui.profile.saveCommitMode
 import com.branchbase.uikit.resolve
 import com.branchbase.theme.CodeSyntax
+import com.branchbase.theme.LanguageColors
 import com.branchbase.uikit.theme.LocalIsDarkTheme
 import com.branchbase.theme.Primer
 import android.util.Base64
@@ -2203,6 +2207,7 @@ private fun FileEditorEncodingDialog(
  * 语法选择弹窗（versionCode 783）：「自动」+ 24 个语种 + 「纯文本」一行一个，当前行尾打勾。
  *
  * 选一种只是定下这一页按哪个语种上色（[SyntaxChoice]），正文一个字都不动；列表限个高、自己滚。
+ * 语种那几行名字前面带一颗语言标识球（804）。
  */
 @Composable
 private fun FileEditorSyntaxDialog(
@@ -2239,6 +2244,7 @@ private fun FileEditorSyntaxDialog(
                         label = language.label,
                         checked = current == SyntaxChoice.Language(language),
                         onPick = { onPick(SyntaxChoice.Language(language)) },
+                        dot = LanguageColors.of(language.label),
                     )
                 }
                 item {
@@ -2256,13 +2262,17 @@ private fun FileEditorSyntaxDialog(
     )
 }
 
-/** 语法选择弹窗里的一行：名字 + 当前那一行的勾（与换行符 / 编码弹窗同一套行型）。 */
+/** 语法选择弹窗里的一行：标识球（语种那几行才有）+ 名字 + 当前那一行的勾（与换行符 / 编码弹窗同一套行型）。 */
 @Composable
-private fun SyntaxChoiceRow(label: String, checked: Boolean, onPick: () -> Unit) {
+private fun SyntaxChoiceRow(label: String, checked: Boolean, onPick: () -> Unit, dot: Color? = null) {
     Row(
         Modifier.fillMaxWidth().clickable { onPick() }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (dot != null) {
+            SyntaxChoiceDot(dot)
+            Spacer(Modifier.width(8.dp))
+        }
         Text(
             label,
             fontSize = 14.sp,
@@ -2278,6 +2288,22 @@ private fun SyntaxChoiceRow(label: String, checked: Boolean, onPick: () -> Unit)
             )
         }
     }
+}
+
+/**
+ * 语言标识球（versionCode 804）：10dp 圆点，颜色是 [LanguageColors] 里的语言品牌色。
+ *
+ * 深色主题下太暗的几种（亮度低于 0.1：Lua / JSON / Ruby / Markdown / Dockerfile / CSS / C）加一圈 1dp 描边，
+ * 不然和深色弹窗底混在一起看不见。
+ */
+@Composable
+private fun SyntaxChoiceDot(color: Color) {
+    val outlined = LocalIsDarkTheme.current && color.luminance() < 0.1f
+    Box(
+        Modifier.size(10.dp)
+            .background(color, CircleShape)
+            .then(if (outlined) Modifier.border(1.dp, Primer.BorderControl, CircleShape) else Modifier),
+    )
 }
 
 /**

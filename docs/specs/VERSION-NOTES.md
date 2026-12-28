@@ -971,6 +971,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
+   `versionCode` 803 → 804。
+   为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
+   改了什么：
+   - `RepositoryFileViewer.kt` 的 `SyntaxChoiceRow` 加可选的 `dot` 参数：语种那几行画 10dp 圆点 + 8dp 间距，「自动」与「纯文本」两行没有。
+     深色主题下太暗的几种（亮度低于 0.1：Lua / JSON / Ruby / Markdown / Dockerfile / CSS / C，对深色弹窗底的对比度不到 2.4:1）加一圈 1dp 描边，不然和弹窗底混在一起看不见。
+   - `LanguageColors` 补齐原先没列的 9 个语种（YAML / TOML / JSON / SQL / Dockerfile / Ruby / Lua / C# / XML，GitHub linguist 的色值）。
+     顺带：搜索页、趋势页、仓库列表、个人主页上这 9 种语言的圆点也从兜底灰变成各自的品牌色（同一张表）。
+   - 钉子：`FileEditorWiringTest` 加「语种那几行前面要带语言标识球」与「24 个语种都有品牌色，标识球不落兜底灰」。
+   实测：`:app` 1979 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=2`）。真机未验。
+   已知边界：编辑器设置页的 24 个语种开关没加标识球（用户指的是语法选择弹窗里的选项）；标识球只是前缀，不改高亮本身的颜色。
+
 79 **`EditorHighlightStage.LOAD` 的注释按实际改：加载这一步不编译正则**（2026-12-28，versionCode 803）：
    `versionCode` 802 → 803。
    为什么：`LOAD` 的注释写着「加载语法（读资产、解析 JSON、编译正则）」。实际加载（`EditorSyntaxCache.load`）只读资产、解析 JSON、建成注册表；
@@ -6380,7 +6392,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：803 → 424）
+## 三、`versionCode` 流水（当前：804 → 424）
+
+- **804**：**语法选择弹窗：24 个语种前面加语言标识球** —— `SyntaxChoiceRow` 加可选的 `dot`（10dp 圆点 + 8dp 间距，深色主题下太暗的几种加 1dp 描边），`LanguageColors` 补齐 YAML / TOML / JSON / SQL / Dockerfile / Ruby / Lua / C# / XML 九个品牌色，`FileEditorWiringTest` 加两条钉子。**只 +1**：不动 `versionName`。见 §二 2.3.5 80。
 
 - **803**：**`EditorHighlightStage.LOAD` 的注释按实际改** —— 加载只读资产、解析 JSON；正则的翻译与编译在分词线程上首次用到那组规则时才做，编不过的正则不会成为 LOAD 失败。只改注释。**只 +1**：不动 `versionName`。见 §二 2.3.5 79。
 

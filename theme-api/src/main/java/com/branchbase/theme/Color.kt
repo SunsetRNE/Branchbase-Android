@@ -183,6 +183,9 @@ object ProfileColors {
  * 编程语言语义色（搜索页、Profile 页共用）。
  *
  * 这些是**语言品牌色**，明暗下都成立（GitHub 两种主题用的是同一套），因此不随主题切换。
+ *
+ * versionCode 804 补齐了编辑器高亮那 24 个语种里原先没列的 9 个（YAML / TOML / JSON / SQL / Dockerfile / Ruby / Lua / C# / XML），
+ * 语法选择弹窗的语言标识球用的也是这一份。
  */
 object LanguageColors {
     fun of(lang: String?): Color = when (lang) {
@@ -202,6 +205,15 @@ object LanguageColors {
         "HTML" -> Color(0xFFE34C26)
         "CSS" -> Color(0xFF663399)
         "Shell" -> Color(0xFF89E051)
+        "YAML" -> Color(0xFFCB171E)
+        "TOML" -> Color(0xFF9C4221)
+        "JSON" -> Color(0xFF292929)
+        "SQL" -> Color(0xFFE38C00)
+        "Dockerfile" -> Color(0xFF384D54)
+        "Ruby" -> Color(0xFF701516)
+        "Lua" -> Color(0xFF000080)
+        "C#" -> Color(0xFF178600)
+        "XML" -> Color(0xFF0060AC)
         else -> Color(0xFF8B949E)
     }
 }

@@ -1,8 +1,12 @@
 package com.branchbase.ui.repository
 
+import androidx.compose.ui.graphics.toArgb
+import com.branchbase.editor.EditorLanguage
+import com.branchbase.theme.LanguageColors
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -117,6 +121,19 @@ class FileEditorWiringTest {
         val dialog = text.substringAfter("private fun FileEditorSyntaxDialog(").substringBefore("private fun SyntaxChoiceRow(")
         listOf("SyntaxChoice.Auto", "EditorLanguage.entries", "SyntaxChoice.Plain").forEach {
             assertTrue("语法选择弹窗缺一档：$it", dialog.contains(it))
+        }
+        assertTrue("语种那几行前面要带语言标识球（804）", dialog.contains("dot = LanguageColors.of(language.label)"))
+    }
+
+    @Test
+    fun `24 个语种都有品牌色，标识球不落兜底灰`() {
+        val fallback = 0xFF8B949E.toInt()
+        EditorLanguage.entries.forEach { language ->
+            assertNotEquals(
+                "${language.label} 在 LanguageColors 里没有品牌色，标识球会落成兜底灰",
+                fallback,
+                LanguageColors.of(language.label).toArgb(),
+            )
         }
     }
 
