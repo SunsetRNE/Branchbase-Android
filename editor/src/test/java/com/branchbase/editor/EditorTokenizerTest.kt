@@ -155,6 +155,26 @@ class EditorTokenizerTest {
         assertEquals(listOf("0-1 source.t n.\$2"), missing[0])
     }
 
+    @Test
+    fun `一个名字里空格隔开的几个作用域各自压一层，$N 换出来的空格也算`() {
+        // 规则名、contentName、捕获名都拆（versionCode 823）；主题按最里层命中，拆开后最里层是最后一个名字
+        val rule = tokenizer(grammar("""{"match":"ab","name":"first.a second.b","contentName":"third.c"}""")).run("ab").first
+        assertEquals(listOf("0-2 source.t first.a second.b third.c"), rule[0])
+
+        val capture = tokenizer(
+            grammar("""{"match":"(a)(b)","name":"outer","captures":{"1":{"name":"one.x two.y"},"2":{"name":"three.z"}}}"""),
+        ).run("ab").first
+        assertEquals(listOf("0-1 source.t outer one.x two.y", "1-2 source.t outer three.z"), capture[0])
+
+        // `$N` 换出来的文本带空格：先替换、再拆（与 TextMate 引擎同一个顺序）
+        val substituted = tokenizer(grammar("""{"match":"(\\w+ \\w+)","name":"pair.${'$'}1 tail"}""")).run("foo bar").first
+        assertEquals(listOf("0-7 source.t pair.foo bar tail"), substituted[0])
+
+        // 逗号分隔照旧；空串丢掉
+        val commas = tokenizer(grammar("""{"match":"a","name":"x, y , "}""")).run("a").first
+        assertEquals(listOf("0-1 source.t x y"), commas[0])
+    }
+
     // ───────────────── \G 与 \A ─────────────────
 
     @Test

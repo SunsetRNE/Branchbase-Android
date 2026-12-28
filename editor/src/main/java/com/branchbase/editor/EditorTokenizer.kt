@@ -318,11 +318,14 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
      * （C 的 `storage.type.$1.c`、HTML 的 `meta.attribute.$1.html`、shell 的 `string.quoted.heredoc.indent.$3`）；
      * begin-end 规则的 `name` / `contentName` 按 begin 那次匹配算，`end` 那一下沿用 begin 时算好的规则名。
      * 那一组没参与匹配时原样留着。
+     *
+     * 换完之后再按空格拆一次（versionCode 823）：捕获文本里带空格时它就是几个作用域（与 TextMate 引擎
+     * 「先替换、再拆」的顺序一致）；编译时已经拆过的名字（[EditorSyntax] 的 `scopes`）在这里不受影响。
      */
     private fun substitute(names: List<String>, text: String, groups: IntArray): List<String> {
         if (names.isEmpty() || names.none { '$' in it }) return names
-        return names.map { name ->
-            if ('$' !in name) return@map name
+        return names.flatMap { name ->
+            if ('$' !in name) return@flatMap listOf(name)
             val out = StringBuilder(name.length)
             var i = 0
             while (i < name.length) {
@@ -382,7 +385,7 @@ internal class EditorTokenizer(private val syntax: EditorSyntax) {
                 }
                 i = j
             }
-            out.toString()
+            out.toString().split(' ').filter { it.isNotEmpty() }
         }
     }
 

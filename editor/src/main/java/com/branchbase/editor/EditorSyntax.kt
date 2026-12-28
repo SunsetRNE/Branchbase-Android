@@ -150,11 +150,14 @@ internal class EditorSyntax internal constructor(
 
     private companion object {
 
-        /** 作用域名可以写成 `a, b`（逗号分隔的几个）；空串当没有。 */
+        /**
+         * 作用域名可以写成 `a, b`（逗号分隔的几个）；一个名字里用空格隔开的几个作用域（`a.b.c x.y.z`）
+         * 各自压一层（versionCode 823，与 TextMate 引擎一致）；空串当没有。
+         */
         fun scopes(text: String?): List<String> = when {
             text.isNullOrEmpty() -> emptyList()
-            ',' !in text -> listOf(text)
-            else -> text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            ',' !in text && ' ' !in text -> listOf(text)
+            else -> text.split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }
         }
 
         val EMPTY_CAPTURES: Array<EditorCompiledCapture?> = arrayOfNulls(0)

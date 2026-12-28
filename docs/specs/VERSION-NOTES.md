@@ -1214,6 +1214,25 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      ② shell 里紧跟在 `{` / `(` 之后的语句，行首空白少一个 `meta.statement.command.shell`（主题里没有这条规则，看不出来）；
      ③ Markdown 围栏的语言标识少一个 `fenced_code.block.language`（同上，看不出来）。
 
+99 **语法高亮：空格分隔的多作用域名拆成多个作用域**（2026-12-29，versionCode 823，用户 2026-12-29 同意立单）：
+   `versionCode` 822 → 823。
+   为什么：语法文件里一个名字写多个作用域时用空格隔开（`a.b.c x.y.z`；仓库里 1468 处：cpp 1198、python 77、shell 64、javascript 44、typescript 43、c 29、rust 9、css 2、json 1、markdown 1），
+     分词器把它当成一个带空格的名字压栈。主题按点分段做前缀匹配，只有第一个名字的选择器能命中 —— 后面的名字（JS/TS 的函数名、CSS 属性名、`new`……）因此不上色。
+   改了什么：
+   - `EditorSyntax.scopes`：编译规则时按空格拆开（逗号分隔照旧，空串丢掉）。
+   - `EditorTokenizer.substitute`：名字里的 `$N` 换成捕获文本之后再拆一次 —— 与 TextMate 引擎「先替换、再拆」同序，捕获文本带空格时它就是几个作用域。
+   - 可见变化：212 种这样的名字里，按语种算有 44 种最里层配色变了 —— shell 17、JavaScript 9、TypeScript 9、Python 6、CSS 2、JSON 1；C / C++ / Rust / Markdown 拆开后配色不变。
+   - 钉子：`EditorTokenizerTest` 加一条（规则名 / contentName / 捕获名 / `$N` 换出空格 / 逗号）。
+   实测：`:editor` 476 条单测全绿（`--max-workers=1`）。自检的期望文件不用重录：摘要把作用域用空格连起来，拆不拆是同一个字符串。
+   对照：拿 vscode-textmate 9.2.0（Oniguruma WASM）把 24 个语种的样本逐行逐 token 比了一遍 —— 22 个语种完全一致；
+     针对性文档（frontmatter 四份、强调里的 HTML、cpp 三目、sql 方括号、shell 函数体，另加新写的多作用域名样例）也全部一致。
+     仍不一致的只有三处存量偏差（都与 823 无关，未改）：
+     ① shell 里紧跟在 `{` / `(` 之后的语句，行首空白少一个 `meta.statement.command.shell`（主题里没有这条规则，看不出来）；
+     ② Markdown 围栏的语言标识少一个 `fenced_code.block.language`（同上）；
+     ③ 新查出：Ruby 的方法参数（`def foo(name)` 的 `name`）少 `variable.parameter.function.ruby`、块参数（`do |p|` 的 `p`）少 `meta.block.parameters.ruby`。
+        块参数那条规则的后顾里有 `\s+`（长度无上限），翻译器翻不出来、整条丢掉；方法参数那条是「`\G` 规则套在一层零长度前瞻的 begin 里就匹配不上」，原因待查。另立一单。
+   真机未验：JS/TS、Python、shell、JSON、CSS 的配色要真机看。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6635,7 +6654,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：822 → 424）
+## 三、`versionCode` 流水（当前：823 → 424）
+
+- **823**：**语法高亮：空格分隔的多作用域名拆成多个作用域** —— 语法里 `a.b.c x.y.z` 这样的名字原先当成一个带空格的名字压栈（主题只认第一个名字），改成按空格拆成多个作用域各压一层（`$N` 替换后再拆，与 TextMate 引擎同序）；shell / JS / TS / Python / CSS / JSON 有 44 种名字的最里层配色因此变化，C / C++ / Rust / Markdown 不变。**只 +1**：不动 `versionName`。见 §二 2.3.5 99。
 
 - **822**：**Markdown 编辑：文件开头的 frontmatter 认出来了** —— 语法加载器读 `applyEndPatternLast` 时把数字 1 也当真（原先 `optBoolean` 读数字退回 false，结束规则先试，文档第一行的 `---` 被吃掉）；cpp / shell / sql / Markdown 里同样的写法一并生效，shell 自检期望文件按新结果重录。**只 +1**：不动 `versionName`。见 §二 2.3.5 98。
 
