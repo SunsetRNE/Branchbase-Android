@@ -101,6 +101,9 @@ internal class CodeEditText(context: Context) : EditText(context) {
     private var velocityTracker: VelocityTracker? = null
     private var trackingTouch = false
 
+    /** 甩动期间攒下的滚动补偿（像素）：见 [shiftScrollBy]。 */
+    private var flingShift: Int = 0
+
     /** 拖动光标锁：手指拖动越过触摸容差之后，挪动由输入框自己滚、光标不许动（versionCode 774）。 */
     private val dragGuard = EditorDragGuard(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
 
@@ -342,7 +345,7 @@ internal class CodeEditText(context: Context) : EditText(context) {
         val probe = EditorProbes.active
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                flingScroller.forceFinished(true)
+                stopFling()
                 trackingTouch = true
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
@@ -479,20 +482,42 @@ internal class CodeEditText(context: Context) : EditText(context) {
         if (selectionStart != selectionEnd) return
         val maxScroll = maxScrollY()
         if (maxScroll <= 0) return
+        flingShift = 0
         flingScroller.fling(0, scrollY.coerceIn(0, maxScroll), 0, -velocityY.toInt(), 0, 0, 0, maxScroll)
         postInvalidateOnAnimation()
     }
 
     override fun computeScroll() {
         if (flingScroller.computeScrollOffset()) {
-            scrollTo(scrollX, flingScroller.currY)
+            scrollTo(scrollX, (flingScroller.currY + flingShift).coerceIn(0, maxScrollY()))
             postInvalidateOnAnimation()
+        } else if (flingShift != 0) {
+            // 甩完了：最后一帧已经把补偿并进滚动位置里
+            flingShift = 0
         }
     }
 
     /** 停掉正在进行的甩动（跳到某一行、搜索跳转之前调用：否则下一帧又被甩回去）。 */
     fun stopFling() {
         flingScroller.forceFinished(true)
+        flingShift = 0
+    }
+
+    /**
+     * 视口上方的排版变了高度（高亮窗口摘 / 挂了样式）时调用：滚动位置跟着挪 [dy] 像素，视口里的内容原地不动
+     * （versionCode 817）。
+     *
+     * 甩动中滚动器记的是绝对位置，直接改滚动位置会被下一帧盖回去 —— 改成把补偿攒进 [flingShift]，
+     * 甩动的每一帧都带上。
+     */
+    fun shiftScrollBy(dy: Int) {
+        if (dy == 0) return
+        val target = (scrollY + dy).coerceIn(0, maxScrollY())
+        if (flingScroller.isFinished) {
+            scrollTo(scrollX, target)
+        } else {
+            flingShift += target - scrollY
+        }
     }
 
     /** 纵向最多能滚多远（像素）；内容不足一屏时是 0。 */

@@ -43,6 +43,9 @@ class EditorFlingSyncWiringTest {
         val text = source("CodeEditText.kt")
         val body = text.substringAfter("override fun computeScroll() {").substringBefore("fun stopFling()")
         assertTrue("甩动位置由滚动条按时间算", body.contains("flingScroller.computeScrollOffset()"))
-        assertTrue("算出来才滚", body.contains("scrollTo(scrollX, flingScroller.currY)"))
+        assertTrue(
+            "算出来才滚（817 起带上甩动期间攒下的滚动补偿）",
+            body.contains("scrollTo(scrollX, (flingScroller.currY + flingShift).coerceIn(0, maxScrollY()))"),
+        )
     }
 }

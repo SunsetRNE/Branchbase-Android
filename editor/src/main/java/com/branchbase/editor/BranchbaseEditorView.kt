@@ -314,6 +314,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 已挂上前景色 / 字形的行：行号 → 那一行的 span 与当时算出来的 token。 */
     private val highlightGroups = HashMap<Int, HighlightGroup>()
 
+    /** 正在 [updateHighlightSpans] 里：这一趟里补偿滚动位置触发的回调不再重算（817）。 */
+    private var updatingHighlightSpans = false
+
+    /**
+     * 上一次挂 / 摘样式时视口顶上那一排的起点、它原来的位置、当时的正文长度；
+     * 偏移为 -1 = 没有待补的（见 [settlePendingScrollShift]）。
+     */
+    private var pendingAnchorOffset = -1
+    private var pendingAnchorTop = 0
+    private var pendingAnchorLength = 0
+
     /**
      * 一行已挂的 span：[tokens] / [theme] 没变、[live] 与 [revealed] 也没变时不用重挂。
      * [decoration] 是实时预览给这一行画的底纹（没有就是 null）。
@@ -1099,7 +1110,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * 给可见行附近（上下各多半屏）的行挂上前景色 / 字形 —— **只挂这一段，不整篇挂**。
+     * 给可见行附近（上下各 [EditorHighlightNear.NEAR_LINES] 个逻辑行）的行挂上前景色 / 字形 ——
+     * **只挂这一段，不整篇挂**。
      *
      * 手头已经算好的先挂上；不够就攒一批交给后台分词（[dispatchHighlightBatch]），算回来时再挂。
      * 主线程不碰分词：跳进大文件时颜色慢慢补上，滚动与输入都不等它。
@@ -1107,6 +1119,18 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private fun updateHighlightSpans() {
         val session = highlightSession ?: return
         if (highlightStale || released || highlightHung) return
+        // 补偿滚动位置（817）会再触发一次滚动回调，那一趟不用重算 —— 窗口刚算过
+        if (updatingHighlightSpans) return
+        updatingHighlightSpans = true
+        try {
+            applyHighlightSpans(session)
+        } finally {
+            updatingHighlightSpans = false
+        }
+    }
+
+    /** [updateHighlightSpans] 的正事：量窗口、挂 / 摘 span、要下一批。出错由这里兜。 */
+    private fun applyHighlightSpans(session: EditorHighlightSession) {
         val layout = editText.layout ?: return
         val text = editText.text ?: return
         if (text !is Spannable) return
@@ -1114,18 +1138,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (viewport <= 0 || layout.lineCount == 0) return
         val scrollY = editText.scrollY
         val length = text.length
-        val pad = viewport / 2
         // 排版可能比正文旧（不换行档要等下一次量尺才重排）：量出来的行边界一律夹在正文长度之内
-        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad))).coerceIn(0, length)
-        val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
-            .coerceIn(from, length)
+        val topRow = layout.getLineForVertical(scrollY).coerceIn(0, layout.lineCount - 1)
+        val bottomRow = layout.getLineForVertical(scrollY + viewport).coerceAtMost(layout.lineCount - 1)
         try {
-            val nearFirst = session.lineAt(from)
-            val nearLast = session.lineAt(to)
+            settlePendingScrollShift(length)
+            val anchor = layout.getLineStart(topRow).coerceIn(0, length)
+            val bottom = layout.getLineEnd(bottomRow).coerceIn(anchor, length)
+            // 窗口按逻辑行算（817）：按像素算会跟「摘样式让行变高」互相触发，滑动时整篇上下跳
+            val near = EditorHighlightNear.near(session.lineAt(anchor), session.lineAt(bottom))
             // 预取：挂 span 的范围之外再多算一些行的 token，滚过去时颜色已经备好
-            val wideFirst = max(0, nearFirst - HIGHLIGHT_PREFETCH_LINES)
-            val wideLast = nearLast + HIGHLIGHT_PREFETCH_LINES
-            applyHighlightWindow(session, text, session.window(wideFirst, wideLast), nearFirst, nearLast)
+            val wideFirst = max(0, near.first - HIGHLIGHT_PREFETCH_LINES)
+            val wideLast = near.last + HIGHLIGHT_PREFETCH_LINES
+            applyHighlightWindow(session, text, session.window(wideFirst, wideLast), near.first, near.last, anchor)
             val batch = session.nextBatch(wideFirst, wideLast, HIGHLIGHT_BATCH_LINES) ?: return
             if (highlightInFlight) return
             dispatchHighlightBatch(session, batch)
@@ -1133,6 +1158,25 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             disableHighlight()
             failHighlight(EditorHighlightStage.RENDER, t)
         }
+    }
+
+    /** [offset]（某排文字的起点）在内容里的纵向位置（像素）。 */
+    private fun anchorTop(layout: Layout, offset: Int): Int =
+        layout.getLineTop(layout.getLineForOffset(offset.coerceIn(0, layout.text.length)))
+
+    /**
+     * 上一次挂 / 摘样式时高度没当场变、要等布局那一趟才变的（[pendingAnchorOffset]）：布局走完了现在补上。
+     * 布局还没走完就先留着；正文长度变过了（中间有人改过字）就作废。
+     */
+    private fun settlePendingScrollShift(length: Int) {
+        if (pendingAnchorOffset < 0 || editText.isLayoutRequested) return
+        val offset = pendingAnchorOffset
+        val before = pendingAnchorTop
+        val expected = pendingAnchorLength
+        pendingAnchorOffset = -1
+        if (expected != length) return
+        val after = editText.layout?.let { anchorTop(it, offset) } ?: return
+        editText.shiftScrollBy(after - before)
     }
 
     /** 把一批行交给后台分词；算完（或被取消）在主线程上收结果。 */
@@ -1186,10 +1230,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * 按窗口结果挂 / 摘 span：只管 [nearFirst]..[nearLast] 这一段（可见行上下各半屏），窗口里更远的行只备着 token。
+     * 按窗口结果挂 / 摘 span：只管 [nearFirst]..[nearLast] 这一段（可见行上下各 [EditorHighlightNear.NEAR_LINES] 行），
+     * 窗口里更远的行只备着 token。
      *
      * 滚出这一段的行摘掉；算好的行里 token 列表变了的重挂，没变的（还是同一个列表对象）不动 ——
      * 打字时收敛之后下面那些行原样留着，span 跟着正文走，不用重挂。
+     *
+     * [anchor] 是视口顶上那一排的起点：它上面那些行的高度变了多少，它在内容里的位置就挪了多少，
+     * 滚动位置跟着挪同样的像素，视口里的内容原地不动（817）。
      */
     private fun applyHighlightWindow(
         session: EditorHighlightSession,
@@ -1197,57 +1245,73 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         window: EditorHighlightWindow,
         nearFirst: Int,
         nearLast: Int,
+        anchor: Int,
     ) {
-        val iterator = highlightGroups.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (entry.key in nearFirst..nearLast) continue
-            entry.value.spans.forEach { text.removeSpan(it) }
-            iterator.remove()
-        }
-        val ready = window.ready ?: return
-        // 实时预览只对 Markdown 语法有意义；光标所在的行与选区跨到的各行露出源码（805）
-        val live = livePreview && highlightLanguage == EditorLanguage.MARKDOWN
-        val length = text.length
-        val revealFirst = if (live) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
-        val revealLast = if (live) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
-        val isRevealed = { other: Int -> live && other in revealFirst..revealLast }
-        for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
-            val tokens = window.tokensOf(line) ?: continue
-            val revealed = live && line in revealFirst..revealLast
-            val current = highlightGroups[line]
-            if (current != null && current.tokens === tokens && current.theme === session.theme &&
-                current.live == live && current.revealed == revealed
-            ) {
-                continue
+        val topBefore = editText.layout?.let { anchorTop(it, anchor) }
+        try {
+            val iterator = highlightGroups.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key in nearFirst..nearLast) continue
+                entry.value.spans.forEach { text.removeSpan(it) }
+                iterator.remove()
             }
-            if (current != null) current.spans.forEach { text.removeSpan(it) }
-            val spans = ArrayList<Any>()
-            val base = window.startOf(line)
-            val decoration = if (live) {
-                // 表格行（814）：整行按格子挂 span，画成真表格；光标所在的行仍按源码显示
-                val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens) { live && it in revealFirst..revealLast }
-                if (tableRow != null) {
-                    addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)
-                } else {
-                    for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
-                        if (range.end > length) continue
-                        addLiveSpans(text, range, spans)
+            val ready = window.ready ?: return
+            // 实时预览只对 Markdown 语法有意义；光标所在的行与选区跨到的各行露出源码（805）
+            val live = livePreview && highlightLanguage == EditorLanguage.MARKDOWN
+            val length = text.length
+            val revealFirst = if (live) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
+            val revealLast = if (live) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
+            val isRevealed = { other: Int -> live && other in revealFirst..revealLast }
+            for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
+                val tokens = window.tokensOf(line) ?: continue
+                val revealed = live && line in revealFirst..revealLast
+                val current = highlightGroups[line]
+                if (current != null && current.tokens === tokens && current.theme === session.theme &&
+                    current.live == live && current.revealed == revealed
+                ) {
+                    continue
+                }
+                if (current != null) current.spans.forEach { text.removeSpan(it) }
+                val spans = ArrayList<Any>()
+                val base = window.startOf(line)
+                val decoration = if (live) {
+                    // 表格行（814）：整行按格子挂 span，画成真表格；光标所在的行仍按源码显示
+                    val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens) { live && it in revealFirst..revealLast }
+                    if (tableRow != null) {
+                        addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)
+                    } else {
+                        for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
+                            if (range.end > length) continue
+                            addLiveSpans(text, range, spans)
+                        }
                     }
+                    EditorLivePreview.decoration(tokens, revealed)
+                } else {
+                    for (range in session.theme.styledRanges(tokens, base)) {
+                        if (range.end > text.length) continue
+                        val style = range.style
+                        val first = spans.size
+                        if (style.color != null) spans.add(ForegroundColorSpan(style.color))
+                        if (style.bold || style.italic) spans.add(SyntheticStyleSpan(style.bold, style.italic))
+                        for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    null
                 }
-                EditorLivePreview.decoration(tokens, revealed)
-            } else {
-                for (range in session.theme.styledRanges(tokens, base)) {
-                    if (range.end > text.length) continue
-                    val style = range.style
-                    val first = spans.size
-                    if (style.color != null) spans.add(ForegroundColorSpan(style.color))
-                    if (style.bold || style.italic) spans.add(SyntheticStyleSpan(style.bold, style.italic))
-                    for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                null
+                highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
             }
-            highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
+        } finally {
+            // 视口上方变高 / 变矮了：滚动位置跟着挪同样的像素（817）。样式里的替换型 span 一挂上排版就当场重算，
+            // 多数情况这里直接量得到；量不到又要等布局那一趟的，记下来下一趟开头补（settlePendingScrollShift）。
+            // 放在 finally 里：中途 `return`（这一段一行都没算好）或抛异常时上面那些行也已经摘过了
+            val topAfter = editText.layout?.let { anchorTop(it, anchor) }
+            if (topBefore != null && topAfter != null && topAfter != topBefore) {
+                editText.shiftScrollBy(topAfter - topBefore)
+            } else if (topBefore != null && editText.isLayoutRequested) {
+                pendingAnchorOffset = anchor
+                pendingAnchorTop = topBefore
+                pendingAnchorLength = text.length
+            }
         }
     }
 

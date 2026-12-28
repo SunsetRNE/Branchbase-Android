@@ -175,11 +175,11 @@ class EditorHighlightWiringTest {
         val view = source("BranchbaseEditorView.kt")
         assertTrue(
             "挂 span 的范围之外再多算一些行的 token",
-            view.contains("val wideFirst = max(0, nearFirst - HIGHLIGHT_PREFETCH_LINES)"),
+            view.contains("val wideFirst = max(0, near.first - HIGHLIGHT_PREFETCH_LINES)"),
         )
         assertTrue(
-            "手头算好的先挂上",
-            view.contains("applyHighlightWindow(session, text, session.window(wideFirst, wideLast), nearFirst, nearLast)"),
+            "手头算好的先挂上（817 起窗口按逻辑行算，anchor 是视口顶上那一排的起点）",
+            view.contains("applyHighlightWindow(session, text, session.window(wideFirst, wideLast), near.first, near.last, anchor)"),
         )
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun scheduleHighlightWatchdog")
         assertTrue("滚出挂 span 范围的行摘掉", apply.contains("if (entry.key in nearFirst..nearLast) continue"))
