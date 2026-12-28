@@ -53,6 +53,7 @@ class EditorLivePreviewTest {
             EditorLiveMarker.HIDDEN -> return "hidden"
             EditorLiveMarker.BULLET -> return "bullet"
             EditorLiveMarker.QUOTE -> return "quote"
+            EditorLiveMarker.IMAGE -> return "image(${style.label})"
             EditorLiveMarker.NONE -> ""
         }
         val parts = ArrayList<String>()
@@ -238,10 +239,18 @@ class EditorLivePreviewTest {
     }
 
     @Test
-    fun `图片与引用定义按源码显示`() {
-        // 与「代码」视图同一套颜色：图片的说明与网址、定义的引用名与网址是链接色，其余是正文
+    fun `图片整段收成占位，引用定义按源码显示`() {
+        // 813：图片收成一枚占位小牌（替代文字在标签里），不再把网址摊在正文里
         val images = "![alt](img.png) and ![alt2][ref]"
-        assertEquals(listOf("2-5 blue", "7-14 blue", "22-26 blue", "28-31 blue"), ranges(images, tokenize(images)[0]))
+        assertEquals(listOf("0-15 image(alt)", "20-32 image(alt2)"), ranges(images, tokenize(images)[0]))
+        // 没有替代文字：小牌上只有图标
+        val empty = "![](u)"
+        assertEquals(listOf("0-6 image()"), ranges(empty, tokenize(empty)[0]))
+        // 链接里包着图片（README 的徽章）：外层链接的括号与网址照常收起，只剩占位
+        val badge = "[![Release](https://img.shields.io/x)](https://github.com/z)"
+        assertEquals(listOf("0-1 hidden", "1-37 image(Release)", "37-60 hidden"), ranges(badge, tokenize(badge)[0]))
+        // 光标所在的行露出源码：与「代码」视图同一套颜色（图片的说明与网址是链接色，其余是正文）
+        assertEquals(listOf("2-5 blue", "7-14 blue", "22-26 blue", "28-31 blue"), ranges(images, tokenize(images)[0], reveal = true))
         val definition = "[name]: http://def.url \"Title\""
         assertEquals(
             listOf("1-5 blue", "8-22 blue", "23-24 string", "24-29 blue", "29-30 string"),

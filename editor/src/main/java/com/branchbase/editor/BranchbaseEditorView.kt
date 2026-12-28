@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -1247,6 +1248,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             EditorLiveMarker.HIDDEN -> spans.add(HiddenSpan())
             EditorLiveMarker.BULLET -> spans.add(BulletSpan(palette.text))
             EditorLiveMarker.QUOTE -> spans.add(QuoteMarkSpan(QUOTE_MARK_WIDTH_DP.dp.roundToInt()))
+            EditorLiveMarker.IMAGE -> spans.add(ImageChipSpan(style.label.orEmpty(), palette.text, palette.indentGuide))
             EditorLiveMarker.NONE -> Unit
         }
         if (style.color != null) spans.add(ForegroundColorSpan(style.color))
@@ -1845,6 +1847,76 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
     }
 
+    /**
+     * 图片占位（versionCode 813）：整段 `![alt](url)` 收成一枚圆角小牌 —— 左边一个图片图标，右边是替代文字。
+     *
+     * 不下载图片（编辑器不联网），也不把长长的网址摊在正文里；光标所在的行仍露出源码。
+     * 小牌的大小按字号的比例走，不改行高。
+     */
+    private class ImageChipSpan(
+        private val label: String,
+        textColor: Int,
+        backgroundColor: Int,
+    ) : ReplacementSpan() {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            style = Paint.Style.STROKE
+            alpha = 0x99
+        }
+        private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor }
+        private val iconPath = Path()
+        private val rect = RectF()
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+            chipWidth(paint).roundToInt()
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            val size = paint.textSize
+            val height = size * CHIP_HEIGHT
+            val chipTop = y - size * CHIP_RISE - height / 2f
+            rect.set(x, chipTop, x + chipWidth(paint), chipTop + height)
+            canvas.drawRoundRect(rect, size * CHIP_RADIUS, size * CHIP_RADIUS, fill)
+            // 图标：一枚画框，里面一山一太阳
+            val icon = size * CHIP_ICON
+            val iconHeight = icon * 0.78f
+            val ix = x + size * CHIP_PADDING
+            val iy = chipTop + (height - iconHeight) / 2f
+            stroke.strokeWidth = size * 0.07f
+            rect.set(ix, iy, ix + icon, iy + iconHeight)
+            canvas.drawRoundRect(rect, size * 0.1f, size * 0.1f, stroke)
+            canvas.drawCircle(ix + icon * 0.72f, iy + iconHeight * 0.34f, iconHeight * 0.11f, stroke)
+            iconPath.reset()
+            iconPath.moveTo(ix + icon * 0.12f, iy + iconHeight * 0.82f)
+            iconPath.lineTo(ix + icon * 0.38f, iy + iconHeight * 0.48f)
+            iconPath.lineTo(ix + icon * 0.56f, iy + iconHeight * 0.68f)
+            iconPath.lineTo(ix + icon * 0.7f, iy + iconHeight * 0.56f)
+            iconPath.lineTo(ix + icon * 0.88f, iy + iconHeight * 0.82f)
+            canvas.drawPath(iconPath, stroke)
+            if (label.isNotEmpty()) {
+                labelPaint.textSize = size
+                labelPaint.typeface = paint.typeface
+                canvas.drawText(label, ix + icon + size * CHIP_GAP, y.toFloat(), labelPaint)
+            }
+        }
+
+        private fun chipWidth(paint: Paint): Float {
+            val size = paint.textSize
+            val base = size * (CHIP_PADDING * 2 + CHIP_ICON)
+            return if (label.isEmpty()) base else base + size * CHIP_GAP + paint.measureText(label)
+        }
+    }
+
     /** 引用标记（versionCode 805）：不画，但留出一条竖线的位置（竖线由行底纹画）。 */
     private class QuoteMarkSpan(private val width: Int) : ReplacementSpan() {
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = width
@@ -1881,6 +1953,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 没有行号栏的排版（纯文本 / 实时预览）左右各留的边（dp），versionCode 811。 */
         const val TEXT_EDGE_DP = 16f
+
+        /** 图片占位小牌（813）：高度、左右内边距、图标边长、图标与文字的间距、圆角、圆心高过基线多少，都是字号的倍数。 */
+        const val CHIP_HEIGHT = 1.3f
+        const val CHIP_PADDING = 0.32f
+        const val CHIP_ICON = 0.95f
+        const val CHIP_GAP = 0.28f
+        const val CHIP_RADIUS = 0.28f
+        const val CHIP_RISE = 0.34f
 
         /** 项目符号（812）：让出的宽度、圆点半径、圆心高过基线多少，都是字号的倍数。 */
         const val BULLET_SLOT = 0.5f

@@ -1079,6 +1079,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 445 条单测全绿（`--max-workers=1`）。真机未验。
    已知边界：只改无序列表的符号；有序列表的数字与任务清单的勾选框仍按源码显示（第一阶段的口径）。
 
+89 **Markdown 编辑：图片整段收成占位小牌**（2026-12-28，versionCode 813，用户裁决「图片占位，表格直接做成真表格」）：
+   `versionCode` 812 → 813。
+   为什么：用户 2026-12-28 的截图里 README 第一屏全是徽章的原始网址 —— 图片（`![alt](url)`）在实时预览里按源码显示，
+   链接包着图片的徽章（`[![alt](url)](link)`）也只剩一段蓝色网址。
+   改了什么：
+   - `EditorLivePreview`：图片的整段 token 合成一段，收成 `EditorLiveMarker.IMAGE`（标签带替代文字）；光标所在的行仍露出源码。
+   - `BranchbaseEditorView` 加 `ImageChipSpan`：圆角小牌，左边一个图片图标（画框 + 山 + 太阳），右边是替代文字；没有替代文字时只画图标。
+     按字号的比例画，不改行高；编辑器不下载图片。
+   - 钉子：`EditorLivePreviewTest` 的图片那条改成「整段收成占位」（并钉住露出源码时仍按源码显示）；`EditorLivePreviewWiringTest` 加一条。
+   实测：`:editor` 445 条单测全绿（`--max-workers=1`）。真机未验。
+   已知边界：只是占位，不显示图片本身；图片的 title（`![alt](url "title")`）与引用式图片 `![alt][ref]` 一并收进小牌，替代文字取 `[]` 里的那段。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6500,7 +6512,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：812 → 424）
+## 三、`versionCode` 流水（当前：813 → 424）
+
+- **813**：**Markdown 编辑：图片整段收成占位小牌** —— `EditorLivePreview` 把图片的整段 token 合成一段（`EditorLiveMarker.IMAGE`，标签带替代文字），`BranchbaseEditorView` 加 `ImageChipSpan`（圆角小牌 + 图片图标 + 替代文字，不下载图片）；光标所在的行仍露出源码。**只 +1**：不动 `versionName`。见 §二 2.3.5 89。
 
 - **812**：**实时预览的项目符号画成圆点** —— `BulletSpan` 按字号的倍数画圆点（让出 0.5 倍字号宽、半径 0.17 倍），不再画字体里的 `•` 字形（不同字体的这个字形大小差一倍）。**只 +1**：不动 `versionName`。见 §二 2.3.5 88。
 

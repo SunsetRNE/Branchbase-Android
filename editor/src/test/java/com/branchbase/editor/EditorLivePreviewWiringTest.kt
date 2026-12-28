@@ -83,6 +83,10 @@ class EditorLivePreviewWiringTest {
                 !view.contains("drawText(BULLET"),
         )
         assertTrue("引用标记留出竖线的位置", view.contains("private class QuoteMarkSpan(private val width: Int) : ReplacementSpan()"))
+        assertTrue(
+            "图片收成占位小牌（813）",
+            view.contains("EditorLiveMarker.IMAGE -> spans.add(ImageChipSpan(style.label.orEmpty(), palette.text, palette.indentGuide))"),
+        )
         listOf("RelativeSizeSpan(style.sizeScale)", "StrikethroughSpan()", "UnderlineSpan()", "monospaceSpan()").forEach {
             assertTrue("BranchbaseEditorView 缺 $it", view.contains(it))
         }

@@ -9,8 +9,10 @@ package com.branchbase.editor
  * 光标所在的行（以及选区跨到的各行）整行露出源码 —— 所见即所得的 Markdown 编辑器都是这套做法。
  * 所以撤销、复制、保存、比对草稿看到的都是原文，不会因为「预览」而改写任何字符。
  *
- * 第一阶段按源码显示的（与「代码」视图同一套颜色，不做假渲染）：表格、图片、HTML、数学公式、
- * 任务清单的勾选框、引用式链接的定义、Setext 标题。行内格式（加粗、斜体、删除线、行内代码）、ATX 标题、
+ * 图片（versionCode 813）整段收成一枚占位小牌：左边一个图片图标，右边是替代文字 —— 不下载图片，
+ * 也不把长长的网址摊在正文里。表格（814）按列对齐画成真表格。
+ * 仍按源码显示的（与「代码」视图同一套颜色，不做假渲染）：HTML、数学公式、任务清单的勾选框、
+ * 引用式链接的定义、Setext 标题。行内格式（加粗、斜体、删除线、行内代码）、ATX 标题、
  * 引用（竖线 + 变淡）、无序列表、链接（文字加下划线）、围栏代码块、分隔线按渲染后的样子显示。
  *
  * ## 纯函数
@@ -32,6 +34,9 @@ internal enum class EditorLiveMarker {
 
     /** 引用标记：收起来，但留出一条竖线的位置（竖线由行底纹画）。 */
     QUOTE,
+
+    /** 图片：整段 `![alt](url)` 收成一枚占位小牌（[EditorLiveStyle.label] 是替代文字）。 */
+    IMAGE,
 }
 
 /** 一段文字在实时预览里的样式。 */
@@ -50,6 +55,8 @@ internal data class EditorLiveStyle(
     /** 行内代码的底色（围栏块的底色是整行的，见 [EditorLiveLineKind.CODE_BLOCK]）。 */
     val codeBackground: Boolean = false,
     val marker: EditorLiveMarker = EditorLiveMarker.NONE,
+    /** [EditorLiveMarker.IMAGE] 的替代文字（没有就是空串，小牌上只画图标）。 */
+    val label: String? = null,
 ) {
     /** 什么都不用挂：正文原样。 */
     val isPlain: Boolean
@@ -113,6 +120,7 @@ internal object EditorLivePreview {
     private const val CONSTANT_REFERENCE = "constant.other.reference.link.markdown"
     private const val IMAGE_INLINE = "meta.image.inline.markdown"
     private const val IMAGE_REFERENCE = "meta.image.reference.markdown"
+    private const val IMAGE_DESCRIPTION = "string.other.link.description.markdown"
     private const val FRONTMATTER = "comment.frontmatter"
 
     /** Markdown 自己那几条主题规则的选择器：围栏块里的代码只蹭到它们时按正文画，不跟着上色。 */
@@ -149,9 +157,24 @@ internal object EditorLivePreview {
         var quoteMarks = 0
         // 标题标记之后的那一段空白（`# `）跟着标记一起收起来；遇到正文就作废
         var blankFrom = -1
+        // 图片整段收成一枚占位：这一段里的 token 已经处理过，轮到它们时跳过
+        var imageSkip = 0
         for ((index, token) in tokens.withIndex()) {
-            if (token.end <= token.start) continue
+            if (token.end <= token.start || index < imageSkip) continue
             val scopes = token.scopes
+            if (!reveal && isImage(scopes)) {
+                var last = index
+                while (last + 1 < tokens.size && isImage(tokens[last + 1].scopes)) last++
+                emit(
+                    out,
+                    base,
+                    token.start,
+                    tokens[last].end,
+                    EditorLiveStyle(marker = EditorLiveMarker.IMAGE, label = imageLabel(text, base, tokens, index, last)),
+                )
+                imageSkip = last + 1
+                continue
+            }
             val heading = scopes.has(HEADING)
             val inTask = task != null && token.start >= task.first && token.end <= task.last
             var visibleStart = token.start
@@ -230,6 +253,8 @@ internal object EditorLivePreview {
         EditorLiveMarker.HIDDEN -> HIDDEN
         EditorLiveMarker.BULLET -> BULLET
         EditorLiveMarker.QUOTE -> QUOTE_MARK
+        // 图片在 [ranges] 里整段处理，走不到这里
+        EditorLiveMarker.IMAGE -> EditorLiveStyle(marker = EditorLiveMarker.IMAGE)
         EditorLiveMarker.NONE -> EditorLiveStyle()
     }
 
@@ -329,6 +354,18 @@ internal object EditorLivePreview {
             return if (mark == ' ' || mark == 'x' || mark == 'X') open.start..token.end else null
         }
         return null
+    }
+
+    private fun isImage(scopes: EditorScopeStack): Boolean = scopes.has(IMAGE_INLINE) || scopes.has(IMAGE_REFERENCE)
+
+    /** 图片的替代文字（`![alt](url)` 里的 `alt`）；没有替代文字返回空串。 */
+    private fun imageLabel(text: CharSequence, base: Int, tokens: List<EditorToken>, from: Int, to: Int): String {
+        val out = StringBuilder()
+        for (i in from..to) {
+            val token = tokens[i]
+            if (token.scopes.has(IMAGE_DESCRIPTION)) out.append(text, base + token.start, base + token.end)
+        }
+        return out.toString()
     }
 
     /** 下一段是不是标题的收尾标记（`### 标题 ###` 的后半个 `###`）。 */
