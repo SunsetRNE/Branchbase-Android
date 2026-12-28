@@ -93,6 +93,44 @@ class EditorLivePreviewWiringTest {
     }
 
     @Test
+    fun `表格行画成真表格（814）`() {
+        val view = source("BranchbaseEditorView.kt")
+        val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
+        assertTrue("表格行不走按段取样式那条路", apply.contains("val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens)"))
+        assertTrue("格子挂成 span", apply.contains("addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)"))
+        assertTrue("光标所在的那一行仍露出源码", apply.contains("val tableRow = if (revealed) null else"))
+        assertTrue(
+            "格子自己画边框与文字",
+            view.contains("private class TableCellSpan(") &&
+                view.contains("canvas.translate(left + row.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f") &&
+                view.contains("layout.draw(canvas)"),
+        )
+        assertTrue(
+            "边框贴着这一行的上下沿（行距多出来的那截也算进去），行与行之间不留缝",
+            view.contains("val lineTop = top.toFloat()") && view.contains("val lineBottom = bottom.toFloat()"),
+        )
+        assertTrue(
+            "列宽按整张表算，宽了就按比例缩",
+            view.contains("natural[i] = max(natural[i], paint.measureText(cell.text).roundToInt() + padH * 2)") &&
+                view.contains("natural[i].toLong() * available / total"),
+        )
+        assertTrue(
+            "分隔行接着表头往下画：只画左右竖线与下边框，不画上边框",
+            view.contains("private class TableDelimiterSpan(") &&
+                view.contains("canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)"),
+        )
+        assertTrue(
+            "表头露出源码时，分隔行也露出源码；没有表头时整行收起",
+            view.contains("if (row.continuation && isRevealed(line - 1)) return null") &&
+                view.contains("spans.add(HiddenSpan())"),
+        )
+        assertTrue(
+            "token 与正文对不上时这一行按源码显示，不挂半行的格子",
+            view.contains("if (!fits) return"),
+        )
+    }
+
+    @Test
     fun `底纹画在正文下面，坐标跟着滚动走`() {
         val view = source("BranchbaseEditorView.kt")
         assertTrue(

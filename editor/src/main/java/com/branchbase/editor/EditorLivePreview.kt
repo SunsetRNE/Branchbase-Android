@@ -67,6 +67,35 @@ internal data class EditorLiveStyle(
 /** 一段带样式的文字：在整篇正文里的起止偏移（不含换行符）。 */
 internal class EditorLiveRange(val start: Int, val end: Int, val style: EditorLiveStyle)
 
+/** 表格一行的角色（versionCode 814）。 */
+internal enum class EditorLiveTableRole {
+    /** 表头：分隔行上面那一行。 */
+    HEADER,
+
+    /** 分隔行（`|---|:-:|`）：整行收起来。 */
+    DELIMITER,
+
+    /** 数据行。 */
+    BODY,
+}
+
+/** 分隔行里一列的对齐（`:---` 靠左、`---:` 靠右、`:---:` 居中）。 */
+internal enum class EditorLiveTableAlign { LEFT, CENTER, RIGHT }
+
+/**
+ * 表格行里的一个格子。
+ *
+ * [spanStart]..[spanEnd] 是它连同两侧竖线一起盖住的正文范围（整行由各格首尾相接盖满，不留缝）；
+ * [text] 是显示用的文字（去掉两端的空白与行内格式标记，正文本身不动）。
+ */
+internal class EditorLiveTableCell(val spanStart: Int, val spanEnd: Int, val text: String)
+
+/** 表格的一行：角色 + 格子。[start]..[end] 是这一行正文在整篇里的范围。 */
+internal class EditorLiveTableRow(val role: EditorLiveTableRole, val cells: List<EditorLiveTableCell>, val start: Int, val end: Int)
+
+/** 一张表：连续的表格行（[rows]），[tokens] 是各行对应的 token（换排版时用它认有没有变）。 */
+internal class EditorLiveTableBlock(val firstLine: Int, val rows: List<EditorLiveTableRow>, val tokens: List<List<EditorToken>>)
+
 /** 行底纹的种类。 */
 internal enum class EditorLiveLineKind {
     /** 围栏代码块：整行铺底色（光标在这一行时也铺）。 */
@@ -97,6 +126,8 @@ internal object EditorLivePreview {
     private const val EMBEDDED = "meta.embedded"
     private const val QUOTE = "markup.quote.markdown"
     private const val TABLE = "markup.table.markdown"
+    private const val TABLE_PIPE = "punctuation.definition.table.markdown"
+    private const val TABLE_DELIMITER = "punctuation.separator.table.markdown"
     private const val SEPARATOR = "meta.separator.markdown"
     private const val LIST_UNORDERED = "markup.list.unnumbered.markdown"
     private const val LIST_MARKER = "punctuation.definition.list.begin.markdown"
@@ -210,6 +241,115 @@ internal object EditorLivePreview {
         }
         return out
     }
+
+    /** 这一行是不是表格行（语法认出来的）。 */
+    fun isTableLine(tokens: List<EditorToken>): Boolean = tokens.any { it.end > it.start && it.scopes.has(TABLE) }
+
+    /**
+     * 一行表格：按竖线拆成格子（versionCode 814）。
+     *
+     * 竖线是 `punctuation.definition.table.markdown`，格子是竖线之间的那段正文；
+     * 行首 / 行尾竖线外侧那段是空的，不算格子；中间的空格子里有竖线，算一格。
+     * 每一格连同它左边那条竖线一起盖住，最后一格盖到行尾（行尾那条竖线也归它）。
+     * 不是表格行返回 null。
+     */
+    fun tableRow(text: CharSequence, base: Int, tokens: List<EditorToken>): EditorLiveTableRow? {
+        if (!isTableLine(tokens)) return null
+        val pipes = tokens.filter { it.end > it.start && it.scopes.has(TABLE_PIPE) }
+        val rowStart = tokens.filter { it.end > it.start }.minOf { it.start }
+        val rowEnd = tokens.maxOf { it.end }
+        // 正文刚改、分词还没跟上：token 伸到正文外面去了，这一行先按源码显示（不然后面取字会越界）
+        if (base < 0 || rowStart < 0 || base + rowEnd > text.length) return null
+        // 第 g 段：第 g-1 条竖线之后、第 g 条竖线之前（g 从 0 到竖线数）
+        val gaps = ArrayList<IntRange>(pipes.size + 1)
+        var from = rowStart
+        for (pipe in pipes) {
+            gaps.add(from until pipe.start)
+            from = pipe.end
+        }
+        gaps.add(from until rowEnd)
+        val cells = ArrayList<EditorLiveTableCell>()
+        for ((g, gap) in gaps.withIndex()) {
+            if (gap.isEmpty() && (g == 0 || g == pipes.size)) continue
+            val spanStart = if (g == 0) rowStart else pipes[g - 1].start
+            val spanEnd = if (g == pipes.size) rowEnd else pipes[g].start
+            val from2 = skipSpaces(text, base, gap.first, gap.last + 1, forward = true)
+            val to2 = maxOf(from2, skipSpaces(text, base, gap.first, gap.last + 1, forward = false))
+            cells.add(EditorLiveTableCell(base + spanStart, base + spanEnd, displayText(text.subSequence(base + from2, base + to2).toString())))
+        }
+        if (cells.isNotEmpty()) {
+            val last = cells.last()
+            cells[cells.lastIndex] = EditorLiveTableCell(last.spanStart, base + rowEnd, last.text)
+        }
+        val delimiter = tokens.any { it.end > it.start && it.scopes.has(TABLE_DELIMITER) }
+        return EditorLiveTableRow(if (delimiter) EditorLiveTableRole.DELIMITER else EditorLiveTableRole.BODY, cells, base + rowStart, base + rowEnd)
+    }
+
+    /**
+     * [line] 所在的那张表：上下连续的表格行（versionCode 814）。
+     *
+     * [tokensOf] 给某一行的 token（那一行还没分词 / 超出正文返回 null，扫描到那里就停）；
+     * 分隔行上面那一行是表头。不是表格行返回 null。
+     */
+    fun tableBlock(
+        text: CharSequence,
+        line: Int,
+        tokensOf: (Int) -> List<EditorToken>?,
+        startOf: (Int) -> Int,
+        lineCount: Int,
+    ): EditorLiveTableBlock? {
+        if (line !in 0 until lineCount) return null
+        if (!isTableLine(tokensOf(line) ?: return null)) return null
+        var first = line
+        while (first > 0) {
+            val previous = tokensOf(first - 1) ?: break
+            if (!isTableLine(previous)) break
+            first--
+        }
+        var last = line
+        while (last + 1 < lineCount) {
+            val next = tokensOf(last + 1) ?: break
+            if (!isTableLine(next)) break
+            last++
+        }
+        val rows = ArrayList<EditorLiveTableRow>(last - first + 1)
+        val tokens = ArrayList<List<EditorToken>>(last - first + 1)
+        for (l in first..last) {
+            val lineTokens = tokensOf(l) ?: break
+            tokens.add(lineTokens)
+            rows.add(tableRow(text, startOf(l), lineTokens) ?: break)
+        }
+        if (rows.size != tokens.size || rows.isEmpty()) return null
+        val delimiter = rows.indexOfFirst { it.role == EditorLiveTableRole.DELIMITER }
+        if (delimiter > 0) {
+            val header = rows[delimiter - 1]
+            rows[delimiter - 1] = EditorLiveTableRow(EditorLiveTableRole.HEADER, header.cells, header.start, header.end)
+        }
+        return EditorLiveTableBlock(first, rows, tokens)
+    }
+
+    /** 分隔行里一格的对齐。 */
+    fun tableAlign(delimiterCell: String): EditorLiveTableAlign {
+        val cell = delimiterCell.trim()
+        return when {
+            cell.startsWith(":") && cell.endsWith(":") -> EditorLiveTableAlign.CENTER
+            cell.endsWith(":") -> EditorLiveTableAlign.RIGHT
+            else -> EditorLiveTableAlign.LEFT
+        }
+    }
+
+    /** 去掉 [from]..[to] 一端（或两端）的空白后剩下的位置；[forward] 为真去的是开头的空白。 */
+    private fun skipSpaces(text: CharSequence, base: Int, from: Int, to: Int, forward: Boolean): Int {
+        var i = if (forward) from else to - 1
+        while (i in from until to && text[base + i].isWhitespace()) i += if (forward) 1 else -1
+        return if (forward) i else i + 1
+    }
+
+    private val CELL_LINK = Regex("""\[([^\]]*)\]\([^)]*\)""")
+    private val CELL_MARK = Regex("""(\*\*|__|~~|`)""")
+
+    /** 格子里显示用的文字：链接只留标题文字，行内格式标记（`**`、`__`、`~~`、反引号）与转义的竖线不显示。 */
+    private fun displayText(raw: String): String = CELL_MARK.replace(CELL_LINK.replace(raw, "$1"), "").replace("\\|", "|")
 
     /**
      * 这一行画什么底纹；不画返回 null。

@@ -3,6 +3,7 @@ package com.branchbase.editor
 import java.io.File
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -279,10 +280,7 @@ class EditorLivePreviewTest {
     }
 
     @Test
-    fun `这一版按源码显示的：表格、缩进代码、HTML、公式、Setext`() {
-        val table = "| a | b |"
-        assertEquals(emptyList<String>(), ranges(table, tokenize(table)[0]))
-        assertNull(decoration(tokenize(table)[0]))
+    fun `这一版按源码显示的：缩进代码、HTML、公式、Setext`() {
         val indented = "    indented code"
         assertEquals(listOf("0-17 mono"), ranges(indented, tokenize(indented)[0]))
         val html = "<div>html</div>"
@@ -292,6 +290,128 @@ class EditorLivePreviewTest {
         val setext = tokenize("Setext", "======")
         assertEquals(emptyList<String>(), ranges("Setext", setext[0]))
         assertEquals(emptyList<String>(), ranges("======", setext[1]))
+    }
+
+    // ───────────────────── 表格（versionCode 814） ─────────────────────
+
+    /** 几行连成的正文、每行的 token、每行的行首。 */
+    private fun document(vararg lines: String): Triple<String, List<List<EditorToken>>, List<Int>> {
+        val all = tokenize(*lines)
+        val starts = ArrayList<Int>(lines.size)
+        var offset = 0
+        for (line in lines) {
+            starts.add(offset)
+            offset += line.length + 1
+        }
+        return Triple(lines.joinToString("\n"), all, starts)
+    }
+
+    private fun block(doc: Triple<String, List<List<EditorToken>>, List<Int>>, line: Int): EditorLiveTableBlock? =
+        EditorLivePreview.tableBlock(doc.first, line, { doc.second.getOrNull(it) }, { doc.third[it] }, doc.third.size)
+
+    private fun cells(row: EditorLiveTableRow): List<String> = row.cells.map { it.text }
+
+    private fun spans(row: EditorLiveTableRow): List<Pair<Int, Int>> = row.cells.map { it.spanStart to it.spanEnd }
+
+    @Test
+    fun `表格行：按竖线拆格子，格子连同两侧竖线盖满整行`() {
+        val doc = document("| a | b |", "text", "| a |  | b |", "| a |")
+        val (text, tokens, starts) = doc
+        assertTrue(EditorLivePreview.isTableLine(tokens[0]))
+        assertFalse(EditorLivePreview.isTableLine(tokens[1]))
+        assertNull(EditorLivePreview.tableRow(text, starts[1], tokens[1]))
+
+        val row = EditorLivePreview.tableRow(text, starts[0], tokens[0])!!
+        assertEquals(EditorLiveTableRole.BODY, row.role)
+        assertEquals(listOf("a", "b"), cells(row))
+        assertEquals(listOf(0 to 4, 4 to 9), spans(row))
+        assertEquals(0, row.start)
+        assertEquals(9, row.end)
+
+        // 中间的空格子留着（它有竖线），行首行尾竖线外侧的空白不算格子
+        val middle = EditorLivePreview.tableRow(text, starts[2], tokens[2])!!
+        assertEquals(listOf("a", "", "b"), cells(middle))
+        assertEquals(starts[2], middle.start)
+        assertEquals(starts[2] + "| a |  | b |".length, middle.end)
+        assertEquals(middle.start, middle.cells.first().spanStart)
+        assertEquals(middle.end, middle.cells.last().spanEnd)
+
+        val single = EditorLivePreview.tableRow(text, starts[3], tokens[3])!!
+        assertEquals(listOf("a"), cells(single))
+
+        // 表格行走的是另一条路：按段取样式这条路对表格行仍不产出
+        assertEquals(emptyList<String>(), ranges("| a | b |", tokens[0]))
+        assertNull(decoration(tokens[0]))
+    }
+
+    @Test
+    fun `整张表：上下连续的表格行，分隔行上面那行是表头`() {
+        val doc = document("text", "| a | b |", "| :- | :-: |", "| 1 | 2 |", "", "| x | y |")
+        val table = block(doc, 2)!!
+        assertEquals(1, table.firstLine)
+        assertEquals(3, table.rows.size)
+        assertEquals(
+            listOf(EditorLiveTableRole.HEADER, EditorLiveTableRole.DELIMITER, EditorLiveTableRole.BODY),
+            table.rows.map { it.role },
+        )
+        assertEquals(3, table.tokens.size)
+        // 从表里哪一行进去，拿到的都是同一张表
+        assertEquals(1, block(doc, 1)!!.firstLine)
+        assertEquals(1, block(doc, 3)!!.firstLine)
+        // 空行断开；空行下面那张是新的一表
+        assertEquals(5, block(doc, 5)!!.firstLine)
+        assertEquals(1, block(doc, 5)!!.rows.size)
+        // 不是表格行、越界的行没有表
+        assertNull(block(doc, 0))
+        assertNull(block(doc, 4))
+        assertNull(block(doc, 9))
+
+        // 对齐取分隔行里的冒号
+        val aligned = document("| a | b | c | d |", "| :- | :-: | -: | --- |")
+        val delimiter = block(aligned, 0)!!.rows[1]
+        assertEquals(listOf(":-", ":-:", "-:", "---"), cells(delimiter))
+        assertEquals(
+            listOf(EditorLiveTableAlign.LEFT, EditorLiveTableAlign.CENTER, EditorLiveTableAlign.RIGHT, EditorLiveTableAlign.LEFT),
+            delimiter.cells.map { EditorLivePreview.tableAlign(it.text) },
+        )
+
+        // 分隔行在第一行：没有表头
+        val headless = block(document("| --- |", "| 1 |"), 1)!!
+        assertEquals(listOf(EditorLiveTableRole.DELIMITER, EditorLiveTableRole.BODY), headless.rows.map { it.role })
+    }
+
+    @Test
+    fun `还没分词的行不往远处扫`() {
+        val doc = document("| a |", "| b |", "| c |")
+        val (_, tokens, starts) = doc
+        val text = doc.first
+        // 第 2 行还没分词：只认得第 0、1 行
+        val partial = EditorLivePreview.tableBlock(text, 0, { if (it == 2) null else tokens.getOrNull(it) }, { starts[it] }, 3)!!
+        assertEquals(0, partial.firstLine)
+        assertEquals(2, partial.rows.size)
+        // 起点就在没分词的那一行：没有表
+        assertNull(EditorLivePreview.tableBlock(text, 2, { if (it == 2) null else tokens.getOrNull(it) }, { starts[it] }, 3))
+    }
+
+    @Test
+    fun `正文刚改、分词还没跟上：token 伸到正文外面，这一行按源码显示`() {
+        val doc = document("| a | b |", "| c | d |")
+        val (text, tokens, starts) = doc
+        // 正文删掉了一截，第二行的 token 还停在旧位置
+        val shorter = "| a | b |\n| c"
+        assertNull(EditorLivePreview.tableRow(shorter, starts[1], tokens[1]))
+        assertNull(EditorLivePreview.tableBlock(shorter, 1, { tokens.getOrNull(it) }, { starts[it] }, 2))
+        // 第一行没被删，仍是表格行
+        assertEquals(listOf("a", "b"), cells(EditorLivePreview.tableRow(shorter, starts[0], tokens[0])!!))
+    }
+
+    @Test
+    fun `格子里显示的文字：链接只留标题，标记不显示，转义的竖线还原`() {
+        val line = "| [t](http://x) | **b** | a\\|b |"
+        val doc = document(line)
+        val row = EditorLivePreview.tableRow(doc.first, 0, doc.second[0])!!
+        assertEquals(listOf("t", "b", "a|b"), cells(row))
+        assertEquals(3, row.cells.size)
     }
 
     // ───────────────────── 露出源码 ─────────────────────

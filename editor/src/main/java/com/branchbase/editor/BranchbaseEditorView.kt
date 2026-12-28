@@ -17,6 +17,7 @@ import android.text.InputType
 import android.text.Layout
 import android.text.Spannable
 import android.text.Spanned
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
@@ -137,6 +138,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var lastLineNumbers: Boolean? = null
     /** 正文字体（809）：纯文本 / 实时预览排版用；null = 系统默认。 */
     private var bodyTypeface: Typeface? = null
+    /** 上一次排的那张表（814）：同一张表的各行轮流来要排版，认得没变就直接给。 */
+    private var tableCacheKey: TableCacheKey? = null
+    private var tableCache: EditorLiveTableBlockLayout? = null
     private var indentGuides = false
     private var wrap = false
     private var wordWrap: Boolean? = null
@@ -1207,6 +1211,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val length = text.length
         val revealFirst = if (live) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
         val revealLast = if (live) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
+        val isRevealed = { other: Int -> live && other in revealFirst..revealLast }
         for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
             val tokens = window.tokensOf(line) ?: continue
             val revealed = live && line in revealFirst..revealLast
@@ -1220,9 +1225,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             val spans = ArrayList<Any>()
             val base = window.startOf(line)
             val decoration = if (live) {
-                for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
-                    if (range.end > length) continue
-                    addLiveSpans(text, range, spans)
+                // 表格行（814）：整行按格子挂 span，画成真表格；光标所在的行仍按源码显示
+                val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens) { live && it in revealFirst..revealLast }
+                if (tableRow != null) {
+                    addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)
+                } else {
+                    for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
+                        if (range.end > length) continue
+                        addLiveSpans(text, range, spans)
+                    }
                 }
                 EditorLivePreview.decoration(tokens, revealed)
             } else {
@@ -1237,6 +1248,268 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 null
             }
             highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
+        }
+    }
+
+    // ───────────────────── 实时预览：表格（versionCode 814） ─────────────────────
+
+    /**
+     * 第 [line] 行是表格行时，返回它在的那张表的排版与这一行的格子；不是表格行返回 null。
+     *
+     * 列宽按整张表算（每列取各行最宽的那一格），总宽超过可用宽度就按比例缩、格子里折行；
+     * 对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token 与可用宽度没变就直接给缓存。
+     *
+     * 分隔行自己占一整行的高度（框架不给只有零宽 span 的行减高），所以它接着表头那一格往下画，
+     * 表头那一行露出源码时它也跟着露出来。
+     */
+    private fun tableRowLayout(
+        session: EditorHighlightSession,
+        text: CharSequence,
+        line: Int,
+        tokens: List<EditorToken>,
+        isRevealed: (Int) -> Boolean,
+    ): EditorLiveTableRowLayout? {
+        if (!EditorLivePreview.isTableLine(tokens)) return null
+        val block = EditorLivePreview.tableBlock(
+            text,
+            line,
+            { session.tokensOf(it) },
+            { session.startOf(it) },
+            EditorLines.lineCount(text),
+        ) ?: return null
+        val layout = tableBlockLayout(block)
+        val row = layout.rows.getOrNull(line - block.firstLine) ?: return null
+        if (row.continuation && isRevealed(line - 1)) return null
+        return row
+    }
+
+    private fun tableBlockLayout(block: EditorLiveTableBlock): EditorLiveTableBlockLayout {
+        val paint = editText.paint
+        val available = tableAvailableWidth()
+        val key = TableCacheKey(block.tokens, paint.textSize, available, palette)
+        tableCacheKey?.let { if (it == key) return tableCache!! }
+        val padH = (paint.textSize * TABLE_CELL_PAD_H).roundToInt()
+        val padV = (paint.textSize * TABLE_CELL_PAD_V).roundToInt()
+        val columns = block.rows.maxOf { it.cells.size }
+        val natural = IntArray(columns)
+        for (row in block.rows) {
+            if (row.role == EditorLiveTableRole.DELIMITER) continue
+            row.cells.forEachIndexed { i, cell ->
+                natural[i] = max(natural[i], paint.measureText(cell.text).roundToInt() + padH * 2)
+            }
+        }
+        val total = natural.sum().coerceAtLeast(1)
+        val widths = IntArray(columns) { i ->
+            if (total <= available) natural[i] else max(1, natural[i].toLong() * available / total).toInt()
+        }
+        val aligns = ArrayList<EditorLiveTableAlign>(columns)
+        val delimiter = block.rows.firstOrNull { it.role == EditorLiveTableRole.DELIMITER }
+        for (i in 0 until columns) {
+            aligns.add(delimiter?.cells?.getOrNull(i)?.let { EditorLivePreview.tableAlign(it.text) } ?: EditorLiveTableAlign.LEFT)
+        }
+        val delimiterIndex = block.rows.indexOfFirst { it.role == EditorLiveTableRole.DELIMITER }
+        val rows = block.rows.map { row ->
+            val header = row.role == EditorLiveTableRole.HEADER
+            // 分隔行接着表头往下画：上面没有表头就不画（整行收起）
+            val continuation = row.role == EditorLiveTableRole.DELIMITER && delimiterIndex > 0
+            val layouts = arrayOfNulls<StaticLayout>(row.cells.size)
+            var height = 0
+            if (continuation) return@map EditorLiveTableRowLayout(row, widths, layouts, 0, header, true, padH, padV)
+            row.cells.forEachIndexed { i, cell ->
+                val source = cell.text.ifEmpty { " " }
+                val cellPaint = TextPaint(paint).apply {
+                    color = palette.text
+                    isFakeBoldText = header
+                }
+                val layout = StaticLayout.Builder
+                    .obtain(source, 0, source.length, cellPaint, max(1, widths[i] - padH * 2))
+                    .setAlignment(
+                        when (aligns[i]) {
+                            EditorLiveTableAlign.CENTER -> Layout.Alignment.ALIGN_CENTER
+                            EditorLiveTableAlign.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+                            EditorLiveTableAlign.LEFT -> Layout.Alignment.ALIGN_NORMAL
+                        },
+                    )
+                    .build()
+                layouts[i] = layout
+                height = max(height, layout.height)
+            }
+            EditorLiveTableRowLayout(row, widths, layouts, height + padV * 2, header, continuation, padH, padV)
+        }
+        val out = EditorLiveTableBlockLayout(widths, aligns, rows, padH, padV)
+        tableCacheKey = key
+        tableCache = out
+        return out
+    }
+
+    /** 表格能用的宽度：输入框扣掉左右内边距；还没布局时按屏幕宽度估。 */
+    private fun tableAvailableWidth(): Int {
+        val width = editText.width - editText.paddingLeft - editText.paddingRight
+        if (width > 0) return width
+        return (resources.displayMetrics.widthPixels - 2 * TEXT_EDGE_DP.dp).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * 一行表格 → span：每格一枚（连同两侧竖线一起盖住）。
+     *
+     * [openBottom]：表头那一格不画下边框 —— 它下面那行分隔行接着它往下画，两行合成一格。
+     * 分隔行上面没有表头时整行收起。
+     *
+     * token 与正文对不上时（正文刚改、分词还没跟上）这一行先按源码显示，下一轮重排再变成表格。
+     */
+    private fun addTableSpans(text: Spannable, row: EditorLiveTableRowLayout, openBottom: Boolean, spans: ArrayList<Any>) {
+        val source = row.row
+        val fits = source.start >= 0 && source.end <= text.length && source.end > source.start &&
+            source.cells.all { it.spanStart >= source.start && it.spanEnd <= source.end && it.spanEnd > it.spanStart }
+        if (!fits) return
+        if (source.role == EditorLiveTableRole.DELIMITER && !row.continuation) {
+            spans.add(HiddenSpan())
+            text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return
+        }
+        source.cells.forEachIndexed { i, cell ->
+            val span: Any = if (row.continuation) {
+                TableDelimiterSpan(row.widths[i], palette.wrapArrow, palette.symbolBar)
+            } else {
+                TableCellSpan(row, i, openBottom, palette.wrapArrow, palette.symbolBar)
+            }
+            spans.add(span)
+            text.setSpan(spans.last(), cell.spanStart, cell.spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /**
+     * 一行表格的排版：这一行的格子、整张表的列宽与格子内边距、各格的一份文字排版、行高、
+     * 是不是表头、是不是「接着表头往下画」的分隔行。
+     */
+    private class EditorLiveTableRowLayout(
+        val row: EditorLiveTableRow,
+        val widths: IntArray,
+        val layouts: Array<StaticLayout?>,
+        val height: Int,
+        val header: Boolean,
+        val continuation: Boolean,
+        val padH: Int,
+        val padV: Int,
+    )
+
+    /** 一张表的排版：列宽、各列对齐、每一行的排版、格子内边距。 */
+    private class EditorLiveTableBlockLayout(
+        val widths: IntArray,
+        val aligns: List<EditorLiveTableAlign>,
+        val rows: List<EditorLiveTableRowLayout>,
+        val padH: Int,
+        val padV: Int,
+    )
+
+    private data class TableCacheKey(
+        val tokens: List<List<EditorToken>>,
+        val textSize: Float,
+        val available: Int,
+        val palette: EditorPalette,
+    )
+
+    /**
+     * 表格的一个格子（versionCode 814）：占一列的宽度，行高跟着这一行最高的格子走；
+     * 边框贴着这一行的上下沿（行距多出来的那截也算进去，行与行之间不留缝），
+     * 表头再铺一层底色，格内文字另排一份、垂直居中。
+     * [openBottom] 为真时不画下边框 —— 下面那行分隔行接着往下画（[TableDelimiterSpan]）。
+     */
+    private class TableCellSpan(
+        private val row: EditorLiveTableRowLayout,
+        private val index: Int,
+        private val openBottom: Boolean,
+        borderColor: Int,
+        headerColor: Int,
+    ) : ReplacementSpan() {
+        private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderColor
+            style = Paint.Style.STROKE
+        }
+        private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = headerColor }
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            val width = row.widths[index]
+            if (fm != null) {
+                // 行高 = 这一行最高的格子：基线压在格子底边上，上面留出整格的高度
+                val height = row.height
+                fm.ascent = min(fm.ascent, -height)
+                fm.top = min(fm.top, -height)
+                fm.descent = max(fm.descent, 0)
+                fm.bottom = max(fm.bottom, 0)
+            }
+            return width
+        }
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            val width = row.widths[index]
+            val left = x
+            val right = x + width
+            val lineTop = top.toFloat()
+            val lineBottom = bottom.toFloat()
+            if (row.header) canvas.drawRect(left, lineTop, right, lineBottom, header)
+            border.strokeWidth = paint.textSize * TABLE_BORDER
+            val inset = border.strokeWidth / 2f
+            canvas.drawLine(left + inset, lineTop + inset, right - inset, lineTop + inset, border)
+            if (!openBottom) canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)
+            canvas.drawLine(left + inset, lineTop, left + inset, lineBottom, border)
+            canvas.drawLine(right - inset, lineTop, right - inset, lineBottom, border)
+            val layout = row.layouts[index] ?: return
+            canvas.save()
+            canvas.translate(left + row.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f)
+            layout.draw(canvas)
+            canvas.restore()
+        }
+    }
+
+    /**
+     * 分隔行里的一格（versionCode 814）：接着上面表头那一格往下画 —— 铺表头的底色，
+     * 只画左右两条竖线和这一行的下边框（表头的下边框就落在这里）。分隔行本身不显示文字。
+     */
+    private class TableDelimiterSpan(
+        private val width: Int,
+        borderColor: Int,
+        headerColor: Int,
+    ) : ReplacementSpan() {
+        private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderColor
+            style = Paint.Style.STROKE
+        }
+        private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = headerColor }
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = width
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            val left = x
+            val right = x + width
+            val lineTop = top.toFloat()
+            val lineBottom = bottom.toFloat()
+            canvas.drawRect(left, lineTop, right, lineBottom, header)
+            border.strokeWidth = paint.textSize * TABLE_BORDER
+            val inset = border.strokeWidth / 2f
+            canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)
+            canvas.drawLine(left + inset, lineTop, left + inset, lineBottom, border)
+            canvas.drawLine(right - inset, lineTop, right - inset, lineBottom, border)
         }
     }
 
@@ -1953,6 +2226,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 没有行号栏的排版（纯文本 / 实时预览）左右各留的边（dp），versionCode 811。 */
         const val TEXT_EDGE_DP = 16f
+
+        /** 表格（814）：格子的左右 / 上下内边距、边框线宽，都是字号的倍数。 */
+        const val TABLE_CELL_PAD_H = 0.4f
+        const val TABLE_CELL_PAD_V = 0.28f
+        const val TABLE_BORDER = 0.06f
 
         /** 图片占位小牌（813）：高度、左右内边距、图标边长、图标与文字的间距、圆角、圆心高过基线多少，都是字号的倍数。 */
         const val CHIP_HEIGHT = 1.3f
