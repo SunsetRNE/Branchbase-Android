@@ -1173,6 +1173,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 467 条单测全绿；`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
    已知边界：整张表比屏幕宽很多（列数多、每列都有长词）时仍然按比例缩，窄列还是会窄；表头为空的那一行（如 Features 表 `| | |`）仍是一条两行高的灰带（分隔行压不掉高度）。
 
+96 **Markdown 编辑：列表项的折行续拍对齐到正文**（2026-12-29，versionCode 820）：
+   `versionCode` 819 → 820。
+   为什么：818 录屏里列表项的续拍顶在项目符号那一列（「• Platform: …」折行后「and tablets only.」从项目符号的位置起排），没有对齐到正文；引用块 818 已经修过，是同一类。
+   改了什么：
+   - `EditorLivePreview` 加 `listMarker`（认这一行的列表标记：有序 / 无序、行内位置）与 `EditorLiveListMarker`。
+   - `BranchbaseEditorView`：818 的 `QuoteIndentSpan` 改名 `HangingIndentSpan`，引用行与列表项共用；列表项的缩进量 = 行首到标记结束那一段
+     （无序列表的标记换成圆点，按圆点占位算；有序列表的标记是源码里的字，连后面的空格一起量）。引用行里的列表项、露出源码的那一行（光标所在）不挂。
+   - 钉子：`EditorQuoteIndentWiringTest` 改名 `EditorHangingIndentWiringTest` 并补一条；`EditorLivePreviewTest` 加一条（语法文件里标记只含符号本身，后面的空格是正文）。
+   实测：`:editor` 469 条单测全绿；`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+   已知边界：源码里另起一行写的列表续行（没有标记、只靠缩进的那几行）仍按它自己的行首缩进，不并进上一行；引用块里的列表项按引用行的缩进走，不另加。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6594,7 +6605,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：819 → 424）
+## 三、`versionCode` 流水（当前：820 → 424）
+
+- **820**：**Markdown 编辑：列表项的折行续拍对齐到正文** —— 列表项整条逻辑行挂悬挂缩进（与 818 的引用行共用 `HangingIndentSpan`）：续拍缩进到标记后面，无序列表按圆点占位算、有序列表连标记后的空格一起量。**只 +1**：不动 `versionName`。见 §二 2.3.5 96。
 
 - **819**：**Markdown 编辑：表格列宽不再把窄列挤扁** —— 列宽改成网页表格那套分配（每列先拿「最宽的一个词」，剩下的按「整格比词宽出多少」分；连最宽的一个词都放不下才按比例缩），格内文字裁到格子里不再溢到邻列。**只 +1**：不动 `versionName`。见 §二 2.3.5 95。
 

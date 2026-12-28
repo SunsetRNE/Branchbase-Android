@@ -314,6 +314,15 @@ class EditorLivePreviewTest {
     private fun spans(row: EditorLiveTableRow): List<Pair<Int, Int>> = row.cells.map { it.spanStart to it.spanEnd }
 
     @Test
+    fun `列表标记：有序与无序都认得出来，位置是行内偏移（820）`() {
+        // 语法文件里标记只含符号本身，后面的空格是正文
+        assertEquals(EditorLiveListMarker(0, 1, true), EditorLivePreview.listMarker(tokenize("- item")[0]))
+        assertEquals(EditorLiveListMarker(0, 2, false), EditorLivePreview.listMarker(tokenize("1. item")[0]))
+        assertEquals(EditorLiveListMarker(2, 3, true), EditorLivePreview.listMarker(tokenize("  - item")[0]))
+        assertNull("普通段落没有列表标记", EditorLivePreview.listMarker(tokenize("plain text")[0]))
+    }
+
+    @Test
     fun `表格行：按竖线拆格子，格子连同两侧竖线盖满整行`() {
         val doc = document("| a | b |", "text", "| a |  | b |", "| a |")
         val (text, tokens, starts) = doc

@@ -1300,14 +1300,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                     }
                     null
                 }
-                if (decoration?.kind == EditorLiveLineKind.QUOTE) {
-                    // 引用行的悬挂缩进（818）：续拍跟标记后面的正文对齐、让开竖线。整条逻辑行挂，不含换行符
-                    val lineEnd = text.indexOf('\n', base).let { if (it < 0) text.length else it }
-                    if (lineEnd > base) {
-                        val indent = QuoteIndentSpan(QUOTE_MARK_WIDTH_DP.dp.roundToInt())
-                        spans.add(indent)
-                        text.setSpan(indent, base, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
+                // 悬挂缩进：引用行（818）让开竖线，列表项（820）对齐到标记后面的正文。整条逻辑行挂，不含换行符
+                val lineEnd = text.indexOf('\n', base).let { if (it < 0) text.length else it }
+                val hang = when {
+                    decoration?.kind == EditorLiveLineKind.QUOTE -> QUOTE_MARK_WIDTH_DP.dp.roundToInt()
+                    live && !revealed -> EditorLivePreview.listMarker(tokens)?.let { listIndentWidth(text, base, it) } ?: 0
+                    else -> 0
+                }
+                if (hang > 0 && lineEnd > base) {
+                    val indent = HangingIndentSpan(hang)
+                    spans.add(indent)
+                    text.setSpan(indent, base, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
             }
@@ -1431,6 +1434,25 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             width = max(width, w)
         }
         return width.roundToInt()
+    }
+
+    /**
+     * 列表项的悬挂缩进宽度（versionCode 820）：行首到标记结束那一段。
+     * 无序列表的标记换成了圆点，按圆点的占位算；有序列表的标记是源码里的字（「1.」），连后面的空格一起按粗体量。
+     */
+    private fun listIndentWidth(text: CharSequence, base: Int, marker: EditorLiveListMarker): Int {
+        val paint = editText.paint
+        val from = base.coerceIn(0, text.length)
+        val markerStart = (base + marker.start).coerceIn(from, text.length)
+        val markerEnd = (base + marker.end).coerceIn(markerStart, text.length)
+        val lead = paint.measureText(text, from, markerStart)
+        // 标记后面跟着的空格：有的语法文件把它算进标记里，有的没有
+        var end = markerEnd
+        while (end < text.length && text[end] == ' ') end++
+        val afterMarker = paint.measureText(text, markerEnd, end)
+        if (marker.unordered) return (lead + afterMarker + paint.textSize * BULLET_SLOT).roundToInt()
+        val bold = TextPaint(paint).apply { isFakeBoldText = true }
+        return (lead + bold.measureText(text, markerStart, end)).roundToInt()
     }
 
     /** 表格能用的宽度：输入框扣掉左右内边距；还没布局时按屏幕宽度估。 */
@@ -2301,13 +2323,13 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
-     * 引用行的悬挂缩进（versionCode 818）：第一拍不缩（`> ` 标记自己占位），续拍缩进 [rest] 像素 ——
-     * 跟标记后面的正文对齐，也让开引用竖线。
+     * 悬挂缩进（versionCode 818 引用行、820 列表项）：第一拍不缩（标记自己占位），续拍缩进 [rest] 像素 ——
+     * 跟标记后面的正文对齐，引用行也让开竖线。
      *
      * 继承 [MetricAffectingSpan] 是为了挂上 / 摘掉它时排版当场重排：框架只对「影响度量」的 span 重排，
      * [LeadingMarginSpan] 自己不算（816 真机录屏：续拍从左内边距起排，压在竖线上）。
      */
-    private class QuoteIndentSpan(private val rest: Int) : MetricAffectingSpan(), LeadingMarginSpan {
+    private class HangingIndentSpan(private val rest: Int) : MetricAffectingSpan(), LeadingMarginSpan {
         override fun getLeadingMargin(first: Boolean): Int = if (first) 0 else rest
 
         override fun drawLeadingMargin(

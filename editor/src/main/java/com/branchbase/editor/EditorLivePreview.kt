@@ -113,6 +113,12 @@ internal enum class EditorLiveLineKind {
  */
 internal class EditorLiveDecoration(val kind: EditorLiveLineKind, val marker: Int)
 
+/**
+ * 一行的列表标记（versionCode 820）。[start]..[end] 是标记在行内的范围；
+ * [unordered] 为真时标记被换成圆点（无序列表），否则是源码里的字（`1.`）。
+ */
+internal data class EditorLiveListMarker(val start: Int, val end: Int, val unordered: Boolean)
+
 internal object EditorLivePreview {
 
     // ── 作用域名（按点分段做前缀匹配）──
@@ -350,6 +356,18 @@ internal object EditorLivePreview {
 
     /** 格子里显示用的文字：链接只留标题文字，行内格式标记（`**`、`__`、`~~`、反引号）与转义的竖线不显示。 */
     private fun displayText(raw: String): String = CELL_MARK.replace(CELL_LINK.replace(raw, "$1"), "").replace("\\|", "|")
+
+    /**
+     * 这一行的列表标记（有序或无序，位置是行内偏移）；不是列表项返回 null。
+     * 续拍悬挂缩进要缩到标记后面（versionCode 820）。
+     */
+    fun listMarker(tokens: List<EditorToken>): EditorLiveListMarker? {
+        for (token in tokens) {
+            val scopes = token.scopes
+            if (scopes.has(LIST_MARKER)) return EditorLiveListMarker(token.start, token.end, scopes.has(LIST_UNORDERED))
+        }
+        return null
+    }
 
     /**
      * 这一行画什么底纹；不画返回 null。
