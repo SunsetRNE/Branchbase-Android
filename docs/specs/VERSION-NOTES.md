@@ -1105,6 +1105,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    分隔行压不掉、行距在基线下面多出一截 —— 改后的画法按这几条推出来；启动探针复看时 `priv` 要求应用在前台、未放行，样子没有在真机上看。
    已知边界：格内文字是纯文本（链接只留标题文字，不上色、不加粗）；表格要有行首行尾的竖线才认（与语法一致）；分隔行在第一行的「表」没有表头，分隔行整行收起。
 
+91 **文件页的视图切换按「预览 / 编辑」分成两组**（2026-12-28，versionCode 815，用户裁决「Markdown 预览和纯文本预览、HTML 预览分为一组；编辑则分为 Markdown 和代码行编辑」）：
+   `versionCode` 814 → 815。
+   为什么：用户 2026-12-28 指出原先「实时预览 / Markdown 预览 / 代码 / 纯文本」四段平铺在一起，是把看渲染结果的和能打字的混在了一排；
+   并裁决 `.md` 打开时落在「Markdown 编辑」。
+   改了什么：
+   - `FileViewMode` 改成 `MARKDOWN_PREVIEW / PLAIN_PREVIEW / MARKDOWN_EDIT / CODE_EDIT`，加 `FileViewGroup`（预览 / 编辑）与 `FileViewMode.group`；
+     「更多」列表里两组各带一个小标题。段名：Markdown 预览 / 纯文本预览 / Markdown 编辑 / 代码行编辑（HTML 预览见下一条）。
+   - 预览两段只读（纯文本预览不再能打字），编辑两段能打字；`.md` 默认落 Markdown 编辑（设置里把 Markdown 高亮关掉了就落 Markdown 预览），
+     新文件与其余文件落代码行编辑。
+   - 文案：新增 6 个键（两种预览、两种编辑、两个组名），删掉 `view_mode_markdown` / `view_mode_live_preview` / `view_mode_code`；
+     10 种语言都补齐（`view_mode_plain_text` 留着给「语法选择」里的纯文本）。
+   - 钉子：`FileViewerViewModesTest`、`FileEditorWiringTest`、`HighlightWiringTest` 里按旧段名钉的地方跟着改，另加「每段各归各组、先预览后编辑」一条。
+   实测：`:app` 1986 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）；i18n 校验通过（各语言 100%）。真机未验。
+   已知边界：纯文本预览只读 —— 想改纯文本得先切回代码行编辑；切换、搜索、转到指定行、符号栏、替换都按「是不是预览」判断。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6526,7 +6541,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：814 → 424）
+## 三、`versionCode` 流水（当前：815 → 424）
+
+- **815**：**文件页的视图切换按「预览 / 编辑」分成两组** —— `FileViewMode` 改成 `MARKDOWN_PREVIEW / PLAIN_PREVIEW / MARKDOWN_EDIT / CODE_EDIT`，加 `FileViewGroup` 与 `FileViewMode.group`，「更多」列表里两组各带小标题；预览两段只读（纯文本预览不再能打字），`.md` 默认落 Markdown 编辑。10 种语言的文案补齐。**只 +1**：不动 `versionName`。见 §二 2.3.5 91。
 
 - **814**：**Markdown 编辑：表格画成真表格** —— `EditorLivePreview` 按竖线拆格子、连续的表格行合成一张表（分隔行上面那行是表头，对齐取分隔行），`BranchbaseEditorView` 加 `TableCellSpan` 与 `TableDelimiterSpan`（列宽按整张表算、表头铺底色、边框贴整行上下沿、分隔行接着表头往下画）；光标所在的行仍露出源码。**只 +1**：不动 `versionName`。见 §二 2.3.5 90。
 

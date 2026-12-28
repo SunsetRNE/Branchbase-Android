@@ -7,11 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 文件页视图段（实时预览 / Markdown / 代码 / 纯文本）的钉子（versionCode 601；741 起入口从视图轨道改成
- * 工具顶栏的「更多」列表；806 起 Markdown 多一段「实时预览」）。
+ * 文件页视图段的钉子（versionCode 601；741 起入口从视图轨道改成工具顶栏的「更多」列表；806 起 Markdown 多一段「实时预览」；
+ * 815 起按「预览 / 编辑」分成两组）。
  *
  * 两层：
- * 1. 段数是纯函数 [fileViewModes] —— 只有 `.md` / `.markdown` 给四段，其余两段；打开时落在哪一段是 [defaultViewMode]；
+ * 1. 段数是纯函数 [fileViewModes] —— 只有 `.md` / `.markdown` 给四段（预览两段、编辑两段），其余两段；打开时落在哪一段是 [defaultViewMode]；
  * 2. 壳必须把工具顶栏、「更多」列表与 Markdown 预览接上，视图轨道不许再出现。
  *
  * 第 2 层是源码级钉子（套路同 `FileEditorWiringTest`）：列表开没开、预览画没画只有真机肉眼可见，
@@ -32,37 +32,54 @@ class FileViewerViewModesTest {
     // ───────────────── 段数（纯函数） ─────────────────
 
     @Test
-    fun `md 与 markdown 给四段且实时预览在最前`() {
+    fun `md 与 markdown 给四段：预览两段、编辑两段`() {
         listOf("README.md", "docs/guide.markdown", "a.MD", "x/y/z.Markdown").forEach { path ->
             assertEquals(
-                "$path 应给四段（实时预览 / Markdown / 代码 / 纯文本）",
-                listOf(FileViewMode.LIVE, FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN),
+                "$path 应给四段（预览：Markdown / 纯文本；编辑：Markdown / 代码行）",
+                listOf(FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT),
                 fileViewModes(path),
             )
         }
     }
 
     @Test
+    fun `预览只读、编辑能打字：每一段各归各组，列表里先预览后编辑`() {
+        assertEquals(FileViewGroup.PREVIEW, FileViewMode.MARKDOWN_PREVIEW.group)
+        assertEquals(FileViewGroup.PREVIEW, FileViewMode.PLAIN_PREVIEW.group)
+        assertEquals(FileViewGroup.EDIT, FileViewMode.MARKDOWN_EDIT.group)
+        assertEquals(FileViewGroup.EDIT, FileViewMode.CODE_EDIT.group)
+        assertEquals(
+            listOf(FileViewGroup.PREVIEW, FileViewGroup.PREVIEW, FileViewGroup.EDIT, FileViewGroup.EDIT),
+            fileViewModes("README.md").map { it.group },
+        )
+        assertEquals(
+            listOf(FileViewGroup.PREVIEW, FileViewGroup.EDIT),
+            fileViewModes("main.kt").map { it.group },
+        )
+    }
+
+    @Test
     fun `打开时落在哪一段`() {
         val markdown = fileViewModes("README.md")
         val code = fileViewModes("main.kt")
-        assertEquals("`.md` 落在实时预览", FileViewMode.LIVE, defaultViewMode(markdown, newFile = false, highlighted = true))
+        assertEquals("`.md` 落在 Markdown 编辑", FileViewMode.MARKDOWN_EDIT, defaultViewMode(markdown, newFile = false, highlighted = true))
         assertEquals(
-            "Markdown 高亮关着时仍落预览（实时预览要有语法才画得出来）",
-            FileViewMode.MARKDOWN,
+            "Markdown 高亮关着时落 Markdown 预览（Markdown 编辑要有语法才画得出来）",
+            FileViewMode.MARKDOWN_PREVIEW,
             defaultViewMode(markdown, newFile = false, highlighted = false),
         )
-        assertEquals("新文件落代码", FileViewMode.CODE, defaultViewMode(markdown, newFile = true, highlighted = true))
-        assertEquals(FileViewMode.CODE, defaultViewMode(code, newFile = false, highlighted = true))
-        assertEquals(FileViewMode.CODE, defaultViewMode(code, newFile = false, highlighted = false))
+        assertEquals("新文件落代码行编辑", FileViewMode.CODE_EDIT, defaultViewMode(markdown, newFile = true, highlighted = true))
+        assertEquals("新文件落代码行编辑", FileViewMode.CODE_EDIT, defaultViewMode(markdown, newFile = true, highlighted = false))
+        assertEquals(FileViewMode.CODE_EDIT, defaultViewMode(code, newFile = false, highlighted = true))
+        assertEquals(FileViewMode.CODE_EDIT, defaultViewMode(code, newFile = false, highlighted = false))
     }
 
     @Test
     fun `其余文件只给两段`() {
         listOf("main.kt", "core/src/lib.rs", "LICENSE", "data.json", "notes.txt", "Makefile").forEach { path ->
             assertEquals(
-                "$path 不是 Markdown：给两段（代码 / 纯文本），不给「点了必然空」的分段",
-                listOf(FileViewMode.CODE, FileViewMode.PLAIN),
+                "$path 不是 Markdown：给两段（纯文本预览 / 代码行编辑），不给「点了必然空」的分段",
+                listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT),
                 fileViewModes(path),
             )
         }
@@ -71,10 +88,10 @@ class FileViewerViewModesTest {
     @Test
     fun `目录名里的点不算扩展名`() {
         // `docs/v1.2/README` 的「最后一个点之后」是 `2/README`，不是扩展名
-        assertEquals(listOf(FileViewMode.CODE, FileViewMode.PLAIN), fileViewModes("docs/v1.2/README"))
-        assertEquals(listOf(FileViewMode.CODE, FileViewMode.PLAIN), fileViewModes("docs/v1.2/README.txt"))
+        assertEquals(listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT), fileViewModes("docs/v1.2/README"))
+        assertEquals(listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT), fileViewModes("docs/v1.2/README.txt"))
         assertEquals(
-            listOf(FileViewMode.LIVE, FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN),
+            listOf(FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT),
             fileViewModes("docs/v1.2/README.md"),
         )
     }
@@ -91,6 +108,16 @@ class FileViewerViewModesTest {
         val modes = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
         assertTrue("工具顶栏在视图文件里", modes.contains("fun FileViewerToolBar("))
         assertTrue("「更多」列表在视图文件里", modes.contains("fun FileViewerModeSheet("))
+        listOf(
+            "FileViewGroup.entries.forEach { group ->",
+            "stringResource(group.labelRes())",
+            "FileViewMode.MARKDOWN_PREVIEW -> R.string.view_mode_markdown_preview",
+            "FileViewMode.PLAIN_PREVIEW -> R.string.view_mode_plain_text_preview",
+            "FileViewMode.MARKDOWN_EDIT -> R.string.view_mode_markdown_edit",
+            "FileViewMode.CODE_EDIT -> R.string.view_mode_code_edit",
+            "FileViewGroup.PREVIEW -> R.string.view_mode_group_preview",
+            "FileViewGroup.EDIT -> R.string.view_mode_group_edit",
+        ).forEach { assertTrue("「更多」列表漏了 $it", modes.contains(it)) }
         assertFalse("轨道卡没人再调", modes.contains("fun FileViewModeTrack("))
     }
 
@@ -144,9 +171,9 @@ class FileViewerViewModesTest {
             Regex("""Box\(Modifier\.weight\(1f\)\.fillMaxWidth\(\)\) \{\s*BranchbaseCodeEditor\(""").containsMatchIn(text),
         )
         assertTrue(
-            "预览期间编辑器应被隐藏（alpha 0）并设为只读",
-            Regex("""alpha\(if \(viewMode == FileViewMode\.MARKDOWN\) 0f else 1f\)""").containsMatchIn(text) &&
-                Regex("""readOnly = viewMode == FileViewMode\.MARKDOWN""").containsMatchIn(text),
+            "Markdown 预览期间编辑器应被隐藏（alpha 0）；两段预览都只读",
+            Regex("""alpha\(if \(viewMode == FileViewMode\.MARKDOWN_PREVIEW\) 0f else 1f\)""").containsMatchIn(text) &&
+                Regex("""readOnly = viewMode\.group == FileViewGroup\.PREVIEW""").containsMatchIn(text),
         )
     }
 
@@ -320,51 +347,53 @@ class FileViewerViewModesTest {
         val text = source(viewerPath)
         assertTrue("代码面仍是 CodeSyntax.CodeBg", Regex("""val codeSurface = CodeSyntax\.CodeBg""").containsMatchIn(text))
         assertTrue(
-            "Markdown 与纯文本落在白面（Primer.BackgroundPrimary）",
-            Regex("""val pageSurface = if \(ready && viewMode != FileViewMode\.CODE\) Primer\.BackgroundPrimary else codeSurface""")
+            "Markdown 编辑与两段预览落在白面（Primer.BackgroundPrimary）",
+            Regex("""val pageSurface = if \(ready && viewMode != FileViewMode\.CODE_EDIT\) Primer\.BackgroundPrimary else codeSurface""")
                 .containsMatchIn(text),
         )
         assertTrue(
-            "纯文本与实时预览（806）的编辑器底色也是白面",
-            Regex("""val editorSurface = if \(viewMode == FileViewMode\.PLAIN \|\| viewMode == FileViewMode\.LIVE\) Primer\.BackgroundPrimary else codeSurface""")
+            "只有代码行编辑的编辑器底色是灰面",
+            Regex("""val editorSurface = if \(viewMode == FileViewMode\.CODE_EDIT\) codeSurface else Primer\.BackgroundPrimary""")
                 .containsMatchIn(text),
         )
     }
 
     @Test
-    fun `实时预览接在文件页上`() {
+    fun `Markdown 编辑接在文件页上`() {
         val text = source(viewerPath)
         listOf(
             // 语法是 Markdown 才收标记；只加样式，不改正文
-            "livePreview = viewMode == FileViewMode.LIVE && highlightLanguage == EditorLanguage.MARKDOWN",
+            "livePreview = viewMode == FileViewMode.MARKDOWN_EDIT && highlightLanguage == EditorLanguage.MARKDOWN",
             // 默认自动换行、纯文本排版（比例字体、没有行号）、白面
-            "val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE)",
-            "appearance = if (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE) {",
-            // 位置按行对齐（与代码 / 纯文本同一套）
-            "FileViewMode.CODE, FileViewMode.PLAIN, FileViewMode.LIVE -> editAnchor.firstVisibleLine",
-            // 实时预览也要语法：语种按后缀定死、设置页的勾选只决定开不开、「语法选择」照常生效
-            "if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) HighlightPrefs.languageFor(context, path) else null",
-            "if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) syntaxChoice.resolve(autoLanguage) else null",
+            "val wordWrap = wrapOverride ?: (viewMode != FileViewMode.CODE_EDIT)",
+            "appearance = if (viewMode == FileViewMode.CODE_EDIT) {",
+            // 位置按行对齐（与代码行编辑 / 纯文本预览同一套）
+            "FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT, FileViewMode.PLAIN_PREVIEW -> editAnchor.firstVisibleLine",
+            // 两段编辑都要语法：语种按后缀定死、设置页的勾选只决定开不开、「语法选择」照常生效
+            "if (viewMode.group == FileViewGroup.EDIT) HighlightPrefs.languageFor(context, path) else null",
+            "if (viewMode.group == FileViewGroup.EDIT) syntaxChoice.resolve(autoLanguage) else null",
             // 打开时的默认段
             "defaultViewMode(viewModes, newFile, HighlightPrefs.languageFor(context, path) != null)",
+            // 预览里搜的是源码、转到指定行也要先回到代码行编辑
+            "if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)",
         ).forEach { assertTrue("文件页漏接了 $it", text.contains(it)) }
         val modes = source("src/main/java/com/branchbase/ui/repository/FileViewerViewModes.kt")
         listOf(
-            "FileViewMode.LIVE -> R.string.view_mode_live_preview",
-            "FileViewMode.LIVE -> BranchbaseIcons.Filled.Visibility",
+            "FileViewMode.MARKDOWN_EDIT -> R.string.view_mode_markdown_edit",
+            "FileViewMode.MARKDOWN_EDIT -> BranchbaseIcons.Filled.Edit",
         ).forEach { assertTrue("视图文件漏了 $it", modes.contains(it)) }
         assertTrue(
             "默认语言里要有这一段的文案",
-            source("src/main/res/values/strings.xml").contains("name=\"view_mode_live_preview\""),
+            source("src/main/res/values/strings.xml").contains("name=\"view_mode_markdown_edit\""),
         )
     }
 
     @Test
-    fun `纯文本的编辑排版与只读正文同一套字号行高`() {
+    fun `Markdown 编辑与纯文本预览的排版与只读正文同一套字号行高`() {
         val text = source(viewerPath)
         assertTrue(
-            "编辑态纯文本与实时预览（806）走 EditorAppearance.PLAIN",
-            Regex("""appearance = if \(viewMode == FileViewMode\.PLAIN \|\| viewMode == FileViewMode\.LIVE\) \{\s+EditorAppearance\.PLAIN\s+\} else \{\s+EditorAppearance\.CODE\s+\},""")
+            "Markdown 编辑与纯文本预览走 EditorAppearance.PLAIN，代码行编辑走 CODE",
+            Regex("""appearance = if \(viewMode == FileViewMode\.CODE_EDIT\) \{\s+EditorAppearance\.CODE\s+\} else \{\s+EditorAppearance\.PLAIN\s+\},""")
                 .containsMatchIn(text),
         )
     }

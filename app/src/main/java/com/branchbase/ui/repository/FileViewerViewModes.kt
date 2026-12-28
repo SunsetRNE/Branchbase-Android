@@ -40,45 +40,56 @@ import com.branchbase.uikit.theme.CardShadowLevel
 import kotlin.math.ceil
 
 /**
- * 文件页的视图段：实时预览 / Markdown 预览 / 代码 / 纯文本（versionCode 601 引入；741 起从视图轨道改成「更多」列表；
- * 806 起 Markdown 多一段「实时预览」）。
+ * 文件页的视图段（versionCode 601 引入；741 起从视图轨道改成「更多」列表；806 起 Markdown 多一段「实时预览」；
+ * 815 起按「预览 / 编辑」分成两组）。
  *
- * ## 怎么看
+ * ## 两组（815，用户 2026-12-28 的裁决）
  *
- * 740 起页面打开即编辑，这一段只管「怎么看」：切到 Markdown 就是**预览当前草稿**，
- * 切回代码 / 纯文本光标与撤销历史还在。入口是工具顶栏上的「更多」（[FileViewerToolBar]），
- * 点开是 [FileViewerModeSheet] —— 轨道那一排从页面顶上拆掉了（用户 2026-12-24 的裁决）。
+ * 用户指出原先「实时预览 / Markdown 预览 / 代码 / 纯文本」四段平铺在一起，是把两类东西混在了一排：
+ * 看渲染结果的（Markdown 预览、纯文本预览、HTML 预览）是一组，能打字的（Markdown 编辑、代码行编辑）是另一组。
+ * 现在 [FileViewerModeSheet] 里两组各带一个小标题，段名也改成「什么 + 预览 / 编辑」。
+ *
+ * - **预览**都只读：Markdown 预览（WebView，图片、徽章、表格齐全，要联网）、纯文本预览（编辑器只读，比例字体、自动换行）。
+ * - **编辑**都能打字：Markdown 编辑是能打字的渲染态（标记收起来、光标所在的行露出源码，样式器在 `:editor`），
+ *   代码行编辑是等宽 + 行号 + 语法高亮的源码。
  *
  * ## 段数按文件类型
  *
- * 只有 `.md` / `.markdown` 给四段；其余文件两段 —— 在 `.kt` 上给一段 Markdown 只能显示原文，
- * 等于一段点了没反应的分段，比少一段更糟。
- *
- * 「实时预览」（806）是能打字的渲染态：标记收起来、光标所在的行露出源码（样式器在 `:editor`）。
- * 「预览」仍是只读的渲染结果（WebView，图片、徽章、表格齐全，要联网）。
+ * 只有 `.md` / `.markdown` 给 Markdown 那两段；其余文件给纯文本预览 + 代码行编辑 ——
+ * 在 `.kt` 上给一段 Markdown 只能显示原文，等于一段点了没反应的分段，比少一段更糟。
  */
-enum class FileViewMode { LIVE, MARKDOWN, CODE, PLAIN }
+enum class FileViewMode { MARKDOWN_PREVIEW, PLAIN_PREVIEW, MARKDOWN_EDIT, CODE_EDIT }
 
-/** 这个路径给哪几段（纯函数：有几段只由扩展名决定）。 */
+/** 视图段的两组（815）：预览只读，编辑能打字。 */
+enum class FileViewGroup { PREVIEW, EDIT }
+
+/** 这一段属于哪一组。 */
+val FileViewMode.group: FileViewGroup
+    get() = when (this) {
+        FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW -> FileViewGroup.PREVIEW
+        FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT -> FileViewGroup.EDIT
+    }
+
+/** 这个路径给哪几段（纯函数：有几段只由扩展名决定）；先预览组、后编辑组。 */
 fun fileViewModes(path: String): List<FileViewMode> =
     if (isMarkdownPath(path)) {
-        listOf(FileViewMode.LIVE, FileViewMode.MARKDOWN, FileViewMode.CODE, FileViewMode.PLAIN)
+        listOf(FileViewMode.MARKDOWN_PREVIEW, FileViewMode.PLAIN_PREVIEW, FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT)
     } else {
-        listOf(FileViewMode.CODE, FileViewMode.PLAIN)
+        listOf(FileViewMode.PLAIN_PREVIEW, FileViewMode.CODE_EDIT)
     }
 
 /**
  * 打开时落在哪一段（纯函数）。
  *
- * - 新文件落「代码」：还没有原文可预览。
- * - Markdown 落「实时预览」；但实时预览要有 Markdown 语法才画得出来 —— 设置里把 Markdown 高亮关掉了
- *   （[highlighted] 为假）就仍落「预览」，不让默认那一屏变成纯文本。
- * - 其余文件落第一段（「代码」）。
+ * - 新文件落「代码行编辑」：还没有原文可预览。
+ * - Markdown 落「Markdown 编辑」；但它要有 Markdown 语法才画得出来 —— 设置里把 Markdown 高亮关掉了
+ *   （[highlighted] 为假）就落「Markdown 预览」，不让默认那一屏变成纯文本。
+ * - 其余文件落「代码行编辑」。
  */
 fun defaultViewMode(modes: List<FileViewMode>, newFile: Boolean, highlighted: Boolean): FileViewMode = when {
-    newFile -> FileViewMode.CODE
-    modes.firstOrNull() == FileViewMode.LIVE && !highlighted -> FileViewMode.MARKDOWN
-    else -> modes.first()
+    newFile -> FileViewMode.CODE_EDIT
+    FileViewMode.MARKDOWN_EDIT in modes -> if (highlighted) FileViewMode.MARKDOWN_EDIT else FileViewMode.MARKDOWN_PREVIEW
+    else -> FileViewMode.CODE_EDIT
 }
 
 private fun isMarkdownPath(path: String): Boolean {
@@ -146,6 +157,7 @@ data class FileViewerAction(
  * 「更多」列表（versionCode 741）：这个文件给得出的每一段一行，点一行切过去并收起。
  *
  * 行沿用仓库页「更多」列表的版式（图标牌 + 文字 + 行尾一枚标记）；当前那一段行尾是勾。
+ * 815 起按「预览 / 编辑」分成两组，每组一个小标题（[FileViewGroup]）。
  *
  * 751 起视图段下面可以挂动作行（[actions]）：统计、后面的搜索、重新加载、设置都从这里进。
  */
@@ -167,33 +179,17 @@ fun FileViewerModeSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 10.dp),
         ) {
-            modes.forEach { mode ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                        .cardSurface()
-                        .clickable { onSelect(mode) }
-                        .semantics { selected = mode == current }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TintChip(mode.icon(), TintRole.NEUTRAL)
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        stringResource(mode.labelRes()),
-                        fontSize = 13.5.sp,
-                        color = Primer.TextPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (mode == current) {
-                        Icon(
-                            BranchbaseIcons.Filled.Check,
-                            contentDescription = null,
-                            tint = Primer.Blue500,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+            FileViewGroup.entries.forEach { group ->
+                val inGroup = modes.filter { it.group == group }
+                if (inGroup.isEmpty()) return@forEach
+                Text(
+                    stringResource(group.labelRes()),
+                    fontSize = 12.sp,
+                    color = Primer.TextSecondary,
+                    modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                )
+                inGroup.forEach { mode ->
+                    FileViewerModeRow(mode = mode, selected = mode == current, onSelect = { onSelect(mode) })
                 }
             }
             if (actions.isNotEmpty()) {
@@ -230,18 +226,55 @@ fun FileViewerModeSheet(
     }
 }
 
+/** 「更多」列表里的一段：图标牌 + 名称，当前那一段行尾是勾。 */
+@Composable
+private fun FileViewerModeRow(mode: FileViewMode, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .cardSurface()
+            .clickable(onClick = onSelect)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TintChip(mode.icon(), TintRole.NEUTRAL)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            stringResource(mode.labelRes()),
+            fontSize = 13.5.sp,
+            color = Primer.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                BranchbaseIcons.Filled.Check,
+                contentDescription = null,
+                tint = Primer.Blue500,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 private fun FileViewMode.labelRes(): Int = when (this) {
-    FileViewMode.LIVE -> R.string.view_mode_live_preview
-    FileViewMode.MARKDOWN -> R.string.view_mode_markdown
-    FileViewMode.CODE -> R.string.view_mode_code
-    FileViewMode.PLAIN -> R.string.view_mode_plain_text
+    FileViewMode.MARKDOWN_PREVIEW -> R.string.view_mode_markdown_preview
+    FileViewMode.PLAIN_PREVIEW -> R.string.view_mode_plain_text_preview
+    FileViewMode.MARKDOWN_EDIT -> R.string.view_mode_markdown_edit
+    FileViewMode.CODE_EDIT -> R.string.view_mode_code_edit
+}
+
+private fun FileViewGroup.labelRes(): Int = when (this) {
+    FileViewGroup.PREVIEW -> R.string.view_mode_group_preview
+    FileViewGroup.EDIT -> R.string.view_mode_group_edit
 }
 
 private fun FileViewMode.icon(): ImageVector = when (this) {
-    FileViewMode.LIVE -> BranchbaseIcons.Filled.Visibility
-    FileViewMode.MARKDOWN -> BranchbaseIcons.Filled.Description
-    FileViewMode.CODE -> BranchbaseIcons.Filled.Code
-    FileViewMode.PLAIN -> BranchbaseIcons.Filled.Article
+    FileViewMode.MARKDOWN_PREVIEW -> BranchbaseIcons.Filled.Description
+    FileViewMode.PLAIN_PREVIEW -> BranchbaseIcons.Filled.Article
+    FileViewMode.MARKDOWN_EDIT -> BranchbaseIcons.Filled.Edit
+    FileViewMode.CODE_EDIT -> BranchbaseIcons.Filled.Code
 }
 
 /**

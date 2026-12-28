@@ -523,9 +523,12 @@
     <string name="action_new_release">新しいリリース</string>
     <string name="label_update_content">更新内容</string>
     <string name="action_edit">編集</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">ライブプレビュー</string>
-    <string name="view_mode_code">コード</string>
+    <string name="view_mode_markdown_preview">Markdown プレビュー</string>
+    <string name="view_mode_plain_text_preview">プレーンテキストプレビュー</string>
+    <string name="view_mode_markdown_edit">Markdown 編集</string>
+    <string name="view_mode_code_edit">コード編集</string>
+    <string name="view_mode_group_preview">プレビュー</string>
+    <string name="view_mode_group_edit">編集</string>
     <string name="view_mode_plain_text">プレーンテキスト</string>
     <string name="nav_downloads">ダウンロード</string>
     <string name="label_local_draft">ローカル下書き</string>

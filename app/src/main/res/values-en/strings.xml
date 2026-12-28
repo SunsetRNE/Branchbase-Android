@@ -545,9 +545,12 @@
     <string name="action_new_release">New release</string>
     <string name="label_update_content">Update content</string>
     <string name="action_edit">Edit</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">Live preview</string>
-    <string name="view_mode_code">Code</string>
+    <string name="view_mode_markdown_preview">Markdown preview</string>
+    <string name="view_mode_plain_text_preview">Plain text preview</string>
+    <string name="view_mode_markdown_edit">Markdown editing</string>
+    <string name="view_mode_code_edit">Code editing</string>
+    <string name="view_mode_group_preview">Preview</string>
+    <string name="view_mode_group_edit">Edit</string>
     <string name="view_mode_plain_text">Plain text</string>
     <string name="nav_downloads">Downloads</string>
     <string name="label_local_draft">Local draft</string>

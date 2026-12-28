@@ -197,11 +197,11 @@ fun FileViewerScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     /**
-     * 「更多」列表里选中的那一段：实时预览 / Markdown 预览 / 代码 / 纯文本（806 起 Markdown 多一段「实时预览」）。
+     * 「更多」列表里选中的那一段（815 起两组）：预览 —— Markdown 预览 / 纯文本预览；编辑 —— Markdown 编辑 / 代码行编辑。
      *
      * 740 起页面**打开即编辑**（用户裁决）：没有单独的只读查看态，也没有「编辑」按钮；
-     * 这一段只管「怎么看」—— 实时预览、代码与纯文本是能打字的三档，Markdown 是草稿的预览（只读）。
-     * 打开时落在哪一段由 [defaultViewMode] 定：新文件落代码；`.md` 落实时预览（Markdown 高亮关着时仍落预览）。
+     * 这一段只管「怎么看、怎么改」—— 预览两段只读，编辑两段能打字。编辑器始终在组合里，切段不丢光标与撤销历史。
+     * 打开时落在哪一段由 [defaultViewMode] 定：新文件落代码行编辑；`.md` 落 Markdown 编辑（Markdown 高亮关着时落 Markdown 预览）。
      */
     val viewModes = remember(path) { fileViewModes(path) }
     var viewMode by remember(path) {
@@ -239,9 +239,9 @@ fun FileViewerScreen(
     val editAnchor = remember { EditorScrollAnchor() }
     // 编辑器的句柄：顶栏的撤销 / 重做经它驱动编辑栈（729）
     val editorController = rememberEditorController()
-    // 自动换行（732）：用户没拨过就跟着排版走（代码不换行、纯文本换行），拨过就按用户的，跨视图段保留
+    // 自动换行（732）：用户没拨过就跟着排版走（代码行编辑不换行，其余换行），拨过就按用户的，跨视图段保留
     var wrapOverride by remember(path) { mutableStateOf<Boolean?>(null) }
-    val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE)
+    val wordWrap = wrapOverride ?: (viewMode != FileViewMode.CODE_EDIT)
     // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
     val previewHolder = remember { ReadmeViewHolder() }
     DisposableEffect(Unit) { onDispose { previewHolder.release() } }
@@ -251,8 +251,8 @@ fun FileViewerScreen(
 
     /** 当前这一段最上面是第几行（切换 / 跳走时读一次）。 */
     fun currentAnchorLine(): Int = when (viewMode) {
-        FileViewMode.CODE, FileViewMode.PLAIN, FileViewMode.LIVE -> editAnchor.firstVisibleLine
-        FileViewMode.MARKDOWN ->
+        FileViewMode.MARKDOWN_EDIT, FileViewMode.CODE_EDIT, FileViewMode.PLAIN_PREVIEW -> editAnchor.firstVisibleLine
+        FileViewMode.MARKDOWN_PREVIEW ->
             if (previewScroll.maxValue > 0) {
                 FileViewAnchor.of(previewSource).lineAtFraction(previewScroll.value.toFloat() / previewScroll.maxValue)
             } else {
@@ -1166,7 +1166,7 @@ fun FileViewerScreen(
                     enabled = !loading && error == null && draftReady,
                 ) {
                     // 预览里搜的是源码：先切到代码段
-                    if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)
+                    if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)
                     searchOpen = true
                 },
                 FileViewerAction(
@@ -1295,7 +1295,7 @@ fun FileViewerScreen(
             onConfirm = { line ->
                 showGoToLine = false
                 // 预览里没有行号可看：先切到源码段再跳（跳的只是光标与滚动位置，不改文本）
-                if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)
+                if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)
                 editorController.goToLine(line)
             },
             onDismiss = { showGoToLine = false },
@@ -1354,21 +1354,21 @@ fun FileViewerScreen(
         }
     }
 
-    // 底色跟着选项走：代码是灰面（CodeSyntax.CodeBg），Markdown 与纯文本是白面（602）
+    // 底色跟着选项走：代码行编辑是灰面（CodeSyntax.CodeBg），其余（Markdown 编辑与两段预览）是白面（602）
     val codeSurface = CodeSyntax.CodeBg
     val ready = !loading && error == null
-    val pageSurface = if (ready && viewMode != FileViewMode.CODE) Primer.BackgroundPrimary else codeSurface
-    val editorSurface = if (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE) Primer.BackgroundPrimary else codeSurface
-    // 语法高亮（773）：代码视图与实时预览（806）要语法，纯文本视图与 Markdown 预览不要；
+    val pageSurface = if (ready && viewMode != FileViewMode.CODE_EDIT) Primer.BackgroundPrimary else codeSurface
+    val editorSurface = if (viewMode == FileViewMode.CODE_EDIT) codeSurface else Primer.BackgroundPrimary
+    // 语法高亮（773）：两段编辑要语法，两段预览不要；
     // 语种按文件后缀定死（799），设置页的勾选只决定开不开；别处改了勾选（修订号变了）就重算；
     // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），编辑器那边在后台线程加载语法
     val highlightRevision = HighlightPrefs.revision
     val autoLanguage = remember(path, viewMode, highlightRevision) {
-        if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) HighlightPrefs.languageFor(context, path) else null
+        if (viewMode.group == FileViewGroup.EDIT) HighlightPrefs.languageFor(context, path) else null
     }
-    // 「语法选择」（783）：自动就按上面那个；指定了语种以指定的为准；纯文本不高亮。预览与纯文本视图照旧不高亮
+    // 「语法选择」（783）：自动就按上面那个；指定了语种以指定的为准；纯文本不高亮。预览照旧不高亮
     val highlightLanguage = remember(viewMode, autoLanguage, syntaxChoice) {
-        if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) syntaxChoice.resolve(autoLanguage) else null
+        if (viewMode.group == FileViewGroup.EDIT) syntaxChoice.resolve(autoLanguage) else null
     }
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),
@@ -1420,7 +1420,7 @@ fun FileViewerScreen(
             // 不按「正文就绪」开关 —— 加载完才出现的话，下面那排动作会被顶下去一截。
             FileViewerToolBar(onMore = { showModeSheet = true }) {
                 // 预览的目录入口（608）：至少两个小标题才给 —— 只有标题、没有目录的短文不值得多一个按钮
-                if (viewMode == FileViewMode.MARKDOWN && outline.size >= 2) {
+                if (viewMode == FileViewMode.MARKDOWN_PREVIEW && outline.size >= 2) {
                     Icon(
                         imageVector = BranchbaseIcons.Filled.Menu,
                         contentDescription = stringResource(R.string.markdown_outline),
@@ -1497,7 +1497,7 @@ fun FileViewerScreen(
                         onReplaceTextChange = { replaceText = it },
                         onToggleReplace = { replaceOpen = !replaceOpen },
                         // 预览里编辑器是只读的：替换改的是正文，不让点
-                        canReplace = viewMode != FileViewMode.MARKDOWN,
+                        canReplace = viewMode.group == FileViewGroup.EDIT,
                         onReplaceCurrent = { editorController.replaceCurrent(replaceText) },
                         onReplaceAll = {
                             val replaced = editorController.replaceAll(replaceText)
@@ -1517,12 +1517,12 @@ fun FileViewerScreen(
                     BranchbaseCodeEditor(
                         text = draft,
                         onTextChange = { draft = it },
-                        modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN) 0f else 1f),
-                        // 实时预览（806）用纯文本那套排版：比例字体、自动换行、没有行号 —— 看着像文档，不像代码
-                        appearance = if (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE) {
-                            EditorAppearance.PLAIN
-                        } else {
+                        modifier = Modifier.fillMaxSize().alpha(if (viewMode == FileViewMode.MARKDOWN_PREVIEW) 0f else 1f),
+                        // Markdown 编辑与纯文本预览用纯文本那套排版：比例字体、自动换行、没有行号 —— 看着像文档，不像代码
+                        appearance = if (viewMode == FileViewMode.CODE_EDIT) {
                             EditorAppearance.CODE
+                        } else {
+                            EditorAppearance.PLAIN
                         },
                         wordWrap = wordWrap,
                         // 字体大小 / 行距 / 行号（762）
@@ -1531,7 +1531,7 @@ fun FileViewerScreen(
                         lineNumbers = editorSettings.showLineNumbers,
                         indentGuides = editorSettings.indentGuides,
                         // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
-                        readOnly = viewMode == FileViewMode.MARKDOWN,
+                        readOnly = viewMode.group == FileViewGroup.PREVIEW,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
                         darkTheme = LocalIsDarkTheme.current,
                         backgroundColor = editorSurface.toArgb(),
@@ -1539,8 +1539,8 @@ fun FileViewerScreen(
                         highlightColors = highlightColors,
                         // 正文字体（809）：纯文本 / 实时预览排版跟着 App 的字体档位走
                         bodyTypeface = bodyTypeface,
-                        // 实时预览（806）：这一段是「实时预览」且语法是 Markdown 才收标记；只加样式，不改正文
-                        livePreview = viewMode == FileViewMode.LIVE && highlightLanguage == EditorLanguage.MARKDOWN,
+                        // Markdown 编辑（806 起叫实时预览）：这一段是「Markdown 编辑」且语法是 Markdown 才收标记；只加样式，不改正文
+                        livePreview = viewMode == FileViewMode.MARKDOWN_EDIT && highlightLanguage == EditorLanguage.MARKDOWN,
                         onHighlightAttached = onHighlightAttached,
                         onHighlightFailure = onHighlightFailure,
                         // 正文到位 / 恢复草稿 / 放弃草稿回到原文会 +1（见 draftRevision 的注释）
@@ -1552,15 +1552,15 @@ fun FileViewerScreen(
                     LaunchedEffect(syncTick) {
                         if (syncTick > 0) editAnchor.scrollToLine(anchorLine)
                     }
-                    if (viewMode == FileViewMode.MARKDOWN) {
+                    if (viewMode == FileViewMode.MARKDOWN_PREVIEW) {
                         // 预览的是**草稿**（所见即所得的预览）
                         markdownPreview(Modifier.fillMaxSize())
                     }
                 }
-                // 符号栏（734）：贴着键盘上沿的一栏符号键，只在能打字的两种视图里出现；
-                // Markdown 预览里没有输入框（编辑器被盖住、只读），不画。
+                // 符号栏（734）：贴着键盘上沿的一栏符号键，只在两段编辑里出现；
+                // 预览里编辑器只读，不画。
                 // 设置页里关掉了（765）就不画
-                if (viewMode != FileViewMode.MARKDOWN && editorSettings.symbolBar) {
+                if (viewMode.group == FileViewGroup.EDIT && editorSettings.symbolBar) {
                     BranchbaseSymbolBar(
                         controller = editorController,
                         tabLabel = stringResource(R.string.label_default),
@@ -1569,7 +1569,7 @@ fun FileViewerScreen(
                     )
                 }
                 LaunchedEffect(viewMode) {
-                    if (viewMode == FileViewMode.MARKDOWN) keyboard?.hide()
+                    if (viewMode.group == FileViewGroup.PREVIEW) keyboard?.hide()
                 }
             } else {
                 // 正文还没到位（加载中 / 出错）：没有可编辑的东西，给转圈或原因

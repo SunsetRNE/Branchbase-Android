@@ -523,9 +523,12 @@
     <string name="action_new_release">إصدار جديد</string>
     <string name="label_update_content">محتوى التحديث</string>
     <string name="action_edit">تعديل</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">معاينة حية</string>
-    <string name="view_mode_code">الشيفرة</string>
+    <string name="view_mode_markdown_preview">معاينة Markdown</string>
+    <string name="view_mode_plain_text_preview">معاينة النص العادي</string>
+    <string name="view_mode_markdown_edit">تحرير Markdown</string>
+    <string name="view_mode_code_edit">تحرير الشيفرة</string>
+    <string name="view_mode_group_preview">معاينة</string>
+    <string name="view_mode_group_edit">تحرير</string>
     <string name="view_mode_plain_text">نص عادي</string>
     <string name="nav_downloads">التنزيلات</string>
     <string name="label_local_draft">مسودة محلية</string>

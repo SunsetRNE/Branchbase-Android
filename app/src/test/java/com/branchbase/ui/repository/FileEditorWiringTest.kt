@@ -90,7 +90,7 @@ class FileEditorWiringTest {
         // 五种令牌色跟着主题走（明暗两套由 CodeSyntax 给），少传一个就少一种颜色
         assertTrue(
             "代码视图与实时预览必须按用户勾选的语种高亮",
-            Regex("""if \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.LIVE\) HighlightPrefs\.languageFor\(context, path\) else null""")
+            Regex("""if \(viewMode\.group == FileViewGroup\.EDIT\) HighlightPrefs\.languageFor\(context, path\) else null""")
                 .containsMatchIn(text),
         )
         val tokens = listOf(
@@ -116,7 +116,7 @@ class FileEditorWiringTest {
             "FileEditorSyntaxDialog(",
             // 换文件（path 变了）回到自动：选择不进设置、不落盘
             "var syntaxChoice by remember(path) { mutableStateOf<SyntaxChoice>(SyntaxChoice.Auto) }",
-            "if (viewMode == FileViewMode.CODE || viewMode == FileViewMode.LIVE) syntaxChoice.resolve(autoLanguage) else null",
+            "if (viewMode.group == FileViewGroup.EDIT) syntaxChoice.resolve(autoLanguage) else null",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         val dialog = text.substringAfter("private fun FileEditorSyntaxDialog(").substringBefore("private fun SyntaxChoiceRow(")
         listOf("SyntaxChoice.Auto", "EditorLanguage.entries", "SyntaxChoice.Plain").forEach {
@@ -208,7 +208,7 @@ class FileEditorWiringTest {
         val text = source(viewerPath)
         listOf(
             // 用户没拨过就跟着视图段走（纯文本与实时预览换行），拨过就按用户的
-            "val wordWrap = wrapOverride ?: (viewMode == FileViewMode.PLAIN || viewMode == FileViewMode.LIVE)",
+            "val wordWrap = wrapOverride ?: (viewMode != FileViewMode.CODE_EDIT)",
             "onToggleWrap = { wrapOverride = !wordWrap }",
             "R.string.editor_status_wrap",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
@@ -251,7 +251,7 @@ class FileEditorWiringTest {
         )
         assertTrue(
             "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现；设置页里关掉了也不画（765）",
-            Regex("""viewMode != FileViewMode\.MARKDOWN && editorSettings\.symbolBar\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
+            Regex("""viewMode\.group == FileViewGroup\.EDIT && editorSettings\.symbolBar\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertEquals(
             "符号栏只在编辑态出现一次（查看态与合并冲突页都没有）",
@@ -291,7 +291,7 @@ class FileEditorWiringTest {
             "lineCount = editorController.lineCount",
             "editorController.goToLine(line)",
             // 预览里没有行号可看
-            "if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)",
+            "if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         // 弹窗只收 0-9（别的数字字符 toIntOrNull 认不出来），键盘是数字键盘
         assertTrue("行号输入只留 0-9", text.contains("it.filter { ch -> ch in '0'..'9' }"))
@@ -312,7 +312,7 @@ class FileEditorWiringTest {
             "currentMatch = editorController.currentMatch",
             "invalid = editorController.searchInvalid",
             // 预览里搜的是源码：先切到代码段
-            "if (viewMode == FileViewMode.MARKDOWN) selectView(FileViewMode.CODE)\n                    searchOpen = true",
+            "if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)\n                    searchOpen = true",
             // 搜索条开着时返回先关搜索条
             "} else if (searchOpen) {",
             // 换文件搜索状态清掉
@@ -331,7 +331,7 @@ class FileEditorWiringTest {
             "editorController.replaceCurrent(replaceText)",
             "editorController.replaceAll(replaceText)",
             // 预览里编辑器只读：不让点
-            "canReplace = viewMode != FileViewMode.MARKDOWN",
+            "canReplace = viewMode.group == FileViewGroup.EDIT",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
@@ -517,7 +517,7 @@ class FileEditorWiringTest {
         val text = source(viewerPath)
         assertTrue(
             "文件页漏接了：符号栏按设置画不画",
-            text.contains("if (viewMode != FileViewMode.MARKDOWN && editorSettings.symbolBar) {"),
+            text.contains("if (viewMode.group == FileViewGroup.EDIT && editorSettings.symbolBar) {"),
         )
         val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
         listOf(

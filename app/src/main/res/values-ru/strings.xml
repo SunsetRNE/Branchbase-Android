@@ -523,9 +523,12 @@
     <string name="action_new_release">Новый релиз</string>
     <string name="label_update_content">Что обновилось</string>
     <string name="action_edit">Редактировать</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">Живой предпросмотр</string>
-    <string name="view_mode_code">Код</string>
+    <string name="view_mode_markdown_preview">Предпросмотр Markdown</string>
+    <string name="view_mode_plain_text_preview">Предпросмотр обычного текста</string>
+    <string name="view_mode_markdown_edit">Редактирование Markdown</string>
+    <string name="view_mode_code_edit">Редактирование кода</string>
+    <string name="view_mode_group_preview">Предпросмотр</string>
+    <string name="view_mode_group_edit">Редактирование</string>
     <string name="view_mode_plain_text">Обычный текст</string>
     <string name="nav_downloads">Загрузки</string>
     <string name="label_local_draft">Локальный черновик</string>

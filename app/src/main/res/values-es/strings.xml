@@ -523,9 +523,12 @@
     <string name="action_new_release">Nueva versión</string>
     <string name="label_update_content">Novedades</string>
     <string name="action_edit">Editar</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">Vista previa en vivo</string>
-    <string name="view_mode_code">Código</string>
+    <string name="view_mode_markdown_preview">Vista previa de Markdown</string>
+    <string name="view_mode_plain_text_preview">Vista previa de texto sin formato</string>
+    <string name="view_mode_markdown_edit">Edición de Markdown</string>
+    <string name="view_mode_code_edit">Edición de código</string>
+    <string name="view_mode_group_preview">Vista previa</string>
+    <string name="view_mode_group_edit">Edición</string>
     <string name="view_mode_plain_text">Texto sin formato</string>
     <string name="nav_downloads">Descargas</string>
     <string name="label_local_draft">Borrador local</string>

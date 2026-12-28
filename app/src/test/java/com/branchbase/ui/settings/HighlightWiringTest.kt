@@ -70,8 +70,8 @@ class HighlightWiringTest {
             "HighlightCrashWatch.reportSilent(context, failure)",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(
-            "代码视图与实时预览（806）才要语法；语种按后缀定死、勾选只决定开不开（799）",
-            Regex("""if \(viewMode == FileViewMode\.CODE \|\| viewMode == FileViewMode\.LIVE\) HighlightPrefs\.languageFor\(context, path\) else null""")
+            "两段编辑（Markdown 编辑与代码行编辑）才要语法；语种按后缀定死、勾选只决定开不开（799）",
+            Regex("""if \(viewMode\.group == FileViewGroup\.EDIT\) HighlightPrefs\.languageFor\(context, path\) else null""")
                 .containsMatchIn(text),
         )
     }

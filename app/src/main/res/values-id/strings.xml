@@ -523,9 +523,12 @@
     <string name="action_new_release">Rilis baru</string>
     <string name="label_update_content">Isi pembaruan</string>
     <string name="action_edit">Edit</string>
-    <string name="view_mode_markdown" translatable="false">Markdown</string>
-    <string name="view_mode_live_preview">Pratinjau langsung</string>
-    <string name="view_mode_code">Kode</string>
+    <string name="view_mode_markdown_preview">Pratinjau Markdown</string>
+    <string name="view_mode_plain_text_preview">Pratinjau teks biasa</string>
+    <string name="view_mode_markdown_edit">Edit Markdown</string>
+    <string name="view_mode_code_edit">Edit kode</string>
+    <string name="view_mode_group_preview">Pratinjau</string>
+    <string name="view_mode_group_edit">Edit</string>
     <string name="view_mode_plain_text">Teks biasa</string>
     <string name="nav_downloads">Unduhan</string>
     <string name="label_local_draft">Draf lokal</string>
