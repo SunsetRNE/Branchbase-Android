@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -158,6 +159,23 @@ class EditorLivePreviewWiringTest {
             view.contains(") : LineBackgroundSpan {") &&
                 view.contains("override fun drawBackground(") &&
                 view.contains("fun draw("),
+        )
+    }
+
+    @Test
+    fun `行内代码的底色贴到行尾时右边界用行尾位置（827）`() {
+        // 行尾偏移就是下一视觉行的起点，框架会把它量到下一行行首；贴到行尾的那一截改用行尾位置
+        assertEquals(400f, inlineCodeStripEnd(to = 50, lineEnd = 50, offsetX = 0f, lineEndX = 400f), 0f)
+        assertEquals(400f, inlineCodeStripEnd(to = 51, lineEnd = 50, offsetX = 0f, lineEndX = 400f), 0f)
+        assertEquals(120f, inlineCodeStripEnd(to = 20, lineEnd = 50, offsetX = 120f, lineEndX = 400f), 0f)
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "右边界走这一条，不直接拿行尾偏移去量",
+            view.contains("val x1 = inlineCodeStripEnd(to, lineEnd, layout.getPrimaryHorizontal(to), lineEndX(layout, line))"),
+        )
+        assertTrue(
+            "行尾位置：LTR 取整行的横向宽度，RTL 从右缘往左量",
+            view.contains("layout.width - layout.getLineWidth(line)") && view.contains("else layout.getLineWidth(line)"),
         )
     }
 

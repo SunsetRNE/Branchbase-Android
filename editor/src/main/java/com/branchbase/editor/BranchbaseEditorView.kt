@@ -2239,6 +2239,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      *
      * Android 16 起接口只有 `drawBackground`（不带排版对象），36 以下是 `draw`（带排版对象）—— 两个都实现：
      * 编译用的 SDK 里已经没有 `draw`，它不能写 `override`；在 36 以下的设备上虚拟机按签名把它对上接口方法。
+     *
+     * 贴到视觉行行尾的那一截（versionCode 827）：右边界不能拿行尾偏移去问 `getPrimaryHorizontal`——
+     * 行尾偏移就是下一视觉行的起点，会被量到下一行行首；改用整行的横向宽度（见 [inlineCodeStripEnd]）。
      */
     private class InlineCodeBackgroundSpan(
         private val color: Int,
@@ -2260,7 +2263,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         ) {
             val layout = layout() ?: return
             if (lineNumber < 0 || lineNumber >= layout.lineCount) return
-            fill(canvas, paint, text, layout, layout.getLineStart(lineNumber), layout.getLineEnd(lineNumber), top, bottom)
+            fill(canvas, paint, text, layout, lineNumber, layout.getLineStart(lineNumber), layout.getLineEnd(lineNumber), top, bottom)
         }
 
         @Suppress("unused")
@@ -2275,8 +2278,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             lbottom: Int,
             layout: Layout?,
         ) {
-            if (layout == null) return
-            fill(canvas, paint, text, layout, start, end, ltop, lbottom)
+            if (layout == null || layout.lineCount == 0) return
+            fill(canvas, paint, text, layout, layout.getLineForOffset(start), start, end, ltop, lbottom)
         }
 
         /** 画 [lineStart]..[lineEnd] 这一行里属于本 span 的那一截；一行里没有本 span 的字就不画。 */
@@ -2285,6 +2288,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             paint: Paint,
             text: CharSequence,
             layout: Layout,
+            line: Int,
             lineStart: Int,
             lineEnd: Int,
             top: Int,
@@ -2295,12 +2299,20 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             val to = min(spanned.getSpanEnd(this), lineEnd)
             if (to <= from) return
             val x0 = layout.getPrimaryHorizontal(from)
-            val x1 = layout.getPrimaryHorizontal(to)
+            val x1 = inlineCodeStripEnd(to, lineEnd, layout.getPrimaryHorizontal(to), lineEndX(layout, line))
             val previous = paint.color
             paint.color = color
             canvas.drawRect(min(x0, x1), top.toFloat(), max(x0, x1), bottom.toFloat(), paint)
             paint.color = previous
         }
+
+        /**
+         * 这一行行尾的横向位置：LTR 就是整行的横向宽度（已含悬挂缩进与行尾空白），RTL 从右缘往左量。
+         * 与 `getPrimaryHorizontal` 同一个原点，可以直接当右边界用。
+         */
+        private fun lineEndX(layout: Layout, line: Int): Float =
+            if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) layout.width - layout.getLineWidth(line)
+            else layout.getLineWidth(line)
     }
 
     /** 收起来的标记（versionCode 805）：占位宽度 0、什么都不画。 */

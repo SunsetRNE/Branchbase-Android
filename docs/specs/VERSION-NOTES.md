@@ -1278,6 +1278,18 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    更正：99 条 ③ 里把 Ruby 方法参数那条写成「`\G` 规则套在一层零长度前瞻的 begin 里就匹配不上」，是错的；根因是上面这条，与 `\G` 无关。
    真机未验。
 
+103 **Markdown 编辑：行内代码的底色贴到行尾时右边界用行尾位置**（2026-12-29，versionCode 827）：
+   `versionCode` 826 → 827。
+   为什么：824 的底色 span 横向按 span 自己的起止量，右边界拿 `getPrimaryHorizontal(终点)`。行内代码正好贴到某个视觉行的行尾时，
+     终点就是下一视觉行的起点，`getPrimaryHorizontal` 按「起点 ≤ 偏移的最后一行」找行，把它量到了下一行行首 ——
+     底色从下一行行首反着盖到这段代码的起点，代码本身那一截反而没有底色（826 的真机截图：README 里 `main` 那一行灰底从 `main` 盖到 `keep`，
+     `libbranchbase_core.so` 没有；「and the error message points to」整段普通文字有灰底，`tools/` 没有）。
+   改了什么：
+   - `BranchbaseEditorView`：`InlineCodeBackgroundSpan` 的右边界改走 `inlineCodeStripEnd` —— 贴到行尾的那一截用整行的横向宽度（LTR；RTL 从右缘往左量），其余照旧用偏移自己的位置。
+   - 行内代码以外的不动：颜色、行高、起止范围都没变。
+   - 钉子：`EditorLivePreviewWiringTest` 加一条。
+   实测：`:editor` 481 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6699,8 +6711,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：826 → 424）
+## 三、`versionCode` 流水（当前：827 → 424）
 
+- **827**：**Markdown 编辑：行内代码的底色贴到行尾时右边界用行尾位置** —— 824 的底色 span 拿行尾偏移去量右边界，被量到下一视觉行行首，灰底反着盖到这段代码的起点；改成贴到行尾的那一截用整行的横向宽度。**只 +1**：不动 `versionName`。见 §二 2.3.5 103。
 - **826**：**语法高亮：仓库项里又套了一层的 `repository` 也加载** —— 容器规则自己带的 `repository`（Ruby 的 `method_parameters`、HTML 的 `math` / `svg`）原先不加载，`#params` 等解析成空；改成带着所在那层展开（套的那层先查、查不到回落外层、同名内层说了算）。**只 +1**：不动 `versionName`。见 §二 2.3.5 102。
 
 - **825**：**Markdown 编辑：表头灰带不再多出一行** —— 「接着表头往下画」的分隔行挂一枚把行高压到 0 的 span，灰带只剩表头那一行，表头的下边框落在表头的下沿上；光标落在表头或分隔行那一行时照旧露出源码。**只 +1**：不动 `versionName`。见 §二 2.3.5 101。

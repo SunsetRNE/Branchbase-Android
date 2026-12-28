@@ -568,3 +568,17 @@ internal object EditorLivePreview {
     private const val HEADING_LEVEL_PREFIX = "heading."
     private const val HEADING_LEVEL_SUFFIX = ".markdown"
 }
+
+/**
+ * 行内代码底色的右边界（versionCode 827）：贴到视觉行行尾的那一截用行尾位置。
+ *
+ * 行尾偏移就是下一视觉行的起点，`Layout.getPrimaryHorizontal` 按「起点 ≤ 偏移的最后一行」找行，
+ * 会把它量到下一行行首。拿它当右边界，底色就从下一行行首反着盖到这段代码的起点。
+ *
+ * @param to 这一行里属于本 span 的那一截的终点
+ * @param lineEnd 这一视觉行的行尾偏移
+ * @param offsetX `getPrimaryHorizontal(to)`
+ * @param lineEndX 这一视觉行行尾的横向位置
+ */
+internal fun inlineCodeStripEnd(to: Int, lineEnd: Int, offsetX: Float, lineEndX: Float): Float =
+    if (to >= lineEnd) lineEndX else offsetX
