@@ -59,6 +59,8 @@ enum class EditorAppearance { CODE, PLAIN }
  *   就绪后原地变色；加载或分词出任何错都退回无高亮，不崩。
  * @param highlightColors 语法高亮的五种令牌色（ARGB）：`null` = 不高亮。调用方从主题给（App 的 `CodeSyntax`），
  *   明暗切换时换一组，编辑器只换主题、不重新加载语法。
+ * @param livePreview 实时预览（805）：只对 [EditorLanguage.MARKDOWN] 生效 —— 把 Markdown 的标记收起来、
+ *   按渲染后的样子显示，光标所在的行整行露出源码。只加样式，**不改正文**。
  * @param onHighlightAttached 高亮挂上之后的回调（主线程）：语法加载好、这一页开始按它上色。
  * @param onHighlightFailure 高亮在某一步失败（加载 / 渲染 / 卡死）。回调在**主线程**上；
  *   这一刻页面已经退回无高亮，调用方可以据此提示用户或关掉这个语种。
@@ -84,6 +86,7 @@ fun BranchbaseCodeEditor(
     controller: EditorController = rememberEditorController(),
     highlightLanguage: EditorLanguage? = null,
     highlightColors: EditorHighlightColors? = null,
+    livePreview: Boolean = false,
     onHighlightAttached: (EditorLanguage) -> Unit = {},
     onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
 ) {
@@ -105,6 +108,7 @@ fun BranchbaseCodeEditor(
                 this.onHighlightFailure = { latestOnFailure(it) }
                 applyPalette(darkTheme, backgroundColor)
                 applyHighlight(highlightLanguage, highlightColors)
+                applyLivePreview(livePreview)
                 applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
                 wire.appliedAppearance = appearance
                 wire.appliedWrap = wordWrap
@@ -133,6 +137,11 @@ fun BranchbaseCodeEditor(
             }
             // 语法高亮（773）：语种或颜色变了才动 —— 排在配色之后，明暗切换时底色与令牌色一起换
             editor.applyHighlight(highlightLanguage, highlightColors)
+            // 实时预览（805）：开关变了才动 —— 开着的时候已挂的 span 全部重挂
+            if (wire.appliedLivePreview != livePreview) {
+                editor.applyLivePreview(livePreview)
+                wire.appliedLivePreview = livePreview
+            }
             // 排版（代码 ⇄ 纯文本）与自动换行：只换外观，不重建编辑器 —— 光标与滚动位置要留着
             if (wire.appliedAppearance != appearance || wire.appliedWrap != wordWrap ||
                 wire.appliedFontSize != fontSize || wire.appliedLineSpacing != lineSpacing ||
@@ -187,4 +196,7 @@ private class EditorWire {
 
     /** 已经落到编辑器上的缩进参考线开关（763）。 */
     var appliedIndentGuides: Boolean = false
+
+    /** 已经落到编辑器上的实时预览开关（805）。 */
+    var appliedLivePreview: Boolean = false
 }

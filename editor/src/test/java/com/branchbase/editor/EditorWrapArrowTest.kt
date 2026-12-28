@@ -50,8 +50,9 @@ class EditorWrapArrowTest {
     fun `箭头只在换行档画`() {
         val text = view()
         assertTrue(
-            "不换行档不画",
-            Regex("""private fun drawWrapArrows\(canvas: Canvas\) \{\s+if \(!wrap\) return""").containsMatchIn(text),
+            "不换行档不画；实时预览里也不画（805）",
+            Regex("""private fun drawWrapArrows\(canvas: Canvas\) \{[\s\S]{0,80}?if \(!wrap \|\| livePreview\) return""")
+                .containsMatchIn(text),
         )
         assertTrue(
             "换行档右侧留出拍尾箭头的位置",
@@ -64,7 +65,8 @@ class EditorWrapArrowTest {
         val text = view()
         listOf(
             "editable.setSpan(span, 0, editable.length, Spannable.SPAN_INCLUSIVE_INCLUSIVE)",
-            "if (!wrap) return",
+            // 实时预览里不挂续拍缩进（805）：那是给折行箭头让位置的
+            "if (!wrap || livePreview) return",
             // 拍头那枚画在量出来的缩进里：缩进没生效就不画，免得压到字上
             "val rowLeft = layout.getPrimaryHorizontal(layout.getLineStart(row))",
         ).forEach { assertTrue("BranchbaseEditorView 缺 $it", text.contains(it)) }

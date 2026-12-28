@@ -971,6 +971,24 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    已知边界：只钉现状，不改任何依赖；管的是模块之间的边，模块对第三方库的依赖不在表里；`settings.gradle.kts` 的 `include` 注释没动；
      skill 的模块清单里仍缺 `:translate-onnx` 与 `:messages` 两行（只改了依赖边的指向，没补行）。
 
+81 **Markdown 实时预览（第一阶段）：标记收起来、光标所在的行露出源码**（2026-12-28，versionCode 805，用户裁决「对标所见即所得的编辑态」并批准范围）：
+   `versionCode` 804 → 805。
+   为什么：Markdown 文件在文件页只有「预览」（只读、要联网）与「代码」两档，没有能直接改的渲染态。用户批准加一档「实时预览」。
+   改了什么：
+   - `:editor` 新增 `EditorLivePreview.kt`（纯函数，不碰 Android 运行时）：一行的 token → 样式段与行底纹。
+     标记（`#`、`**`、反引号、链接的括号与网址、围栏、引用、无序列表符号、分隔线）用零宽 span 收起；
+     标题放大加粗、行内代码等宽带底色、链接的文字加下划线、围栏块整行铺底色、引用画竖线并变淡、分隔线画横线。
+   - `BranchbaseEditorView`：加 `applyLivePreview`；光标所在的行与选区跨到的各行露出源码；预览态不画当前行高亮、折行箭头、续拍缩进。
+     **只加 span，不改正文** —— 撤销、复制、保存看到的都是原文。
+   - `BranchbaseCodeEditor` 加 `livePreview` 参数；`EditorHighlightSession` 加 `startOfOrNull`。
+   - `EditorTheme` 加 `matchedSelector`：围栏块里的代码只蹭到外层 Markdown 规则时按正文画，不跟着围栏块的字符串色走。
+   - 钉子：新增 `EditorLivePreviewTest`（拿仓库里的真语法分词，逐类钉偏移与样式）与 `EditorLivePreviewWiringTest`（源码级）；`EditorWrapArrowTest` 两条钉子跟着改。
+   实测：`:editor` 441 条单测全绿（`--max-workers=1`）。真机未验。
+   已知边界：第一阶段按源码显示的有表格、图片、HTML、数学公式、任务清单的勾选框、引用式链接的定义、Setext 标题、frontmatter
+     （与「代码」视图同一套颜色，不做假渲染）；
+     点按落在收起标记的那一行时，光标按偏移落位，露出源码后与手指位置会差出标记的宽度；
+     分词器认不出 frontmatter 规则（文件第一行的 `---` 被当成它的结束界标），所以文件开头的 `---` 不画横线。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6392,7 +6410,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：804 → 424）
+## 三、`versionCode` 流水（当前：805 → 424）
+
+- **805**：**Markdown 实时预览（第一阶段）** —— `:editor` 新增 `EditorLivePreview.kt`（token → 样式段与行底纹），`BranchbaseEditorView` 加 `applyLivePreview`（标记用零宽 span 收起、光标与选区所在的行露出源码、预览态不画当前行高亮 / 折行箭头 / 续拍缩进），`BranchbaseCodeEditor` 加 `livePreview` 参数，`EditorTheme` 加 `matchedSelector`；只加 span、不改正文。**只 +1**：不动 `versionName`。见 §二 2.3.5 81。
 
 - **804**：**语法选择弹窗：24 个语种前面加语言标识球** —— `SyntaxChoiceRow` 加可选的 `dot`（10dp 圆点 + 8dp 间距，深色主题下太暗的几种加 1dp 描边），`LanguageColors` 补齐 YAML / TOML / JSON / SQL / Dockerfile / Ruby / Lua / C# / XML 九个品牌色，`FileEditorWiringTest` 加两条钉子。**只 +1**：不动 `versionName`。见 §二 2.3.5 80。
 

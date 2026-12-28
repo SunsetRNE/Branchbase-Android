@@ -63,6 +63,9 @@ internal class EditorTheme(val colors: EditorHighlightColors) {
 
     private class Rule(val selectors: List<String>, val style: EditorStyle)
 
+    /** 一次命中：哪条规则、靠哪个选择器命中的（实时预览靠它认「这条是 Markdown 自己的规则」，见 [matchedSelector]）。 */
+    private class Hit(val rule: Rule, val selector: String?)
+
     private val rules: List<Rule> = listOf(
         Rule(listOf("comment", "punctuation.definition.comment"), EditorStyle(colors.comment, italic = true)),
         Rule(listOf("string", "constant.character", "punctuation.definition.string"), EditorStyle(colors.string)),
@@ -92,23 +95,33 @@ internal class EditorTheme(val colors: EditorHighlightColors) {
     )
 
     /** 没有任何规则命中（查表时拿它占位，免得每次都重算一遍）。 */
-    private val none = Rule(emptyList(), EditorStyle(null))
+    private val none = Hit(Rule(emptyList(), EditorStyle(null)), null)
 
     /** 作用域名 → 命中的规则（没命中是 [none]）。作用域名在语法里是有限的一批，查一次记一次。 */
-    private val byScope = HashMap<String, Rule>()
+    private val byScope = HashMap<String, Hit>()
 
     /** 一摞作用域（外 → 里）对应的样式：最里层有规则命中的那个说了算。 */
-    fun styleFor(scopes: EditorScopeStack): EditorStyle {
+    fun styleFor(scopes: EditorScopeStack): EditorStyle = hitFor(scopes)?.rule?.style ?: none.rule.style
+
+    /**
+     * 一摞作用域命中的是哪个选择器（与 [styleFor] 同一条规矩：最里层有规则命中的那个）；没有规则命中返回 null。
+     *
+     * 实时预览（versionCode 805）用它区分「围栏块里嵌的那段代码自己命中了规则」与「只蹭到外层 Markdown 规则」：
+     * 后者按正文画，不跟着 Markdown 的规则上色。
+     */
+    fun matchedSelector(scopes: EditorScopeStack): String? = hitFor(scopes)?.selector
+
+    private fun hitFor(scopes: EditorScopeStack): Hit? {
         var node: EditorScopeStack? = scopes
         while (node != null) {
             val names = node.names
             for (i in names.indices.reversed()) {
-                val rule = ruleFor(names[i])
-                if (rule !== none) return rule.style
+                val hit = byScope.getOrPut(names[i]) { best(names[i]) }
+                if (hit !== none) return hit
             }
             node = node.parent
         }
-        return none.style
+        return null
     }
 
     /**
@@ -137,10 +150,8 @@ internal class EditorTheme(val colors: EditorHighlightColors) {
         return out
     }
 
-    private fun ruleFor(scope: String): Rule = byScope.getOrPut(scope) { best(scope) }
-
     /** 这个作用域名上最具体的规则；一样具体时后写的赢。 */
-    private fun best(scope: String): Rule {
+    private fun best(scope: String): Hit {
         var found = none
         var foundSegments = 0
         for (rule in rules) {
@@ -148,7 +159,7 @@ internal class EditorTheme(val colors: EditorHighlightColors) {
                 if (!matches(scope, selector)) continue
                 val segments = selector.count { it == '.' } + 1
                 if (segments >= foundSegments) {
-                    found = rule
+                    found = Hit(rule, selector)
                     foundSegments = segments
                 }
             }

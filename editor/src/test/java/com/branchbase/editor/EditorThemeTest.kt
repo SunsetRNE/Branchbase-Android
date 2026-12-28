@@ -137,6 +137,19 @@ class EditorThemeTest {
     }
 
     @Test
+    fun `命中的选择器与样式是同一条规矩`() {
+        // 实时预览（805）靠它认「围栏块里的代码只蹭到了外层 Markdown 的规则」
+        assertEquals("keyword", theme.matchedSelector(scopes("source.c", "keyword.control.c")))
+        assertEquals("string.other.link", theme.matchedSelector(scopes("text.html.markdown", "string.other.link.title.markdown")))
+        assertEquals("markup.fenced_code", theme.matchedSelector(scopes("text.html.markdown", "markup.fenced_code.block.markdown")))
+        assertEquals("comment", theme.matchedSelector(scopes("text.html.markdown", "comment.frontmatter")))
+        // 里层没有规则命中的用外层；整摞都没有规则命中是 null
+        assertEquals("comment", theme.matchedSelector(scopes("source.c", "comment.block.c", "meta.block.c")))
+        assertNull(theme.matchedSelector(scopes("source.c", "meta.class.c")))
+        assertNull(theme.matchedSelector(scopes("text.html.markdown", "markup.table.markdown")))
+    }
+
+    @Test
     fun `相邻同样式的 token 并成一段`() {
         fun token(start: Int, end: Int, vararg names: String) = EditorToken(start, end, scopes(*names))
         val tokens = listOf(

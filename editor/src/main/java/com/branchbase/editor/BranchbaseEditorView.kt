@@ -20,7 +20,12 @@ import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.ReplacementSpan
+import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -146,6 +151,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+
+    /** 实时预览的行底纹（versionCode 805）：围栏块的底色、引用竖线与分隔线。 */
+    private val liveCodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val liveRulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val wrapArrowPath = Path()
 
     /** 折行箭头位置的缓存：拍号 → [拍头那枚的 x, 拍尾那枚的 x]（没有的那枚是 NaN）。文本或排版一变就清空。 */
@@ -291,7 +300,24 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 已挂上前景色 / 字形的行：行号 → 那一行的 span 与当时算出来的 token。 */
     private val highlightGroups = HashMap<Int, HighlightGroup>()
 
-    private class HighlightGroup(val tokens: List<EditorToken>, val theme: EditorTheme, val spans: List<Any>)
+    /**
+     * 一行已挂的 span：[tokens] / [theme] 没变、[live] 与 [revealed] 也没变时不用重挂。
+     * [decoration] 是实时预览给这一行画的底纹（没有就是 null）。
+     */
+    private class HighlightGroup(
+        val tokens: List<EditorToken>,
+        val theme: EditorTheme,
+        val live: Boolean,
+        val revealed: Boolean,
+        val spans: List<Any>,
+        val decoration: EditorLiveDecoration?,
+    )
+
+    /**
+     * 实时预览（versionCode 805）：Markdown 的标记收起来、按渲染后的样子显示。
+     * 只对 Markdown 语法生效；只加 span，**不改正文**。
+     */
+    private var livePreview = false
 
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
@@ -371,7 +397,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
         editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
-        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor() }
+        // 实时预览里光标所在的行要露出源码：光标一动，重挂新旧两行的 span（805）
+        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor(); if (livePreview) updateHighlightSpans() }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
         editText.onTabKey = ::applyTab
         editText.onEnterKey = ::applyEnter
@@ -398,6 +425,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         wrapArrowPaint.color = palette.wrapArrow
         wrapArrowPaint.strokeWidth = WRAP_ARROW_STROKE_DP.dp
         indentGuidePaint.color = palette.indentGuide
+        liveCodePaint.color = palette.indentGuide
+        liveRulePaint.color = palette.wrapArrow
         // 命中底色是烤进 span 里的：换了配色要把已挂的那些重挂一遍
         if (searchQuery.isNotEmpty()) {
             clearSearchSpans()
@@ -467,6 +496,23 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         session.theme = EditorTheme(colors)
         clearHighlightSpans()
         updateHighlightSpans()
+    }
+
+    /**
+     * 实时预览开关（versionCode 805）：[enabled] 为真时 Markdown 的标记收起来、按渲染后的样子显示。
+     *
+     * 只加 span、**不改正文**：标记原样留在文本里，光标所在的行整行露出源码。
+     * 开着的时候不画折行箭头、续拍缩进与当前行高亮 —— 那是代码编辑器的东西，预览态里不要。
+     * 切换时已挂的 span 全部重挂（同一份 token，换一套挂法）。
+     */
+    fun applyLivePreview(enabled: Boolean) {
+        if (livePreview == enabled) return
+        livePreview = enabled
+        applyWrapIndent()
+        clearHighlightSpans()
+        updateHighlightSpans()
+        editText.invalidate()
+        invalidate()
     }
 
     /**
@@ -1081,33 +1127,87 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             iterator.remove()
         }
         val ready = window.ready ?: return
+        // 实时预览只对 Markdown 语法有意义；光标所在的行与选区跨到的各行露出源码（805）
+        val live = livePreview && highlightLanguage == EditorLanguage.MARKDOWN
+        val length = text.length
+        val revealFirst = if (live) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
+        val revealLast = if (live) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
         for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
             val tokens = window.tokensOf(line) ?: continue
+            val revealed = live && line in revealFirst..revealLast
             val current = highlightGroups[line]
-            if (current != null && current.tokens === tokens && current.theme === session.theme) continue
+            if (current != null && current.tokens === tokens && current.theme === session.theme &&
+                current.live == live && current.revealed == revealed
+            ) {
+                continue
+            }
             if (current != null) current.spans.forEach { text.removeSpan(it) }
             val spans = ArrayList<Any>()
-            for (range in session.theme.styledRanges(tokens, window.startOf(line))) {
-                if (range.end > text.length) continue
-                val style = range.style
-                val first = spans.size
-                if (style.color != null) spans.add(ForegroundColorSpan(style.color))
-                if (style.bold || style.italic) {
-                    spans.add(
-                        StyleSpan(
-                            when {
-                                style.bold && style.italic -> Typeface.BOLD_ITALIC
-                                style.bold -> Typeface.BOLD
-                                else -> Typeface.ITALIC
-                            },
-                        ),
-                    )
+            val base = window.startOf(line)
+            val decoration = if (live) {
+                for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
+                    if (range.end > length) continue
+                    addLiveSpans(text, range, spans)
                 }
-                for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                EditorLivePreview.decoration(tokens, revealed)
+            } else {
+                for (range in session.theme.styledRanges(tokens, base)) {
+                    if (range.end > text.length) continue
+                    val style = range.style
+                    val first = spans.size
+                    if (style.color != null) spans.add(ForegroundColorSpan(style.color))
+                    if (style.bold || style.italic) {
+                        spans.add(
+                            StyleSpan(
+                                when {
+                                    style.bold && style.italic -> Typeface.BOLD_ITALIC
+                                    style.bold -> Typeface.BOLD
+                                    else -> Typeface.ITALIC
+                                },
+                            ),
+                        )
+                    }
+                    for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                null
             }
-            highlightGroups[line] = HighlightGroup(tokens, session.theme, spans)
+            highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
         }
     }
+
+    /** 实时预览的一段 → span（versionCode 805）：标记、颜色、字形、下划线、等宽、字号、行内代码底色。 */
+    private fun addLiveSpans(text: Spannable, range: EditorLiveRange, spans: ArrayList<Any>) {
+        val style = range.style
+        val first = spans.size
+        when (style.marker) {
+            EditorLiveMarker.HIDDEN -> spans.add(HiddenSpan())
+            EditorLiveMarker.BULLET -> spans.add(BulletSpan(palette.text))
+            EditorLiveMarker.QUOTE -> spans.add(QuoteMarkSpan(QUOTE_MARK_WIDTH_DP.dp.roundToInt()))
+            EditorLiveMarker.NONE -> Unit
+        }
+        if (style.color != null) spans.add(ForegroundColorSpan(style.color))
+        if (style.bold || style.italic) {
+            spans.add(
+                StyleSpan(
+                    when {
+                        style.bold && style.italic -> Typeface.BOLD_ITALIC
+                        style.bold -> Typeface.BOLD
+                        else -> Typeface.ITALIC
+                    },
+                ),
+            )
+        }
+        if (style.strike) spans.add(StrikethroughSpan())
+        if (style.underline) spans.add(UnderlineSpan())
+        if (style.monospace) spans.add(monospaceSpan())
+        if (style.sizeScale != 1f) spans.add(RelativeSizeSpan(style.sizeScale))
+        if (style.codeBackground) spans.add(BackgroundColorSpan(palette.indentGuide))
+        for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun monospaceSpan(): TypefaceSpan =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) TypefaceSpan(Typeface.MONOSPACE) else TypefaceSpan("monospace")
 
     /** 摘掉全部语法颜色。 */
     private fun clearHighlightSpans() {
@@ -1316,8 +1416,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         editText.computeScroll()
         val layout = editText.layout ?: return
         val text = editText.text ?: return
-        // 当前行高亮画在最底下：行号与正文都压在它上面
-        drawCurrentLine(canvas, layout, text)
+        // 实时预览的行底纹画在最底下（805）：围栏块底色、引用竖线、分隔线，正文压在它上面
+        drawLiveDecorations(canvas, layout, text)
+        // 当前行高亮画在最底下：行号与正文都压在它上面（实时预览里不画）
+        if (!livePreview) drawCurrentLine(canvas, layout, text)
         // 参考线压在当前行高亮上面、正文下面
         if (indentGuides) drawIndentGuides(canvas, layout, text)
         if (!showLineNumbers || gutterWidth <= 0) return
@@ -1354,7 +1456,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 上一拍末尾紧跟着最后一枚字符，下一拍开头落在缩进里。
      */
     private fun drawWrapArrows(canvas: Canvas) {
-        if (!wrap) return
+        // 实时预览里不要折行箭头（805）
+        if (!wrap || livePreview) return
         val layout = editText.layout ?: return
         val text = editText.text ?: return
         val viewport = editText.height
@@ -1476,6 +1579,45 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
+     * 实时预览的行底纹（versionCode 805）：围栏块的底色、引用竖线、分隔线。
+     *
+     * 按「行号 → 底纹」那张表画（表在挂 span 时按 token 填，滚出附近的行已经摘掉），不逐拍去问分词结果。
+     * 一个逻辑行折成好几拍时整段铺满；坐标按「排版坐标 − scrollY」算，与行号栏同一套。
+     */
+    private fun drawLiveDecorations(canvas: Canvas, layout: Layout, text: CharSequence) {
+        if (!livePreview || highlightGroups.isEmpty()) return
+        val session = highlightSession ?: return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        val left = (editText.paddingLeft - horizontalScroller.scrollX).toFloat()
+        for ((line, group) in highlightGroups) {
+            val decoration = group.decoration ?: continue
+            val start = session.startOfOrNull(line)
+            if (start < 0 || start > text.length) continue
+            val firstRow = layout.getLineForOffset(start)
+            var lastRow = firstRow
+            while (lastRow < layout.lineCount - 1 && !EditorLines.startsLogicalLine(text, layout.getLineStart(lastRow + 1))) lastRow++
+            val top = (layout.getLineTop(firstRow) - scrollY).toFloat()
+            val bottom = (layout.getLineBottom(lastRow) - scrollY).toFloat()
+            if (bottom < 0 || top > viewport) continue
+            when (decoration.kind) {
+                EditorLiveLineKind.CODE_BLOCK -> canvas.drawRect(left, top, width.toFloat(), bottom, liveCodePaint)
+                EditorLiveLineKind.QUOTE -> {
+                    // 竖线画在引用标记让出来的那段位置里（排版可能比正文旧：偏移夹在正文长度之内）
+                    val marker = (start + decoration.marker).coerceIn(start, min(text.length, layout.getLineEnd(firstRow)))
+                    val x = left + layout.getPrimaryHorizontal(marker) + QUOTE_BAR_INSET_DP.dp
+                    canvas.drawRect(x, top, x + QUOTE_BAR_WIDTH_DP.dp, bottom, liveRulePaint)
+                }
+                EditorLiveLineKind.RULE -> {
+                    val y = (top + bottom) / 2f
+                    canvas.drawRect(left, y - RULE_THICKNESS_DP.dp / 2f, width.toFloat(), y + RULE_THICKNESS_DP.dp / 2f, liveRulePaint)
+                }
+            }
+        }
+    }
+
+    /**
      * 当前行高亮（versionCode 730）：光标所在的逻辑行铺一条浅黄，**从行号栏左缘到编辑器右缘**。
      *
      * - 只读态没有光标，不画；有选区时也不画（选区自己已经有底色）。
@@ -1562,7 +1704,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val editable = editText.text ?: return
         indentSpan?.let { editable.removeSpan(it) }
         indentSpan = null
-        if (!wrap) return
+        // 实时预览里不要续拍缩进（805）：那是给折行箭头让位置的
+        if (!wrap || livePreview) return
         // 空正文也挂：SPAN_INCLUSIVE_INCLUSIVE 的零长度 span，敲进去的头几个字就在它里面
         val span = WrapIndentSpan(WRAP_INDENT_DP.dp.roundToInt())
         editable.setSpan(span, 0, editable.length, Spannable.SPAN_INCLUSIVE_INCLUSIVE)
@@ -1595,9 +1738,73 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
     }
 
+    /** 收起来的标记（versionCode 805）：占位宽度 0、什么都不画。 */
+    private class HiddenSpan : ReplacementSpan() {
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = 0
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) = Unit
+    }
+
+    /** 无序列表的标记（versionCode 805）：画成一枚 `•`。 */
+    private class BulletSpan(private val color: Int) : ReplacementSpan() {
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+            paint.measureText(BULLET).roundToInt()
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            // 传进来的画笔是这一行共用的，不改它：另拷一份只改颜色
+            val bullet = TextPaint(paint)
+            bullet.color = color
+            canvas.drawText(BULLET, x, y.toFloat(), bullet)
+        }
+    }
+
+    /** 引用标记（versionCode 805）：不画，但留出一条竖线的位置（竖线由行底纹画）。 */
+    private class QuoteMarkSpan(private val width: Int) : ReplacementSpan() {
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = width
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) = Unit
+    }
+
     private val Float.dp: Float get() = this * resources.displayMetrics.density
 
     private companion object {
+        /** 实时预览（versionCode 805）：项目符号、引用标记让出的宽度、引用竖线、分隔线的粗细。 */
+        const val BULLET = "•"
+        const val QUOTE_MARK_WIDTH_DP = 12f
+        const val QUOTE_BAR_INSET_DP = 3f
+        const val QUOTE_BAR_WIDTH_DP = 3f
+        const val RULE_THICKNESS_DP = 1f
+
         // 正文字号（sp）与行距倍数在 [EditorTypography]（762 起设置页能改了）。
 
         /** 行号栏左侧留白（dp）。 */

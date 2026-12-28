@@ -238,6 +238,9 @@ internal class EditorHighlightSession(theme: EditorTheme) {
     /** 第 [line] 行的起始偏移。 */
     fun startOf(line: Int): Int = lineStarts[line]
 
+    /** 第 [line] 行的起始偏移；这一行还不存在（行号越界）返回 -1。 */
+    fun startOfOrNull(line: Int): Int = if (line in 0 until knownLines) lineStarts[line] else -1
+
     // ───────────────────── 内部 ─────────────────────
 
     /** 第 [line] 行之前那一行的行末状态；第 0 行是 null。 */
