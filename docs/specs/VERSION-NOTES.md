@@ -1245,6 +1245,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 477 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
    已知边界：这是视觉取舍 —— 网页端的行内代码是带圆角、上下留缝的小块，整行行高是「连成一片」的观感。用户觉得现状好就撤这一单（不占 versionCode，后面的单顺延）。
 
+101 **Markdown 编辑：表头灰带不再多出一行**（2026-12-29，versionCode 825）：
+   `versionCode` 824 → 825。
+   为什么：带表头的表格，灰带原先是「表头那一行 + 分隔行那一行的空灰带」两行 —— 分隔行只有占位宽度的 span，框架不给它减高（814 的真机探针量过），
+     只好让它接着表头那一格往下画（818 录屏 21 秒那张表：表头文字下面拖着一截空灰带；40 秒那张空表头的表：整条灰带没有字）。
+   改了什么：
+   - `BranchbaseEditorView`：加 `CollapsedLineSpan`（`LineHeightSpan` + `UpdateLayout`），把所在行的上下沿都钉在这一行的行顶，行高就是 0；
+     「接着表头往下画」的分隔行挂上它 —— 灰带只剩表头那一行，表头的下边框由这行零高度的分隔行落在表头的下沿上。
+   - 框架事实对着 AOSP `android16-release` 的 `StaticLayout.out` 核过：`chooseHeight` 之后 `above` / `below` / `top` / `bottom` 原样采用，
+     行距另按「(below − above) × (倍数 − 1) + 附加」算，编辑器设的附加值是 0；`LineHeightSpan.Standard(0)` 不行（按比例缩放，比例 0 时上下沿原样不动）。
+     `LineHeightSpan` 不是 `MetricAffectingSpan`，单挂它框架不重排，所以同时实现 `UpdateLayout`。
+   - 光标落在表头或分隔行那一行时照旧露出源码，露出源码的那一行不压高度；上面没有表头的分隔行照旧整行收起（不压高度）。
+   - 钉子：`EditorLivePreviewWiringTest` 加一条。
+   实测：`:editor` 478 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
+   已知边界：所有带表头的表格都会变，要用户点头。真机要看三种表：普通表、空表头表（`| | |`）、光标落在表头或分隔行那一行（露出源码）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6666,7 +6681,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：824 → 424）
+## 三、`versionCode` 流水（当前：825 → 424）
+
+- **825**：**Markdown 编辑：表头灰带不再多出一行** —— 「接着表头往下画」的分隔行挂一枚把行高压到 0 的 span，灰带只剩表头那一行，表头的下边框落在表头的下沿上；光标落在表头或分隔行那一行时照旧露出源码。**只 +1**：不动 `versionName`。见 §二 2.3.5 101。
 
 - **824**：**Markdown 编辑：行内代码的底色占满整行行高** —— 行内代码的底色从框架的 `BackgroundColorSpan`（只画基线上下那一截、每行留缝）换成自定义的行背景 span，从行顶画到行底，相邻两行连成一片。**只 +1**：不动 `versionName`。见 §二 2.3.5 100。
 

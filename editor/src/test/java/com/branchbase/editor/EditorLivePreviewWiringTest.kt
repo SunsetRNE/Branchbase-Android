@@ -162,6 +162,26 @@ class EditorLivePreviewWiringTest {
     }
 
     @Test
+    fun `分隔行不占高度，表头灰带只剩表头那一行（825）`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue(
+            "接着表头往下画的分隔行挂一枚把行高压到 0 的 span",
+            view.contains("if (source.role == EditorLiveTableRole.DELIMITER && row.continuation) {") &&
+                view.contains("spans.add(CollapsedLineSpan())"),
+        )
+        assertTrue(
+            "上下沿都钉在这一行的行顶；带 UpdateLayout 标记，框架挂上它时才重排",
+            view.contains("private class CollapsedLineSpan : LineHeightSpan, UpdateLayout {") &&
+                Regex("""override fun chooseHeight\([\s\S]{0,300}?fm\.ascent = v[\s\S]{0,200}?fm\.bottom = v""").containsMatchIn(view),
+        )
+        assertTrue(
+            "光标落在表头或分隔行那一行时照旧露出源码，不压高度",
+            view.contains("if (row.continuation && isRevealed(line - 1)) return null") &&
+                view.contains("val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens)"),
+        )
+    }
+
+    @Test
     fun `打开文件时不露出光标所在的行，用户挪过光标之后才露（821）`() {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")

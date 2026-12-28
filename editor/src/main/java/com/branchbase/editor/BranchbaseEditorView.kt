@@ -24,12 +24,14 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.LineBackgroundSpan
+import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import android.text.style.UpdateLayout
 import android.util.SparseArray
 import android.util.TypedValue
 import android.view.Gravity
@@ -1350,8 +1352,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 列宽按整张表算：每列量「最宽的整格」与「最宽的一个词」两档，交给 [fitTableColumns] 分（819），
      * 格子里放不下就折行；对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token 与可用宽度没变就直接给缓存。
      *
-     * 分隔行自己占一整行的高度（框架不给只有零宽 span 的行减高），所以它接着表头那一格往下画，
-     * 表头那一行露出源码时它也跟着露出来。
+     * 分隔行不占高度（825：挂一枚把行高压到 0 的 [CollapsedLineSpan]），表头的下边框由它落在表头的下沿上；
+     * 表头那一行露出源码时它也跟着露出来（露出源码的那一行不压高度）。
      */
     private fun tableRowLayout(
         session: EditorHighlightSession,
@@ -1488,6 +1490,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val fits = source.start >= 0 && source.end <= text.length && source.end > source.start &&
             source.cells.all { it.spanStart >= source.start && it.spanEnd <= source.end && it.spanEnd > it.spanStart }
         if (!fits) return
+        if (source.role == EditorLiveTableRole.DELIMITER && row.continuation) {
+            // 分隔行不占高度（825）：表头灰带只剩表头那一行，下边框由这行零高度的分隔行落在表头的下沿上。
+            spans.add(CollapsedLineSpan())
+            text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         if (source.role == EditorLiveTableRole.DELIMITER && !row.continuation) {
             spans.add(HiddenSpan())
             text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1601,8 +1608,28 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     }
 
     /**
+     * 把这一行的行高压到 0（versionCode 825）：分隔行不占高度，表头灰带只剩表头那一行。
+     *
+     * `LineHeightSpan.chooseHeight` 里把上下沿都钉在这一行的行顶 —— 对着 AOSP `StaticLayout.out` 核过：
+     * `chooseHeight` 之后 `above` / `below` / `top` / `bottom` 四个值原样采用，行距另按「(below − above) × (倍数 − 1) + 附加」算，
+     * 编辑器设的附加值是 0，所以这一行的高度正好是 0。`LineHeightSpan.Standard(0)` 不行：它按比例缩放，比例是 0 时上下沿原样不动。
+     *
+     * 同时实现 `UpdateLayout`：框架只在挂上带这个标记的 span 时才重排；`LineHeightSpan` 不是 `MetricAffectingSpan`，单挂它不触发。
+     */
+    private class CollapsedLineSpan : LineHeightSpan, UpdateLayout {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, v: Int, fm: Paint.FontMetricsInt) {
+            fm.ascent = v
+            fm.top = v
+            fm.descent = v
+            fm.bottom = v
+        }
+    }
+
+    /**
      * 分隔行里的一格（versionCode 814）：接着上面表头那一格往下画 —— 铺表头的底色，
      * 只画左右两条竖线和这一行的下边框（表头的下边框就落在这里）。分隔行本身不显示文字。
+     *
+     * 825 起这一行自己的高度是 0，底色与竖线都画不出东西来，只剩落在表头下沿的那条下边框。
      */
     private class TableDelimiterSpan(
         private val width: Int,
