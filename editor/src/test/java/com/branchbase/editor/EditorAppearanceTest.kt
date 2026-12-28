@@ -44,8 +44,8 @@ class EditorAppearanceTest {
             Regex("wrap = wordWrap \\?: !code").containsMatchIn(text),
         )
         assertTrue(
-            "代码等宽、纯文本比例字体",
-            Regex("if \\(code\\) Typeface\\.MONOSPACE else Typeface\\.DEFAULT").containsMatchIn(text),
+            "代码等宽、纯文本比例字体（808：等宽按文件加载，不依赖系统的 monospace 家族）",
+            Regex("if \\(code\\) EditorTypefaces\\.monospace else Typeface\\.DEFAULT").containsMatchIn(text),
         )
     }
 

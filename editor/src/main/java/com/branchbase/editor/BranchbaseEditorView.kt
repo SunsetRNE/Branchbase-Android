@@ -23,7 +23,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
-import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.util.SparseArray
@@ -604,7 +603,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         showLineNumbers = EditorTypography.showLineNumbers(appearance, lineNumbers)
         this.wordWrap = wordWrap
         wrap = wordWrap ?: !code
-        editText.typeface = if (code) Typeface.MONOSPACE else Typeface.DEFAULT
+        editText.typeface = if (code) EditorTypefaces.monospace else Typeface.DEFAULT
         editText.setTextSize(TypedValue.COMPLEX_UNIT_SP, EditorTypography.textSizeSp(appearance, fontSize))
         // 行距用倍数而不是固定 dp：不同 ROM 的字体上下行高不同，倍数跟着字体走
         editText.setLineSpacing(0f, EditorTypography.lineSpacingMultiplier(appearance, lineSpacing))
@@ -1204,17 +1203,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                     val style = range.style
                     val first = spans.size
                     if (style.color != null) spans.add(ForegroundColorSpan(style.color))
-                    if (style.bold || style.italic) {
-                        spans.add(
-                            StyleSpan(
-                                when {
-                                    style.bold && style.italic -> Typeface.BOLD_ITALIC
-                                    style.bold -> Typeface.BOLD
-                                    else -> Typeface.ITALIC
-                                },
-                            ),
-                        )
-                    }
+                    if (style.bold || style.italic) spans.add(SyntheticStyleSpan(style.bold, style.italic))
                     for (i in first until spans.size) text.setSpan(spans[i], range.start, range.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 null
@@ -1234,17 +1223,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             EditorLiveMarker.NONE -> Unit
         }
         if (style.color != null) spans.add(ForegroundColorSpan(style.color))
-        if (style.bold || style.italic) {
-            spans.add(
-                StyleSpan(
-                    when {
-                        style.bold && style.italic -> Typeface.BOLD_ITALIC
-                        style.bold -> Typeface.BOLD
-                        else -> Typeface.ITALIC
-                    },
-                ),
-            )
-        }
+        if (style.bold || style.italic) spans.add(SyntheticStyleSpan(style.bold, style.italic))
         if (style.strike) spans.add(StrikethroughSpan())
         if (style.underline) spans.add(UnderlineSpan())
         if (style.monospace) spans.add(monospaceSpan())
@@ -1255,7 +1234,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     @Suppress("DEPRECATION")
     private fun monospaceSpan(): TypefaceSpan =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) TypefaceSpan(Typeface.MONOSPACE) else TypefaceSpan("monospace")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) TypefaceSpan(EditorTypefaces.monospace) else TypefaceSpan("monospace")
 
     /** 摘掉全部语法颜色。 */
     private fun clearHighlightSpans() {

@@ -1016,6 +1016,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 442 条单测全绿（`--max-workers=1`）。真机未验。
    已知边界：重摆按「手指在哪、光标就落在哪」，所以点在标题左缘时光标会落在 `#` 前面。
 
+84 **编辑器不再依赖系统字体引擎：等宽按文件加载、粗体斜体自己合成**（2026-12-28，versionCode 808）：
+   `versionCode` 807 → 808。
+   为什么：用户 2026-12-28 报「有的时候渲染会崩」，截图里实时预览的标题与 `**粗体**` 不粗、行内代码不是等宽。
+   查下来是系统字体被换成了 OPPO Serif：真机探针（临时装的只读诊断包，量完即卸）里 `Typeface.MONOSPACE`、`Typeface.SERIF` 与 `Typeface.DEFAULT`
+   量 `iiii` / `mmmm` / `W` 的宽度一模一样（64 / 212 / 66），`Typeface.create("monospace", …)` 与 `Typeface.create(tf, 400, false)` 拿到的也是这一套；
+   `StyleSpan(BOLD)` 在系统字体上不加粗（`Typeface.create(tf, BOLD)` 返回的还是常规字面、样式位却已经标成粗体，框架因此不再补假粗体）。
+   改了什么：
+   - `:editor` 新增 `EditorTypefaces.kt`：等宽按文件加载 AOSP 的 `/system/fonts/DroidSansMono.ttf`（同一次探针：152 / 152 / 38），
+     文件不在时回落 `Typeface.create("monospace", …)`；`SyntheticStyleSpan` 自己打开画笔的假粗体 / 倾斜（探针里系统字体上确实加粗）。
+   - `BranchbaseEditorView`：代码排版与行内代码的等宽都换成按文件加载的那一套；代码排版与实时预览两处的 `StyleSpan` 换成 `SyntheticStyleSpan`。
+   - 钉子：`EditorAppearanceTest` 一处钉子跟着改；新增 `EditorTypefacesTest`（2 条，源码级）。
+   实测：`:editor` 444 条单测全绿（`--max-workers=1`）。真机未验。
+   已知边界：假粗体不改字宽，只换字形；按文件加载的等宽字体没有 CJK 字面，中文按系统回落字体画；
+     等宽字体文件路径写的是 AOSP 的 `/system/fonts/DroidSansMono.ttf`，没有这个文件的机器回落按家族名创建（与改动前一致）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6437,7 +6452,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：807 → 424）
+## 三、`versionCode` 流水（当前：808 → 424）
+
+- **808**：**编辑器不再依赖系统字体引擎** —— 等宽按文件加载 `/system/fonts/DroidSansMono.ttf`（系统字体被换成 OPPO Serif 之后 `Typeface.MONOSPACE` 与默认字体是同一套），粗体斜体改用自己合成的 `SyntheticStyleSpan`（`StyleSpan` 在系统字体上不加粗）。**只 +1**：不动 `versionName`。见 §二 2.3.5 84。
 
 - **807**：**实时预览的点按手感** —— `CodeEditText` 覆写 `onFocusChanged`（框架拿回焦点时摆回光标的那一下不算用户挪的），点按抬手后带着手指位置再报一次；`BranchbaseEditorView` 把露出源码挪到下一条消息里做，点按时露完源码按手指位置重摆光标。**只 +1**：不动 `versionName`。见 §二 2.3.5 83。
 
