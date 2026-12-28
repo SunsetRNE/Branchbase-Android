@@ -48,9 +48,25 @@ class EditorLivePreviewWiringTest {
         assertTrue("选区终点所在的行", apply.contains("session.lineAt(editText.selectionEnd.coerceIn(0, length))"))
         assertTrue("露出源码的段要重挂", apply.contains("current.live == live && current.revealed == revealed"))
         assertTrue(
-            "光标一动就重挂新旧两行",
-            Regex("""onCaretMoved = \{[\s\S]{0,200}?if \(livePreview\) updateHighlightSpans\(\) \}""").containsMatchIn(view),
+            "光标一动就重挂新旧两行；框架在刚拿回焦点时摆回光标的那一下不算（807）",
+            Regex("""onCaretMoved = \{ fromFocusGain ->[\s\S]{0,200}?if \(livePreview && !fromFocusGain\) scheduleLiveReveal\(\)""")
+                .containsMatchIn(view),
         )
+        val edit = source("CodeEditText.kt")
+        assertTrue("拿回焦点时摆回光标要认得出来", edit.contains("override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?)"))
+        assertTrue("选区变化时报给外层", edit.contains("onCaretMoved?.invoke(inFocusChange)"))
+        assertTrue("点按抬手后再报一次（带着手指的位置）", edit.contains("if (isTap) onCaretMoved?.invoke(false)"))
+    }
+
+    @Test
+    fun `点按落在收起标记的那一行：露出源码后按手指位置重摆光标`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue("挪到下一条消息里做，不在选区变化的回调里当场改排版", view.contains("private fun scheduleLiveReveal()"))
+        assertTrue("同一帧里只跑一次", view.contains("if (liveRevealScheduled) return"))
+        val rehit = view.substringAfter("private fun rehitTap() {").substringBefore("fun applyLivePreview(")
+        assertTrue("按手指的位置在新排版里取偏移", rehit.contains("editText.getOffsetForPosition(pendingTapX, pendingTapY)"))
+        assertTrue("只在点按（光标是单点）时做", rehit.contains("editText.selectionStart != editText.selectionEnd"))
+        assertTrue("重摆出来的位置与原来一样就不动", rehit.contains("offset != editText.selectionEnd"))
     }
 
     @Test

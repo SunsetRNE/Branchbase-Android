@@ -1,6 +1,7 @@
 package com.branchbase.editor
 
 import android.content.Context
+import android.graphics.Rect
 import android.text.Spannable
 import android.text.Spanned
 import android.text.method.ArrowKeyMovementMethod
@@ -35,6 +36,9 @@ import kotlin.math.max
  *    上锁的拖动不走那个分支（[DragAwareMovementMethod]，versionCode 777）。
  * 8. **滚离光标之后不跟着光标回去**：框架在预绘制 / 布局里会把视口外的光标滚进视口；手指拖动上锁之后
  *    这条路关掉，光标或文本一变再打开（[caretFollowOpen]，versionCode 779）。
+ * 9. **点按落在哪（versionCode 807）**：实时预览里光标所在的行要露出源码，点按那一下要按手指的位置落光标 ——
+ *    框架在「刚拿回焦点」时把光标摆回原处的那一下不算用户挪的光标（[onCaretMoved] 的参数），
+ *    抬手后再报一次并带上手指的位置（[tapX] / [tapY]）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -46,8 +50,13 @@ internal class CodeEditText(context: Context) : EditText(context) {
     /** 重新布局了（尺寸 / 内边距 / 字体变了）：外层据此作废按排版算出来的缓存（行号续数、折行箭头位置）。 */
     var onLayoutChanged: (() -> Unit)? = null
 
-    /** 光标移动了：外层据此把横向滚动条带到光标处（不换行排版用）。 */
-    var onCaretMoved: (() -> Unit)? = null
+    /**
+     * 光标移动了：外层据此把横向滚动条带到光标处（不换行排版用）。
+     *
+     * 参数为真 = 这次是框架在「刚拿回焦点」时把光标摆回原处（不是用户挪的）：实时预览那一下不跟着露出源码，
+     * 否则点一下别处，上一行会先闪一下源码（versionCode 807）。
+     */
+    var onCaretMoved: ((Boolean) -> Unit)? = null
 
     /** Tab 键（true = 按着 Shift）：实体键盘或输入法发来的都行。外层据此加 / 减一档缩进。 */
     var onTabKey: ((Boolean) -> Unit)? = null
@@ -118,6 +127,19 @@ internal class CodeEditText(context: Context) : EditText(context) {
     /** 正在把光标摆回上锁时的位置：这次选区变化是输入框自己做的，不算「光标动了」。 */
     private var restoringLockedSelection = false
 
+    /** 正在 [onFocusChanged] 里：这段时间的选区变化是框架把光标摆回原处（versionCode 807）。 */
+    private var inFocusChange = false
+
+    /** 这一下抬手是不是点按（没上锁的拖动）：只在框架收尾前后为真，外层据此按手指位置重摆光标（807）。 */
+    internal var tapActive: Boolean = false
+        private set
+
+    /** 点按抬手时手指在输入框里的位置（[tapActive] 为真时有效）。 */
+    internal var tapX: Float = 0f
+        private set
+    internal var tapY: Float = 0f
+        private set
+
     init {
         // 抬手那一下由它决定要不要走框架「把光标挪到视口里」的分支（versionCode 777）
         setMovementMethod(DragAwareMovementMethod())
@@ -139,8 +161,21 @@ internal class CodeEditText(context: Context) : EditText(context) {
             probe.selection(selStart, selEnd, line, column, scrollY, Thread.currentThread().stackTrace)
         }
         updateBracketHighlight()
-        onCaretMoved?.invoke()
+        onCaretMoved?.invoke(inFocusChange)
         onContentInvalidated?.invoke()
+    }
+
+    /**
+     * 焦点变了（versionCode 807）：框架会把光标摆回失去焦点前的位置 —— 那一下选区变化要认得出来，
+     * 实时预览不跟着它露出源码（点一下别处时，上一行不该先闪一下）。
+     */
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        inFocusChange = true
+        try {
+            super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        } finally {
+            inFocusChange = false
+        }
     }
 
     /**
@@ -332,12 +367,18 @@ internal class CodeEditText(context: Context) : EditText(context) {
         val handled = when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> if (trackingTouch) dragScroll(event) else super.onTouchEvent(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // 点按（没上锁的拖动）：记下手指的位置，实时预览露出源码后按它把光标摆回手指下面（807）
+                val isTap = event.actionMasked == MotionEvent.ACTION_UP && !dragGuard.isLocked
+                tapX = event.x
+                tapY = event.y
+                tapActive = isTap
                 // 上锁过的拖动：框架的抬手分支会把光标挪到「视口里看得见的偏移」，先告诉 movement method 别走那一支（777）
                 suppressFrameworkCaretMove = dragGuard.isLocked
                 try {
                     super.onTouchEvent(event)
                 } finally {
                     suppressFrameworkCaretMove = false
+                    tapActive = false
                 }
                 val finish = dragGuard.onFinish(selectionStart, selectionEnd)
                 lockedGesture = false
@@ -350,6 +391,8 @@ internal class CodeEditText(context: Context) : EditText(context) {
                         restoringLockedSelection = false
                     }
                 }
+                // 点按：框架在抬手时已经摆过光标；这里带着手指的位置再报一次（光标没变时也报），实时预览据此重摆（807）
+                if (isTap) onCaretMoved?.invoke(false)
                 true
             }
             else -> super.onTouchEvent(event)

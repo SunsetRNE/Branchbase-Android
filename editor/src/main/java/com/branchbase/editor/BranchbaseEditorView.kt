@@ -319,6 +319,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      */
     private var livePreview = false
 
+    /** 已经排了一条「露出光标所在的行」（还没跑）：同一帧里光标动几次只跑一次（807）。 */
+    private var liveRevealScheduled = false
+
+    /** 这一下点按要不要按手指位置重摆光标，以及手指的位置（807）。 */
+    private var pendingTap = false
+    private var pendingTapX = 0f
+    private var pendingTapY = 0f
+
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
         val start: Int,
@@ -397,8 +405,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
         editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); invalidate() }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
-        // 实时预览里光标所在的行要露出源码：光标一动，重挂新旧两行的 span（805）
-        editText.onCaretMoved = { scheduleFlush(); ensureCaretVisible(); publishCursor(); if (livePreview) updateHighlightSpans() }
+        // 实时预览里光标所在的行要露出源码：光标一动，重挂新旧两行的 span（805）。
+        // 框架在「刚拿回焦点」时把光标摆回原处的那一下不算（807）：点一下别处，上一行不该先闪一下源码。
+        editText.onCaretMoved = { fromFocusGain ->
+            scheduleFlush(); ensureCaretVisible(); publishCursor()
+            if (livePreview && !fromFocusGain) scheduleLiveReveal()
+        }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
         editText.onTabKey = ::applyTab
         editText.onEnterKey = ::applyEnter
@@ -496,6 +508,42 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         session.theme = EditorTheme(colors)
         clearHighlightSpans()
         updateHighlightSpans()
+    }
+
+    /**
+     * 光标动了，实时预览要露出光标所在的行（versionCode 805；807 起挪到下一条消息里做）。
+     *
+     * 不在选区变化的回调里当场改 span：那是框架处理触摸 / 输入法的时候，当场改排版有风险；晚一帧做没有可见差别。
+     * 点按的那一下带着手指的位置（[pendingTapX] / [pendingTapY]），露完源码按它把光标摆回手指下面。
+     */
+    private fun scheduleLiveReveal() {
+        if (editText.tapActive) {
+            pendingTap = true
+            pendingTapX = editText.tapX
+            pendingTapY = editText.tapY
+        }
+        if (liveRevealScheduled) return
+        liveRevealScheduled = true
+        post {
+            liveRevealScheduled = false
+            if (released || !livePreview) return@post
+            updateHighlightSpans()
+            rehitTap()
+        }
+    }
+
+    /**
+     * 点按落在收起标记的那一行（versionCode 807）：露出源码后正文会挪位置（标记符露出来了），
+     * 框架按「收起时的排版」算出来的光标会偏到右边；这里按手指的位置在新排版里重摆一次。
+     *
+     * 只在点按（光标是 collapsed 的）时做：拖选区手柄、长按选词之后光标不是单点，不能按手指位置重摆。
+     */
+    private fun rehitTap() {
+        if (!pendingTap) return
+        pendingTap = false
+        if (!editText.isFocused || editText.selectionStart != editText.selectionEnd) return
+        val offset = editText.getOffsetForPosition(pendingTapX, pendingTapY)
+        if (offset >= 0 && offset != editText.selectionEnd) editText.setSelection(offset)
     }
 
     /**
