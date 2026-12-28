@@ -141,6 +141,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var wordWrap: Boolean? = null
     private var gutterWidth = 0
     private var gutterRight = 0
+    /** 已经落到输入框上的左内边距（811：有行号栏时就是行号栏的宽度，没有时是正文留的边）。 */
+    private var edgeLeft = 0
     private var indentSpan: WrapIndentSpan? = null
     private var suppressUserChange = false
     /** 已释放：后台分词线程也读它（versionCode 780），所以要跨线程可见。 */
@@ -1728,21 +1730,29 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         applyWrapIndent()
     }
 
-    /** 行号栏的宽度 = 左侧留白 + 位数 × 数字宽 + 与正文的间距；它就是 EditText 的左内边距。 */
+    /**
+     * 行号栏的宽度 = 左侧留白 + 位数 × 数字宽 + 与正文的间距；它就是 EditText 的左内边距。
+     *
+     * 没有行号栏的排版（纯文本 / 实时预览）原先左右内边距都是 0，正文贴着屏幕边（811 真机截图：标题从屏幕最左缘开始）。
+     * 这类排版左右各留 [TEXT_EDGE_DP]；换行档右侧仍留拍尾那枚箭头的位置。
+     */
     private fun updateGutterWidth() {
         val text = editText.text
-        val width = if (showLineNumbers && text != null) {
+        val gutter = if (showLineNumbers && text != null) {
             val digits = EditorLines.digitsFor(EditorLines.lineCount(text))
             (GUTTER_MARGIN_DP.dp + digits * gutterPaint.measureText("0") + GUTTER_GAP_DP.dp).roundToInt()
         } else {
             0
         }
+        val edge = TEXT_EDGE_DP.dp.roundToInt()
+        val left = if (gutter > 0) gutter else edge
         // 换行档右侧留出拍尾那枚箭头的位置
-        val right = if (wrap) WRAP_END_RESERVE_DP.dp.roundToInt() else 0
-        if (width == gutterWidth && right == gutterRight) return
-        gutterWidth = width
+        val right = if (wrap) WRAP_END_RESERVE_DP.dp.roundToInt() else if (gutter > 0) 0 else edge
+        if (gutter == gutterWidth && left == edgeLeft && right == gutterRight) return
+        gutterWidth = gutter
+        edgeLeft = left
         gutterRight = right
-        editText.setPadding(width, 0, right, 0)
+        editText.setPadding(left, 0, right, 0)
         invalidate()
     }
 
@@ -1864,6 +1874,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         /** 行号与正文之间的间距（dp）。 */
         const val GUTTER_GAP_DP = 8f
+
+        /** 没有行号栏的排版（纯文本 / 实时预览）左右各留的边（dp），versionCode 811。 */
+        const val TEXT_EDGE_DP = 16f
 
         /** 缩进参考线的线宽（dp）与上下各让出的距离（dp），versionCode 763。 */
         const val INDENT_GUIDE_STROKE_DP = 1f

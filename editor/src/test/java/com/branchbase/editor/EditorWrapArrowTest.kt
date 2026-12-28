@@ -56,7 +56,7 @@ class EditorWrapArrowTest {
         )
         assertTrue(
             "换行档右侧留出拍尾箭头的位置",
-            text.contains("val right = if (wrap) WRAP_END_RESERVE_DP.dp.roundToInt() else 0"),
+            text.contains("val right = if (wrap) WRAP_END_RESERVE_DP.dp.roundToInt() else if (gutter > 0) 0 else edge"),
         )
     }
 

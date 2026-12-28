@@ -1058,6 +1058,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:app` 1985 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
    已知边界：只改了不带字体家族的显式样式；带 `fontFamily` 的等宽输入框仍然用系统等宽家族（与 `:editor` 的按文件加载无关）。
 
+87 **没有行号栏的排版正文不再贴屏幕边：纯文本与实时预览左右各留 16dp**（2026-12-28，versionCode 811）：
+   `versionCode` 810 → 811。
+   为什么：行号栏的宽度就是输入框的左内边距；纯文本与实时预览排版没有行号栏，左右内边距原先都是 0。
+   用户 2026-12-28 的截图里实时预览的标题从屏幕最左缘开始，项目符号与光标手柄被屏幕边切掉一半。
+   改了什么：
+   - `BranchbaseEditorView.updateGutterWidth`：没有行号栏时左右各留 16dp（`TEXT_EDGE_DP`）；有行号栏时左内边距仍是行号栏的宽度、右内边距仍按换行档留箭头的位置。
+     行号栏自己的宽度单独记（`gutterWidth`），画行号的坐标不受影响。
+   - 钉子：`EditorAppearanceTest` 加一条；`EditorWrapArrowTest` 的右侧留白钉子跟着改。
+   实测：`:editor` 445 条单测全绿（`--max-workers=1`）。真机未验。
+   已知边界：实时预览的行底纹（围栏块底色、分隔线）从正文左缘开始画，不铺到屏幕边；折行后的续拍不缩进到列表文字下面（与改动前一致）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6479,7 +6490,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：810 → 424）
+## 三、`versionCode` 流水（当前：811 → 424）
+
+- **811**：**没有行号栏的排版正文不再贴屏幕边** —— 纯文本与实时预览左右各留 16dp（`TEXT_EDGE_DP`），有行号栏时左内边距仍是行号栏的宽度；`EditorAppearanceTest` 加一条、`EditorWrapArrowTest` 一处钉子跟着改。**只 +1**：不动 `versionName`。见 §二 2.3.5 87。
 
 - **810**：**显式 TextStyle 不再丢主题字体** —— 新增 `themedTextStyle(…)`（并到 `LocalTextStyle.current` 上），文件页副栏（798 换成裸 `TextStyle` 之后丢了文楷）与 26 处输入框都改成走它；带 `fontFamily` 的等宽输入框不动。**只 +1**：不动 `versionName`。见 §二 2.3.5 86。
 

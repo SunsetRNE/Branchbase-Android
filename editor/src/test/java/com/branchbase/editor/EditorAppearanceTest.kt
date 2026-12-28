@@ -104,5 +104,7 @@ class EditorAppearanceTest {
         val text = view()
         assertTrue("右对齐", text.contains("textAlign = Paint.Align.RIGHT"))
         assertTrue("左侧留白 8dp", text.contains("GUTTER_MARGIN_DP = 8f"))
+        // 811：没有行号栏的排版（纯文本 / 实时预览）正文不贴屏幕边
+        assertTrue("无行号栏时左右各留 16dp", text.contains("TEXT_EDGE_DP = 16f") && text.contains("val left = if (gutter > 0) gutter else edge"))
     }
 }
