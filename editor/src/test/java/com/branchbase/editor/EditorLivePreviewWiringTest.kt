@@ -49,7 +49,7 @@ class EditorLivePreviewWiringTest {
         assertTrue("露出源码的段要重挂", apply.contains("current.live == live && current.revealed == revealed"))
         assertTrue(
             "光标一动就重挂新旧两行；框架在刚拿回焦点时摆回光标的那一下不算（807）",
-            Regex("""onCaretMoved = \{ fromFocusGain ->[\s\S]{0,200}?if \(livePreview && !fromFocusGain\) scheduleLiveReveal\(\)""")
+            Regex("""onCaretMoved = \{ fromFocusGain ->[\s\S]{0,400}?if \(livePreview && !fromFocusGain\) scheduleLiveReveal\(\)""")
                 .containsMatchIn(view),
         )
         val edit = source("CodeEditText.kt")
@@ -133,6 +133,21 @@ class EditorLivePreviewWiringTest {
             "token 与正文对不上时这一行按源码显示，不挂半行的格子",
             view.contains("if (!fits) return"),
         )
+    }
+
+    @Test
+    fun `打开文件时不露出光标所在的行，用户挪过光标之后才露（821）`() {
+        val view = source("BranchbaseEditorView.kt")
+        val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
+        assertTrue(
+            "露出源码以「用户挪过光标」为前提",
+            apply.contains("if (live && caretReveals) session.lineAt(editText.selectionStart.coerceIn(0, length))"),
+        )
+        val caret = view.substringAfter("editText.onCaretMoved = { fromFocusGain ->").substringBefore("editText.onTabKey")
+        assertTrue("用户挪的光标才算（拿回焦点、整段回灌都不算）", caret.contains("if (!fromFocusGain && !settingText) caretReveals = true"))
+        val setText = view.substringAfter("fun setTextFromCaller(text: String) {").substringBefore("/** 释放：摘掉监听与回调")
+        assertTrue("整段回灌时复位", setText.contains("caretReveals = false"))
+        assertTrue("回灌里的选区变化不算用户挪的", setText.contains("settingText = true") && setText.contains("editText.setSelection(0)"))
     }
 
     @Test

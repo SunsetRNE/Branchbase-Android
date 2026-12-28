@@ -152,6 +152,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var edgeLeft = 0
     private var indentSpan: WrapIndentSpan? = null
     private var suppressUserChange = false
+
+    /** 用户真的挪过光标没有（821）：打开文件时先按渲染态显示，光标落到哪一行才露出那一行的源码。 */
+    private var caretReveals = false
+
+    /** 正在 [setTextFromCaller] 里换整段正文：这一下的选区变化不是用户挪的光标。 */
+    private var settingText = false
     /** 已释放：后台分词线程也读它（versionCode 780），所以要跨线程可见。 */
     @Volatile private var released = false
 
@@ -436,6 +442,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 框架在「刚拿回焦点」时把光标摆回原处的那一下不算（807）：点一下别处，上一行不该先闪一下源码。
         editText.onCaretMoved = { fromFocusGain ->
             scheduleFlush(); ensureCaretVisible(); publishCursor()
+            // 用户真的挪了光标（821）：此后光标所在的行才露出源码。打开文件时的那一下不算（整段回灌）
+            if (!fromFocusGain && !settingText) caretReveals = true
             if (livePreview && !fromFocusGain) scheduleLiveReveal()
         }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
@@ -693,15 +701,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     fun setTextFromCaller(text: String) {
         // 整段换过之后是新的一段正文：旧正文上的语法颜色先摘掉（监听里那次变化会把会话从第 0 行起重算）
         clearHighlightSpans()
+        // 新的一段正文：光标回到开头，「用户挪过光标」重新算（821）—— 头一行先按渲染态显示，不露 `#` 这样的标记
+        caretReveals = false
         suppressUserChange = true
+        settingText = true
         try {
             editText.setText(text)
+            editText.setSelection(0)
         } finally {
             suppressUserChange = false
+            settingText = false
         }
         // 整段换过之后是新的一段正文：换行档的续拍缩进要重新挂
         applyWrapIndent()
-        editText.setSelection(0)
         editText.scrollTo(0, 0)
         horizontalScroller.scrollTo(0, 0)
         // 旧文本的撤销历史对新文本没有意义
@@ -1262,8 +1274,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             // 实时预览只对 Markdown 语法有意义；光标所在的行与选区跨到的各行露出源码（805）
             val live = livePreview && highlightLanguage == EditorLanguage.MARKDOWN
             val length = text.length
-            val revealFirst = if (live) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
-            val revealLast = if (live) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
+            val revealFirst = if (live && caretReveals) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
+            val revealLast = if (live && caretReveals) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
             val isRevealed = { other: Int -> live && other in revealFirst..revealLast }
             for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
                 val tokens = window.tokensOf(line) ?: continue
