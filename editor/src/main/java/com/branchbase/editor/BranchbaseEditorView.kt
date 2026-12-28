@@ -22,6 +22,8 @@ import android.text.TextPaint
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.LeadingMarginSpan
+import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
@@ -1298,6 +1300,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                     }
                     null
                 }
+                if (decoration?.kind == EditorLiveLineKind.QUOTE) {
+                    // 引用行的悬挂缩进（818）：续拍跟标记后面的正文对齐、让开竖线。整条逻辑行挂，不含换行符
+                    val lineEnd = text.indexOf('\n', base).let { if (it < 0) text.length else it }
+                    if (lineEnd > base) {
+                        val indent = QuoteIndentSpan(QUOTE_MARK_WIDTH_DP.dp.roundToInt())
+                        spans.add(indent)
+                        text.setSpan(indent, base, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
                 highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
             }
         } finally {
@@ -2269,6 +2280,36 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             bottom: Int,
             paint: Paint,
         ) = Unit
+    }
+
+    /**
+     * 引用行的悬挂缩进（versionCode 818）：第一拍不缩（`> ` 标记自己占位），续拍缩进 [rest] 像素 ——
+     * 跟标记后面的正文对齐，也让开引用竖线。
+     *
+     * 继承 [MetricAffectingSpan] 是为了挂上 / 摘掉它时排版当场重排：框架只对「影响度量」的 span 重排，
+     * [LeadingMarginSpan] 自己不算（816 真机录屏：续拍从左内边距起排，压在竖线上）。
+     */
+    private class QuoteIndentSpan(private val rest: Int) : MetricAffectingSpan(), LeadingMarginSpan {
+        override fun getLeadingMargin(first: Boolean): Int = if (first) 0 else rest
+
+        override fun drawLeadingMargin(
+            canvas: Canvas,
+            paint: Paint,
+            x: Int,
+            dir: Int,
+            top: Int,
+            baseline: Int,
+            bottom: Int,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            first: Boolean,
+            layout: Layout,
+        ) = Unit
+
+        override fun updateDrawState(textPaint: TextPaint) = Unit
+
+        override fun updateMeasureState(textPaint: TextPaint) = Unit
     }
 
     private val Float.dp: Float get() = this * resources.displayMetrics.density
