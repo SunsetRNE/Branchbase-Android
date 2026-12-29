@@ -176,6 +176,10 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 清空行	Clear line	editor_op_clear_line
 替换行	Replace line	editor_op_replace_line
 切换注释	Toggle comment	editor_op_toggle_comment
+编辑工具菜单	自定义	editor_settings_tool_menu
+Edit tool menu	Customize	editor_tool_menu_customize
+ツールメニューを編集	カスタマイズ	editor_tool_menu_reset
+도구 메뉴 편집	사용자 지정	editor_tool_menu_condition_hint
 重复行	Duplicate line	editor_op_duplicate_line
 转为大写	Uppercase	editor_op_uppercase
 转为小写	Lowercase	editor_op_lowercase

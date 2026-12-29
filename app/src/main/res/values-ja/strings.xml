@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">行を空にする</string>
     <string name="editor_op_replace_line">行を置き換え</string>
     <string name="editor_op_toggle_comment">コメントの切り替え</string>
+    <string name="editor_settings_tool_menu">ツールメニューを編集</string>
+    <string name="editor_tool_menu_customize">カスタマイズ</string>
+    <string name="editor_tool_menu_reset">デフォルトに戻す</string>
+    <string name="editor_tool_menu_condition_hint">このメニューは、現在の構文ルールが機能をサポートしている場合にのみ表示されます</string>
     <string name="editor_op_duplicate_line">行を複製</string>
     <string name="editor_op_uppercase">大文字に変換</string>
     <string name="editor_op_lowercase">小文字に変換</string>

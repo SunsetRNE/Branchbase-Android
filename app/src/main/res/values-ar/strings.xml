@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">إفراغ السطر</string>
     <string name="editor_op_replace_line">استبدال السطر</string>
     <string name="editor_op_toggle_comment">تبديل التعليق</string>
+    <string name="editor_settings_tool_menu">تعديل قائمة الأدوات</string>
+    <string name="editor_tool_menu_customize">تخصيص</string>
+    <string name="editor_tool_menu_reset">استعادة الإعدادات الافتراضية</string>
+    <string name="editor_tool_menu_condition_hint">يظهر عنصر القائمة هذا فقط عندما تدعم قواعد بناء الجملة الحالية هذه الوظيفة</string>
     <string name="editor_op_duplicate_line">تكرار السطر</string>
     <string name="editor_op_uppercase">أحرف كبيرة</string>
     <string name="editor_op_lowercase">أحرف صغيرة</string>

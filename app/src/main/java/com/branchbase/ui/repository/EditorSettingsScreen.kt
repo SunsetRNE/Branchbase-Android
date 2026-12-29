@@ -72,6 +72,12 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
     // 只在调试包里有的那一段：点开后整页让给它，返回键回到这一页
     val debugSection = rememberDebugOnlyEditorSection()
     var debugPage by remember { mutableStateOf(false) }
+    // 「编辑工具菜单」页（836）：设置页里的入口进来，返回键先回这一页
+    var toolMenuPage by remember { mutableStateOf(false) }
+    if (toolMenuPage) {
+        EditorToolMenuScreen(onBack = { toolMenuPage = false })
+        return
+    }
     if (debugSection != null && debugPage) {
         debugSection.Page(onBack = { debugPage = false })
         return
@@ -163,6 +169,10 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         enabled = true,
                         divider = false,
                         onChange = { v -> EditorSettingsStore.update(context) { it.copy(symbolBar = v) } },
+                    )
+                    EditorLinkRow(
+                        name = stringResource(R.string.editor_settings_tool_menu),
+                        onClick = { toolMenuPage = true },
                     )
                 }
 
@@ -294,6 +304,30 @@ private fun EditorSliderRow(
                 steps = steps,
                 onValueChangeFinished = { onCommit(dragging) },
                 colors = SliderDefaults.colors(thumbColor = Primer.Blue500, activeTrackColor = Primer.Blue500),
+            )
+        }
+    }
+}
+
+/** 入口行（836）：名称 + 右箭头，点进去是子页；置灰时不可点。 */
+@Composable
+private fun EditorLinkRow(name: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        SettingsDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, fontSize = 15.sp, color = editorRowColor(enabled), modifier = Modifier.weight(1f))
+            Icon(
+                BranchbaseIcons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Primer.IconSecondary,
+                modifier = Modifier.size(20.dp),
             )
         }
     }

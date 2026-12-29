@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">Vaciar línea</string>
     <string name="editor_op_replace_line">Reemplazar línea</string>
     <string name="editor_op_toggle_comment">Alternar comentario</string>
+    <string name="editor_settings_tool_menu">Editar menú de herramientas</string>
+    <string name="editor_tool_menu_customize">Personalizar</string>
+    <string name="editor_tool_menu_reset">Restaurar valores predeterminados</string>
+    <string name="editor_tool_menu_condition_hint">Este elemento de menú solo es visible cuando las reglas de sintaxis actuales admiten la función</string>
     <string name="editor_op_duplicate_line">Duplicar línea</string>
     <string name="editor_op_uppercase">Mayúsculas</string>
     <string name="editor_op_lowercase">Minúsculas</string>

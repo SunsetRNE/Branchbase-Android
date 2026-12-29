@@ -436,6 +436,10 @@
     <string name="editor_op_clear_line">Clear line</string>
     <string name="editor_op_replace_line">Replace line</string>
     <string name="editor_op_toggle_comment">Toggle comment</string>
+    <string name="editor_settings_tool_menu">Edit tool menu</string>
+    <string name="editor_tool_menu_customize">Customize</string>
+    <string name="editor_tool_menu_reset">Restore defaults</string>
+    <string name="editor_tool_menu_condition_hint">This menu item is visible only when the current syntax rules support the function</string>
     <string name="editor_op_duplicate_line">Duplicate line</string>
     <string name="editor_op_uppercase">Uppercase</string>
     <string name="editor_op_lowercase">Lowercase</string>

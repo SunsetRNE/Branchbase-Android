@@ -453,6 +453,10 @@
     <string name="editor_op_clear_line">清空行</string>
     <string name="editor_op_replace_line">替换行</string>
     <string name="editor_op_toggle_comment">切换注释</string>
+    <string name="editor_settings_tool_menu">编辑工具菜单</string>
+    <string name="editor_tool_menu_customize">自定义</string>
+    <string name="editor_tool_menu_reset">恢复默认</string>
+    <string name="editor_tool_menu_condition_hint">该菜单需要在当前语法规则支持该功能时才可见</string>
     <string name="editor_op_duplicate_line">重复行</string>
     <string name="editor_op_uppercase">转为大写</string>
     <string name="editor_op_lowercase">转为小写</string>

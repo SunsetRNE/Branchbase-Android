@@ -1496,7 +1496,18 @@ fun FileViewerScreen(
                 // 「切换注释」是按语法条件出现的工具项（835）：这个语种没有注释语法（JSON）或认不出语种时不出现在弹窗里
                 val canToggleComment = commentLanguage != null && CommentToggle.supports(commentLanguage)
                 // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
-                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)
+                EditorToolMenu(
+                    onRun = { function ->
+                        when (function) {
+                            ToolMenuFunction.SEARCH -> searchOpen = true
+                            ToolMenuFunction.GO_TO_LINE -> showGoToLine = true
+                            else -> function.lineOp?.let { editorController.runLineOp(it) }
+                        }
+                    },
+                    onCustomize = { page = FilePage.ToolMenu },
+                    enabled = canAct && editable,
+                    commentSupported = canToggleComment,
+                )
                 Spacer(Modifier.width(14.dp))
                 // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                 Text(
@@ -1730,6 +1741,10 @@ fun FileViewerScreen(
             EditorSettingsScreen(onBack = { page = FilePage.None })
             return
         }
+        is FilePage.ToolMenu -> {
+            EditorToolMenuScreen(onBack = { page = FilePage.None })
+            return
+        }
         is FilePage.Sensitive -> {
             SensitiveWarningScreen(
                 hits = p.hits,
@@ -1920,6 +1935,9 @@ private sealed interface FilePage {
     data object None : FilePage
     /** 编辑器设置页（「更多」列表里的入口）。 */
     data object EditorSettings : FilePage
+
+    /** 「编辑工具菜单」页（工具弹窗里的「自定义」进来的；编辑器设置页里也有入口）。 */
+    data object ToolMenu : FilePage
     data class Sensitive(val hits: List<com.branchbase.ui.decision.SensitiveHit>) : FilePage
     /**
      * 提交页（「编辑 → 保存」进来的，提交信息在那一页填）。
@@ -2049,14 +2067,23 @@ internal fun putContentSha(json: String?): String? {
 }
 
 /**
- * 工具弹窗（versionCode 733）：顶栏铅笔图标弹出的菜单，列出 9 项行操作。
+ * 工具弹窗（versionCode 733；836 起按功能注册表现算）：顶栏铅笔图标弹出的菜单。
  *
- * 「自定义」那一项（固定垫底、打开「编辑工具菜单」页）是 M3 的事，这一批不出现。
- * 菜单项先只有文字，图标随 M3 的功能注册表一起补。
+ * 每次打开都现算：只画用户放上弹窗的（落盘在 [EditorToolMenuStore]），再过滤掉条件不满足的
+ * （条件项按语法能力出现 —— 切换注释要这个语种有注释语法）。「自定义」固定垫底、不参与开关 ——
+ * 否则用户会把自己锁在弹窗外面；它打开「编辑工具菜单」页。
  */
 @Composable
-private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true, showToggleComment: Boolean = false) {
+private fun EditorToolMenu(
+    onRun: (ToolMenuFunction) -> Unit,
+    onCustomize: () -> Unit,
+    enabled: Boolean = true,
+    commentSupported: Boolean = false,
+) {
     var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val revision = EditorToolMenuStore.revision
+    val onMenu = remember(revision) { EditorToolMenuStore.load(context) }
     Box {
         Icon(
             imageVector = BranchbaseIcons.Filled.Edit,
@@ -2065,36 +2092,30 @@ private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true, sho
             modifier = Modifier.size(22.dp).clickable(enabled = enabled) { open = true },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            val items = if (showToggleComment) EditorToolMenuItems + ToggleCommentItem else EditorToolMenuItems
-            items.forEach { (op, labelRes) ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(labelRes)) },
-                    onClick = {
-                        open = false
-                        onRun(op)
-                    },
-                )
-            }
+            ToolMenuFunction.entries
+                .filter { onMenu[it] == true }
+                .filter { !it.conditional || commentSupported }
+                .forEach { function ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(function.labelRes)) },
+                        leadingIcon = { Icon(function.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                        onClick = {
+                            open = false
+                            onRun(function)
+                        },
+                    )
+                }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.editor_tool_menu_customize)) },
+                leadingIcon = { Icon(BranchbaseIcons.Filled.Settings, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    open = false
+                    onCustomize()
+                },
+            )
         }
     }
 }
-
-/** 「切换注释」（835）：按语种条件出现，排在行操作之后。 */
-private val ToggleCommentItem: Pair<LineOp, Int> = LineOp.TOGGLE_COMMENT to R.string.editor_op_toggle_comment
-
-/** 工具弹窗里的条目：行操作 → 文案键。顺序对齐清单 §3.4。 */
-private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(
-    LineOp.COPY_LINE to R.string.editor_op_copy_line,
-    LineOp.CUT_LINE to R.string.editor_op_cut_line,
-    LineOp.DELETE_LINE to R.string.editor_op_delete_line,
-    LineOp.CLEAR_LINE to R.string.editor_op_clear_line,
-    LineOp.REPLACE_LINE to R.string.editor_op_replace_line,
-    LineOp.DUPLICATE_LINE to R.string.editor_op_duplicate_line,
-    LineOp.UPPERCASE to R.string.editor_op_uppercase,
-    LineOp.LOWERCASE to R.string.editor_op_lowercase,
-    LineOp.INDENT to R.string.editor_op_indent,
-    LineOp.OUTDENT to R.string.editor_op_outdent,
-)
 
 /**
  * 编辑态副栏（versionCode 731）：左侧文件名，右侧光标的「行」「列」、编码与自动换行开关。

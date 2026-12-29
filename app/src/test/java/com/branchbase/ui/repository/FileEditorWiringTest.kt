@@ -192,7 +192,7 @@ class FileEditorWiringTest {
         assertFalse("副栏底色还留着上下内边距", bar.contains("vertical = 4.dp"))
         assertTrue(
             "副栏必须排在工具顶栏之后（工具顶栏下面、编辑器上面）",
-            Regex("""FileViewerToolBar\([\s\S]{0,3200}?FileEditorStatusBar\(""").containsMatchIn(text),
+            Regex("""FileViewerToolBar\([\s\S]{0,4000}?FileEditorStatusBar\(""").containsMatchIn(text),
         )
     }
 
@@ -225,16 +225,18 @@ class FileEditorWiringTest {
     fun `编辑态顶栏的铅笔图标弹出工具弹窗`() {
         val text = source(viewerPath)
         listOf(
-            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)",
+            "onCustomize = { page = FilePage.ToolMenu }",
+            "enabled = canAct && editable,",
             "BranchbaseIcons.Filled.Edit",
             "DropdownMenu(expanded = open, onDismissRequest = { open = false })",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
-        // 9 项行操作一项不少（用户裁决：「替换行」留到 M3）
+        // 行操作一项不少（替换行 834 起也在；「切换注释」是条件项，见 FileEditorToggleCommentTest）：836 起都在功能注册表里
+        val registry = source("src/main/java/com/branchbase/ui/repository/EditorToolMenuStore.kt")
         listOf(
-            "COPY_LINE", "CUT_LINE", "DELETE_LINE", "CLEAR_LINE", "DUPLICATE_LINE",
+            "COPY_LINE", "CUT_LINE", "DELETE_LINE", "CLEAR_LINE", "REPLACE_LINE", "DUPLICATE_LINE",
             "UPPERCASE", "LOWERCASE", "INDENT", "OUTDENT",
         ).forEach { op ->
-            assertTrue("工具弹窗缺 $op", text.contains("LineOp.$op to R.string.editor_op_"))
+            assertTrue("工具弹窗缺 $op", registry.contains("$op -> LineOp.$op"))
         }
     }
 

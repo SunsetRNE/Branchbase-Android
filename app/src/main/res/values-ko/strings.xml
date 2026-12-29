@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">줄 비우기</string>
     <string name="editor_op_replace_line">줄 바꾸기</string>
     <string name="editor_op_toggle_comment">주석 전환</string>
+    <string name="editor_settings_tool_menu">도구 메뉴 편집</string>
+    <string name="editor_tool_menu_customize">사용자 지정</string>
+    <string name="editor_tool_menu_reset">기본값으로 복원</string>
+    <string name="editor_tool_menu_condition_hint">이 메뉴는 현재 구문 규칙이 해당 기능을 지원하는 경우에만 표시됩니다</string>
     <string name="editor_op_duplicate_line">줄 복제</string>
     <string name="editor_op_uppercase">대문자로 변환</string>
     <string name="editor_op_lowercase">소문자로 변환</string>

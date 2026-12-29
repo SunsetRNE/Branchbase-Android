@@ -121,7 +121,7 @@ class FileViewerDirectEditTest {
         // 加载中 / 出错时编辑器还没组合：让「保存」可点，提交上去的就是空文本
         assertTrue("可点与否看正文与草稿到没到位", text.contains("val canAct = ready && draftReady"))
         assertTrue("保存不可点", text.contains("Modifier.clickable(enabled = !submitting && canAct) { openCommitPage() }"))
-        assertTrue("工具弹窗不可点", text.contains("EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)"))
+        assertTrue("工具弹窗不可点", text.contains("onCustomize = { page = FilePage.ToolMenu }") && text.contains("enabled = canAct && editable,"))
     }
 
     @Test

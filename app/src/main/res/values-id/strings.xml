@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">Kosongkan baris</string>
     <string name="editor_op_replace_line">Ganti baris</string>
     <string name="editor_op_toggle_comment">Alihkan komentar</string>
+    <string name="editor_settings_tool_menu">Edit menu alat</string>
+    <string name="editor_tool_menu_customize">Sesuaikan</string>
+    <string name="editor_tool_menu_reset">Pulihkan ke bawaan</string>
+    <string name="editor_tool_menu_condition_hint">Item menu ini hanya terlihat jika aturan sintaks saat ini mendukung fungsi tersebut</string>
     <string name="editor_op_duplicate_line">Duplikat baris</string>
     <string name="editor_op_uppercase">Huruf besar</string>
     <string name="editor_op_lowercase">Huruf kecil</string>

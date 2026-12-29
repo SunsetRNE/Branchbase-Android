@@ -414,6 +414,10 @@
     <string name="editor_op_clear_line">Vider la ligne</string>
     <string name="editor_op_replace_line">Remplacer la ligne</string>
     <string name="editor_op_toggle_comment">Basculer le commentaire</string>
+    <string name="editor_settings_tool_menu">Modifier le menu d\'outils</string>
+    <string name="editor_tool_menu_customize">Personnaliser</string>
+    <string name="editor_tool_menu_reset">Rétablir les valeurs par défaut</string>
+    <string name="editor_tool_menu_condition_hint">Cet élément de menu n\'est visible que lorsque les règles de syntaxe actuelles prennent en charge la fonction</string>
     <string name="editor_op_duplicate_line">Dupliquer la ligne</string>
     <string name="editor_op_uppercase">Majuscules</string>
     <string name="editor_op_lowercase">Minuscules</string>

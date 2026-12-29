@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * 「替换行」（versionCode 834）在应用侧的接线钉子（源码级，套路同 [FileEditorReadOnlyModeTest]）。
  *
- * 工具弹窗里多一项「替换行」，排在「清空行」与「重复行」之间（清单 §3.4 的顺序）；只读模式下整个弹窗置灰（830 已钉）。
+ * 功能注册表里有「替换行」，排在「清空行」与「重复行」之间（清单 §3.4 的顺序）；只读模式下整个弹窗置灰（830 已钉）。
  */
 class FileEditorReplaceLineTest {
 
@@ -18,15 +18,15 @@ class FileEditorReplaceLineTest {
     }
 
     @Test
-    fun `工具弹窗里有替换行，排在清空行与重复行之间`() {
-        val view = code("src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt")
-        val items = view.substringAfter("private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(").substringBefore(")")
-        val clear = items.indexOf("LineOp.CLEAR_LINE to R.string.editor_op_clear_line")
-        val replace = items.indexOf("LineOp.REPLACE_LINE to R.string.editor_op_replace_line")
-        val duplicate = items.indexOf("LineOp.DUPLICATE_LINE to R.string.editor_op_duplicate_line")
+    fun `注册表里有替换行，排在清空行与重复行之间`() {
+        val store = code("src/main/java/com/branchbase/ui/repository/EditorToolMenuStore.kt")
+        val clear = store.indexOf("CLEAR_LINE(\"line.clear\"")
+        val replace = store.indexOf("REPLACE_LINE(\"line.replace\"")
+        val duplicate = store.indexOf("DUPLICATE_LINE(\"line.duplicate\"")
         assertTrue("有清空行", clear >= 0)
         assertTrue("替换行排在清空行之后", replace > clear)
         assertTrue("替换行排在重复行之前", duplicate > replace)
+        assertTrue("对应行操作", store.contains("REPLACE_LINE -> LineOp.REPLACE_LINE"))
     }
 
     @Test

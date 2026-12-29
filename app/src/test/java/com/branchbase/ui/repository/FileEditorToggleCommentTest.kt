@@ -1,14 +1,13 @@
 package com.branchbase.ui.repository
 
 import java.io.File
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * 「切换注释」（versionCode 835）在应用侧的接线钉子（源码级，套路同 [FileEditorReadOnlyModeTest]）。
  *
- * 工具弹窗里「切换注释」是按语法条件出现的工具项：文件匹配到的语种有注释语法才出现（JSON、认不出语种、「纯文本」时没有），
+ * 「切换注释」是按语法条件出现的工具项：文件匹配到的语种有注释语法才出现（JSON、认不出语种、「纯文本」时没有），
  * 排在行操作之后；设置页关掉这个语种的高亮不影响它。
  */
 class FileEditorToggleCommentTest {
@@ -20,24 +19,19 @@ class FileEditorToggleCommentTest {
     }
 
     private val view = code("src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt")
+    private val store = code("src/main/java/com/branchbase/ui/repository/EditorToolMenuStore.kt")
 
     @Test
-    fun `工具弹窗里切换注释按语种条件出现，排在行操作之后`() {
+    fun `切换注释是按语种条件出现的工具项，排在行操作之后`() {
         assertTrue(
-            "调用处",
-            view.contains("EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)"),
+            "注册表里标成条件项",
+            store.contains("TOGGLE_COMMENT(\"comment.toggle\", R.string.editor_op_toggle_comment, BranchbaseIcons.AutoMirrored.Filled.Comment, conditional = true)"),
         )
+        assertTrue("排在行操作之后", store.indexOf("OUTDENT(\"line.outdent\"") < store.indexOf("TOGGLE_COMMENT(\"comment.toggle\""))
+        assertTrue("对应行操作", store.contains("TOGGLE_COMMENT -> LineOp.TOGGLE_COMMENT"))
+        assertTrue("弹窗里按条件过滤", view.contains(".filter { !it.conditional || commentSupported }"))
         assertTrue("条件", view.contains("val canToggleComment = commentLanguage != null && CommentToggle.supports(commentLanguage)"))
-        val items = view.substringAfter("private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(").substringBefore(")")
-        assertFalse("行操作里没有它（它是条件项）", items.contains("LineOp.TOGGLE_COMMENT"))
-        assertTrue(
-            "条件项排在行操作之后",
-            view.contains("val items = if (showToggleComment) EditorToolMenuItems + ToggleCommentItem else EditorToolMenuItems"),
-        )
-        assertTrue(
-            "条目",
-            view.contains("private val ToggleCommentItem: Pair<LineOp, Int> = LineOp.TOGGLE_COMMENT to R.string.editor_op_toggle_comment"),
-        )
+        assertTrue("传给弹窗", view.contains("commentSupported = canToggleComment,"))
     }
 
     @Test
