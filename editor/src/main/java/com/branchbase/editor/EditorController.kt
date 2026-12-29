@@ -53,6 +53,14 @@ class EditorController internal constructor() {
     var searchInvalid by mutableStateOf(false)
         private set
 
+    /** 有没有可回退的位置（versionCode 831）：转到行、搜索跳走过才为 true。 */
+    var canGoBack by mutableStateOf(false)
+        private set
+
+    /** 有没有可前进的位置（versionCode 831）：回退过才为 true。 */
+    var canGoForward by mutableStateOf(false)
+        private set
+
     /** 撤销一步；没有可撤销的或编辑器没接上时什么都不做。 */
     fun undo() {
         view?.undo()
@@ -115,6 +123,16 @@ class EditorController internal constructor() {
     /** 把全部命中换成 [replacement]，返回换了几处；没有命中或只读态时是 0。 */
     fun replaceAll(replacement: String): Int = view?.replaceAll(replacement) ?: 0
 
+    /** 回到上一个位置（831）：转到行、搜索跳走之前的那里；没有可回退的或编辑器没接上时什么都不做。 */
+    fun goBack() {
+        view?.goBack()
+    }
+
+    /** 前往下一个位置（831）：回退之前的那里；没有可前进的或编辑器没接上时什么都不做。 */
+    fun goForward() {
+        view?.goForward()
+    }
+
     internal fun attach(view: BranchbaseEditorView) {
         this.view = view
         view.controller = this
@@ -122,6 +140,7 @@ class EditorController internal constructor() {
         view.publishCursor()
         view.publishLineCount()
         view.publishSearch()
+        view.publishJumpState()
     }
 
     internal fun detach(view: BranchbaseEditorView) {
@@ -133,6 +152,8 @@ class EditorController internal constructor() {
         matchCount = 0
         currentMatch = 0
         searchInvalid = false
+        canGoBack = false
+        canGoForward = false
     }
 
     internal fun publish(canUndo: Boolean, canRedo: Boolean) {
@@ -153,6 +174,11 @@ class EditorController internal constructor() {
         matchCount = count
         currentMatch = current
         searchInvalid = invalid
+    }
+
+    internal fun publishJump(canGoBack: Boolean, canGoForward: Boolean) {
+        this.canGoBack = canGoBack
+        this.canGoForward = canGoForward
     }
 }
 

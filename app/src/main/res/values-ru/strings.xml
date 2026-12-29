@@ -426,6 +426,8 @@
     <string name="editor_stats_lines">Строки</string>
     <string name="editor_go_to_line">Перейти к строке</string>
     <string name="editor_go_to_line_hint">Номер строки (1–%1$d)</string>
+    <string name="editor_position_back">Предыдущая позиция</string>
+    <string name="editor_position_forward">Следующая позиция</string>
     <string name="editor_search_no_result">Нет результатов</string>
     <string name="editor_search_invalid_regex">Некорректное регулярное выражение</string>
     <string name="editor_search_case_sensitive">Учитывать регистр</string>

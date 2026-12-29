@@ -1173,6 +1173,25 @@ fun FileViewerScreen(
                     icon = BranchbaseIcons.Filled.ArrowDownward,
                     enabled = !loading && error == null && draftReady,
                 ) { showGoToLine = true },
+                // 位置历史（831）：转到行、搜索跳走之后回退 / 前进；没有历史时置灰。
+                // 图标用上 / 下尖角：返回箭头只许出现在统一顶栏里（PageHeaderUnificationTest）
+                // 预览里跳的是源码位置：先切到代码段（同搜索）
+                FileViewerAction(
+                    labelRes = R.string.editor_position_back,
+                    icon = BranchbaseIcons.Filled.KeyboardArrowUp,
+                    enabled = !loading && error == null && draftReady && editorController.canGoBack,
+                ) {
+                    if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)
+                    editorController.goBack()
+                },
+                FileViewerAction(
+                    labelRes = R.string.editor_position_forward,
+                    icon = BranchbaseIcons.Filled.KeyboardArrowDown,
+                    enabled = !loading && error == null && draftReady && editorController.canGoForward,
+                ) {
+                    if (viewMode.group == FileViewGroup.PREVIEW) selectView(FileViewMode.CODE_EDIT)
+                    editorController.goForward()
+                },
                 FileViewerAction(
                     labelRes = R.string.action_search,
                     icon = BranchbaseIcons.Filled.Search,

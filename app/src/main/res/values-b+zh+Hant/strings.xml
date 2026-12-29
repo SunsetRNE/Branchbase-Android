@@ -426,6 +426,8 @@
     <string name="editor_stats_lines">總行數</string>
     <string name="editor_go_to_line">轉到指定行</string>
     <string name="editor_go_to_line_hint">行號（1–%1$d）</string>
+    <string name="editor_position_back">上一個位置</string>
+    <string name="editor_position_forward">下一個位置</string>
     <string name="editor_search_no_result">無結果</string>
     <string name="editor_search_invalid_regex">正則無效</string>
     <string name="editor_search_case_sensitive">區分大小寫</string>

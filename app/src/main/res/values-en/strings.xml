@@ -448,6 +448,8 @@
     <string name="editor_stats_lines">Lines</string>
     <string name="editor_go_to_line">Go to line</string>
     <string name="editor_go_to_line_hint">Line number (1–%1$d)</string>
+    <string name="editor_position_back">Previous position</string>
+    <string name="editor_position_forward">Next position</string>
     <string name="editor_search_no_result">No results</string>
     <string name="editor_search_invalid_regex">Invalid regex</string>
     <string name="editor_search_case_sensitive">Match case</string>

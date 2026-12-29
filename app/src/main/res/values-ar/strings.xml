@@ -426,6 +426,8 @@
     <string name="editor_stats_lines">عدد الأسطر</string>
     <string name="editor_go_to_line">الانتقال إلى سطر</string>
     <string name="editor_go_to_line_hint">رقم السطر (1–%1$d)</string>
+    <string name="editor_position_back">الموضع السابق</string>
+    <string name="editor_position_forward">الموضع التالي</string>
     <string name="editor_search_no_result">لا توجد نتائج</string>
     <string name="editor_search_invalid_regex">تعبير نمطي غير صالح</string>
     <string name="editor_search_case_sensitive">مطابقة حالة الأحرف</string>

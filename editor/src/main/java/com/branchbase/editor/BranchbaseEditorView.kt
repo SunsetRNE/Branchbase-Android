@@ -200,6 +200,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     // ── 撤销 / 重做（versionCode 729）──
     private val history = EditorHistory()
 
+    /** 位置历史（831）：转到行、搜索定位跳走之前的光标位置，供「上个位置 / 下个位置」用。 */
+    private val jumpHistory = EditorJumpHistory()
+
+    /** 正在按位置历史挪光标：这一下不算用户自己挪的（往前那一摞不清）。 */
+    private var navigatingHistory = false
+
     /** 正在把编辑栈里的记录写回文本（这时文本监听照常触发，但不能再记一条）。 */
     private var applyingHistory = false
 
@@ -398,6 +404,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             publishCursor()
             publishLineCount()
             onHighlightTextChanged(s)
+            // 正文变了：位置历史里记着的偏移跟着挪（831）
+            jumpHistory.shift(highlightChangeStart, highlightChangeRemoved, highlightChangeInserted)
             // 文本变了命中位置跟着变：重找一遍，但**不**动光标与滚动位置（用户可能正在别处打字）
             if (searchQuery.isNotEmpty()) rerunSearch(searchOrigin, select = false)
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
@@ -446,6 +454,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             scheduleFlush(); ensureCaretVisible(); publishCursor()
             // 用户真的挪了光标（821）：此后光标所在的行才露出源码。打开文件时的那一下不算（整段回灌）
             if (!fromFocusGain && !settingText) caretReveals = true
+            // 自己挪的光标（点按、打字）之后「下个位置」作废（831）；按位置历史挪的那一下不算
+            if (!fromFocusGain && !settingText && !navigatingHistory) jumpHistory.branch()
+            publishJumpState()
             if (livePreview && !fromFocusGain) scheduleLiveReveal()
         }
         // Tab / Shift+Tab 与回车（735）：实体键盘与输入法用 sendKeyEvent 发来的都走输入框的 onKeyDown
@@ -717,6 +728,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         clearHighlightSpans()
         // 新的一段正文：光标回到开头，「用户挪过光标」重新算（821）—— 头一行先按渲染态显示，不露 `#` 这样的标记
         caretReveals = false
+        // 新的一段正文：上一段的位置历史不带过来（831）
+        jumpHistory.clear()
         suppressUserChange = true
         settingText = true
         try {
@@ -726,6 +739,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             suppressUserChange = false
             settingText = false
         }
+        publishJumpState()
         // 整段换过之后是新的一段正文：换行档的续拍缩进要重新挂
         applyWrapIndent()
         editText.scrollTo(0, 0)
@@ -912,21 +926,22 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchQuery = query
         searchOptions = options
         if (!wasSearching) searchOrigin = editText.selectionEnd
-        rerunSearch(searchOrigin, select = true)
+        // 刚开始查找才算一次跳转（831）：之后每敲一个字重找一遍不再各记一笔
+        rerunSearch(searchOrigin, select = true, jump = !wasSearching)
     }
 
     /** 跳到下一处命中（光标往后最近的一处；到头绕回第一处）。没有命中时什么都不做。 */
     fun findNext() {
         if (searchMatches.isEmpty()) return
         searchCurrent = EditorSearch.indexAtOrAfter(searchMatches, editText.selectionEnd)
-        selectCurrentMatch()
+        selectCurrentMatch(jump = true)
     }
 
     /** 跳到上一处命中（光标往前最近的一处；到头绕回最后一处）。没有命中时什么都不做。 */
     fun findPrevious() {
         if (searchMatches.isEmpty()) return
         searchCurrent = EditorSearch.indexAtOrBefore(searchMatches, editText.selectionStart)
-        selectCurrentMatch()
+        selectCurrentMatch(jump = true)
     }
 
     /** 关掉查找：摘掉命中底色，句柄上的命中数归零。 */
@@ -1000,7 +1015,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * [select] 为 true 时把当前命中选中并滚进视口；文本变化引起的那次重找传 false ——
      * 用户可能正在别处打字，重找只更新高亮与计数，不抢光标。
      */
-    private fun rerunSearch(anchor: Int, select: Boolean) {
+    private fun rerunSearch(anchor: Int, select: Boolean, jump: Boolean = false) {
         val text = editText.text ?: return
         val pattern = EditorSearch.compile(searchQuery, searchOptions)
         searchInvalid = searchQuery.isNotEmpty() && pattern == null
@@ -1009,15 +1024,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         searchStale = false
         clearSearchSpans()
         if (select) {
-            selectCurrentMatch()
+            selectCurrentMatch(jump)
         } else {
             updateSearchSpans()
             publishSearch()
         }
     }
 
-    /** 把当前命中选中、滚进视口，并让它的底色换成「当前」那一档。 */
-    private fun selectCurrentMatch() {
+    /**
+     * 把当前命中选中、滚进视口，并让它的底色换成「当前」那一档。
+     *
+     * [jump] 为真时这是一次跳转（831）：跳走之前的光标位置记进位置历史。
+     */
+    private fun selectCurrentMatch(jump: Boolean = false) {
         if (searchCurrent < 0) {
             updateSearchSpans()
             publishSearch()
@@ -1029,6 +1048,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val start = EditorSearch.start(searchMatches, searchCurrent).coerceIn(0, text.length)
         val end = EditorSearch.end(searchMatches, searchCurrent).coerceIn(start, text.length)
         searchOrigin = start
+        if (jump) recordJump(start)
         editText.stopFling()
         editText.setSelection(start, end)
         revealRow(layout.getLineForOffset(start))
@@ -1784,11 +1804,52 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val layout = editText.layout ?: return false
         val target = line.coerceIn(1, EditorLines.lineCount(text))
         val offset = EditorLines.offsetOfLine(text, target - 1)
+        recordJump(offset)
         editText.stopFling()
         editText.setSelection(offset)
         revealRow(layout.getLineForOffset(offset))
         ensureCaretVisible()
         return true
+    }
+
+    /** 跳走之前记一笔（831）：[to] 是跳过去之后的光标位置，与当前位置相同就不记。 */
+    private fun recordJump(to: Int) {
+        val from = editText.selectionStart
+        if (from == to) return
+        jumpHistory.record(from)
+        publishJumpState()
+    }
+
+    /** 回到上一个位置（831）：没有可回退的什么都不做。 */
+    fun goBack() = navigateHistory(back = true)
+
+    /** 前往下一个位置（831）：没有可前进的什么都不做。 */
+    fun goForward() = navigateHistory(back = false)
+
+    private fun navigateHistory(back: Boolean) {
+        val text = editText.text ?: return
+        val layout = editText.layout ?: return
+        val current = editText.selectionStart.coerceIn(0, text.length)
+        val target = (if (back) jumpHistory.back(current) else jumpHistory.forward(current)) ?: run {
+            publishJumpState()
+            return
+        }
+        val offset = target.coerceIn(0, text.length)
+        editText.stopFling()
+        navigatingHistory = true
+        try {
+            editText.setSelection(offset)
+        } finally {
+            navigatingHistory = false
+        }
+        revealRow(layout.getLineForOffset(offset))
+        ensureCaretVisible()
+        publishJumpState()
+    }
+
+    /** 把「有没有可回退 / 可前进的位置」告诉句柄（「更多」列表里那两项据此置灰）。 */
+    internal fun publishJumpState() {
+        controller?.publishJump(jumpHistory.canGoBack, jumpHistory.canGoForward)
     }
 
     /**

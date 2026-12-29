@@ -426,6 +426,8 @@
     <string name="editor_stats_lines">줄 수</string>
     <string name="editor_go_to_line">지정 줄로 이동</string>
     <string name="editor_go_to_line_hint">줄 번호(1–%1$d)</string>
+    <string name="editor_position_back">이전 위치</string>
+    <string name="editor_position_forward">다음 위치</string>
     <string name="editor_search_no_result">결과 없음</string>
     <string name="editor_search_invalid_regex">잘못된 정규식</string>
     <string name="editor_search_case_sensitive">대소문자 구분</string>

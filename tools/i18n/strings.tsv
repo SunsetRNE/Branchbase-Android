@@ -188,6 +188,8 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 总行数	Lines	editor_stats_lines
 转到指定行	Go to line	editor_go_to_line
 行号（1–%1$d）	Line number (1–%1$d)	editor_go_to_line_hint
+上个位置	Previous position	editor_position_back
+下个位置	Next position	editor_position_forward
 无结果	No results	editor_search_no_result
 正则无效	Invalid regex	editor_search_invalid_regex
 区分大小写	Match case	editor_search_case_sensitive

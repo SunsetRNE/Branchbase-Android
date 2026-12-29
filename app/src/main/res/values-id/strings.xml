@@ -426,6 +426,8 @@
     <string name="editor_stats_lines">Baris</string>
     <string name="editor_go_to_line">Ke baris</string>
     <string name="editor_go_to_line_hint">Nomor baris (1–%1$d)</string>
+    <string name="editor_position_back">Posisi sebelumnya</string>
+    <string name="editor_position_forward">Posisi berikutnya</string>
     <string name="editor_search_no_result">Tidak ada hasil</string>
     <string name="editor_search_invalid_regex">Regex tidak valid</string>
     <string name="editor_search_case_sensitive">Bedakan huruf besar-kecil</string>
