@@ -1120,7 +1120,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         for ((line, group) in highlightGroups) {
             val target = if (line >= changedLine) line + delta else line
             val previous = moved.put(target, group)
-            if (previous != null) previous.spans.forEach { text.removeSpan(it) }
+            if (previous != null) {
+                if (previous.spans.any { it.affectsLineHeight() }) invalidateTextRenderCache()
+                previous.spans.forEach { text.removeSpan(it) }
+            }
         }
         highlightGroups.clear()
         highlightGroups.putAll(moved)
@@ -1265,11 +1268,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         anchor: Int,
     ) {
         val topBefore = editText.layout?.let { anchorTop(it, anchor) }
+        // 这一趟有没有挂 / 摘过会改行高的样式（828）：有的话收尾时要把文字的绘制缓存作废，不然文字块还画在旧位置
+        var heightTouched = false
         try {
             val iterator = highlightGroups.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
                 if (entry.key in nearFirst..nearLast) continue
+                if (!heightTouched && entry.value.spans.any { it.affectsLineHeight() }) heightTouched = true
                 entry.value.spans.forEach { text.removeSpan(it) }
                 iterator.remove()
             }
@@ -1289,7 +1295,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 ) {
                     continue
                 }
-                if (current != null) current.spans.forEach { text.removeSpan(it) }
+                if (current != null) {
+                    if (!heightTouched && current.spans.any { it.affectsLineHeight() }) heightTouched = true
+                    current.spans.forEach { text.removeSpan(it) }
+                }
                 val spans = ArrayList<Any>()
                 val base = window.startOf(line)
                 val decoration = if (live) {
@@ -1327,9 +1336,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                     spans.add(indent)
                     text.setSpan(indent, base, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
+                if (!heightTouched && spans.any { it.affectsLineHeight() }) heightTouched = true
                 highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
             }
         } finally {
+            if (heightTouched) invalidateTextRenderCache()
             // 视口上方变高 / 变矮了：滚动位置跟着挪同样的像素（817）。样式里的替换型 span 一挂上排版就当场重算，
             // 多数情况这里直接量得到；量不到又要等布局那一趟的，记下来下一趟开头补（settlePendingScrollShift）。
             // 放在 finally 里：中途 `return`（这一段一行都没算好）或抛异常时上面那些行也已经摘过了
@@ -1696,8 +1707,32 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 摘掉全部语法颜色。 */
     private fun clearHighlightSpans() {
         val text = editText.text
-        if (text is Spannable) for (group in highlightGroups.values) group.spans.forEach { text.removeSpan(it) }
+        if (text is Spannable) {
+            var heightTouched = false
+            for (group in highlightGroups.values) {
+                if (!heightTouched && group.spans.any { it.affectsLineHeight() }) heightTouched = true
+                group.spans.forEach { text.removeSpan(it) }
+            }
+            if (heightTouched) invalidateTextRenderCache()
+        }
         highlightGroups.clear()
+    }
+
+    /** 这个 span 挂上 / 摘掉会不会让某些行变高或变矮。 */
+    private fun Any.affectsLineHeight(): Boolean = this is MetricAffectingSpan || this is UpdateLayout
+
+    /**
+     * 让框架把文字的绘制缓存整篇作废，下一帧按眼下的排版重画（828）。
+     *
+     * 框架把正文按块缓存成绘制指令，只在总行数变了时才给后面的块重新定位。行数没变、只是某些行变高 / 变矮时
+     * （挂了 / 摘了会改行高的样式，比如表格分隔行折叠、标题行、单元格折行数变化），排版数据是对的，
+     * 文字块却还画在旧位置：2026-12-30 真机量到表格后面那一段画偏 172 / 207px，叠进上面的表格行里。
+     *
+     * 公开方法里无条件作废全部文字块的只有少数几个（`setShadowLayer`、`setEnabled`，本机框架字节码里另有两处私有调用）；
+     * `setEnabled` 会改可用状态，不能用；`setShadowLayer` 半径传 0 等于没有阴影，画面不变。
+     */
+    private fun invalidateTextRenderCache() {
+        editText.setShadowLayer(0f, 0f, 0f, 0)
     }
 
     /** 高亮出过错（某个式子把分词器搞崩了）：这一页退回无高亮，不重试、不崩。 */

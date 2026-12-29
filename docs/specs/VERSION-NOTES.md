@@ -1290,6 +1290,20 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorLivePreviewWiringTest` 加一条。
    实测：`:editor` 481 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。真机未验。
 
+104 **Markdown 编辑：上下滑动时文字块不再画在旧位置 —— 挂 / 摘改行高的样式后作废文字绘制缓存**（2026-12-30，versionCode 828）：
+   `versionCode` 827 → 828。
+   为什么：用户报告「从下往上滑之后文字重叠」，有键盘、没键盘都有。查实不是排版算错：框架把正文按块（每块至少 400 字符、在段落边界切）缓存成绘制指令，
+     `DynamicLayout.updateBlocks` 只在总行数变了时才给后面的块重新定位。实时预览在视口上方挂 / 摘会改行高的样式（表格分隔行收成 0 高、表头行、
+     单元格折行数变化）时总行数没变，排版数据是对的，文字块却还画在旧位置，再叠上滚动位置补偿就成了错位与闪烁。
+     2026-12-30 真机探针（PixelCopy 抓屏幕上真正合成的那一帧，与同一时刻按排版数据软件重画的参照逐行比对）：14 次抓帧里 5 次画偏
+     （−35 / −172 / −207 px），排版异常计数全为 0；用户截图里量到的约 206 px 与 −207 px 吻合。
+   改了什么：
+   - `BranchbaseEditorView.applyHighlightWindow`：这一趟挂 / 摘过会改行高的 span（`MetricAffectingSpan` 或 `UpdateLayout`）时，收尾时调 `invalidateTextRenderCache()`。
+   - `clearHighlightSpans()` 与 `shiftHighlightGroups()` 摘到这类 span 时同样作废。
+   - `invalidateTextRenderCache()` 走 `TextView.setShadowLayer(0, 0, 0, 0)`：公开方法里无条件作废全部文字块的只有少数几个（另一个 `setEnabled` 会改可用状态，不能用）；对过 AOSP android16-release 源码与本机框架字节码。半径传 0 等于没有阴影，画面不变。
+   - 单元测试钉不住这一条（错位只出现在硬件加速的真实渲染里），验证靠上面的真机探针。
+   实测：同一支探针复跑，14 次抓帧全部对齐（位移 0），各阶段排版数据与修复前逐项一致；`:editor` 481 条、`:app` 1989 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6711,8 +6725,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：827 → 424）
+## 三、`versionCode` 流水（当前：828 → 424）
 
+- **828**：**Markdown 编辑：上下滑动时文字块不再画在旧位置** —— 框架按块缓存文字的绘制指令，总行数没变、只是某些行变高 / 变矮（挂摘改行高的样式）时不重新定位后面的块，文字画在旧位置、叠进上面的表格行；挂摘这类样式后作废文字绘制缓存。**只 +1**：不动 `versionName`。见 §二 2.3.5 104。
 - **827**：**Markdown 编辑：行内代码的底色贴到行尾时右边界用行尾位置** —— 824 的底色 span 拿行尾偏移去量右边界，被量到下一视觉行行首，灰底反着盖到这段代码的起点；改成贴到行尾的那一截用整行的横向宽度。**只 +1**：不动 `versionName`。见 §二 2.3.5 103。
 - **826**：**语法高亮：仓库项里又套了一层的 `repository` 也加载** —— 容器规则自己带的 `repository`（Ruby 的 `method_parameters`、HTML 的 `math` / `svg`）原先不加载，`#params` 等解析成空；改成带着所在那层展开（套的那层先查、查不到回落外层、同名内层说了算）。**只 +1**：不动 `versionName`。见 §二 2.3.5 102。
 
