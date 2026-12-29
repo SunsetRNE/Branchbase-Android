@@ -140,6 +140,19 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         enabled = settings.showWhitespace,
                         onChange = { v -> EditorSettingsStore.update(context) { it.copy(hideSingleSpaces = v) } },
                     )
+                    // 缩写标记（833）：ASCII 控制字符默认关，Unicode 特殊字符默认开；两项互不相干
+                    EditorSwitchRow(
+                        name = stringResource(R.string.editor_settings_show_ascii_controls),
+                        checked = settings.showAsciiControls,
+                        enabled = true,
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(showAsciiControls = v) } },
+                    )
+                    EditorSwitchRow(
+                        name = stringResource(R.string.editor_settings_show_unicode_specials),
+                        checked = settings.showUnicodeSpecials,
+                        enabled = true,
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(showUnicodeSpecials = v) } },
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))

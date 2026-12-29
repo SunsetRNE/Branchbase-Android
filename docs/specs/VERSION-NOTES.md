@@ -1360,6 +1360,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    实测：`:editor` 512 条、`:app` 2000 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
    已知边界：双向文本（从右往左的片段）里标记的位置按逻辑顺序算，可能与画出来的位置不一致；标记多到超出预算的超长行不画。
 
+109 **编辑器：辅助显示加「显示 ASCII 控制字符」「显示 Unicode 特殊字符」—— 看不见的字符显示为 NUL、ESC、ZWSP、NBSP、LRM 等缩写标记**（2026-12-30，versionCode 833）：
+   `versionCode` 832 → 833。
+   为什么：编辑器功能清单 M3 第一批（用户 2026-12-30 批准先做「不用定方案的那一批」）。清单 §3.3 辅助显示的两项。
+   改了什么：
+   - 新增 `SpecialChars`（纯逻辑）：ASCII 控制字符（C0 与 DEL）标成 NUL、ESC、DEL 等；零宽、不换行空格、方向控制符、行 / 段分隔符、BOM 共 22 个 Unicode 特殊字符标成 ZWSP、NBSP、LRM 等。
+     制表符与换行符不算 ASCII 控制字符（832 把制表符画成横线，换行符就是换行）。两类开关互不相干。
+   - `BranchbaseEditorView`：缩写小牌是 `ReplacementSpan`（牌子比原字符宽，挂上 / 摘掉会重排所在的那一段，不动行高）；只给可见范围附近挂（上下各多挂半屏，一段最多 2000 个）；
+     文本变了只给新插进来的那一段补挂、不整窗重挂；挂摘之后作废文字绘制缓存（828 的教训）；换配色后整窗重挂。
+   - `BranchbaseCodeEditor`：`showAsciiControls` / `showUnicodeSpecials` 两个参数。
+   - 设置：新增 `showAsciiControls`（默认关）、`showUnicodeSpecials`（默认开），落盘进 `ui_settings` 的编辑器设置 JSON；设置页「辅助显示」分组加两行；文件页传给编辑器。
+   - 文案键 `editor_settings_show_ascii_controls` / `editor_settings_show_unicode_specials`（十份 `strings.xml` + `tools/i18n/strings.tsv`）。
+   - 钉子：`SpecialCharsTest`（纯逻辑 6 条）、`SpecialCharsWiringTest`（5 条）、`FileEditorSpecialCharsSettingsTest`（3 条）新增，`EditorSettingsTest` 补三项。
+   实测：`:editor` 523 条、`:app` 2003 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
+   已知边界：Unicode 特殊字符默认开，带这些字符的文件（网页拷来的 NBSP 等）打开后版面会比原先宽；一段里超过 2000 个的后面那些不标。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6781,8 +6796,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：832 → 424）
+## 三、`versionCode` 流水（当前：833 → 424）
 
+- **833**：**编辑器：辅助显示加「显示 ASCII 控制字符」「显示 Unicode 特殊字符」** —— 看不见的字符显示为 NUL、ESC、ZWSP、NBSP、LRM 等缩写小牌（`ReplacementSpan`，会改宽度），只给可见范围附近挂；制表符与换行符不算 ASCII 控制字符。**只 +1**：不动 `versionName`。见 §二 2.3.5 109。
 - **832**：**编辑器：辅助显示加「显示空白符号」「隐藏单个空格」** —— 空格画点、制表符画横线，叠在正文上面，不挂 span、不动排版；「隐藏单个空格」依赖上一项。**只 +1**：不动 `versionName`。见 §二 2.3.5 108。
 - **831**：**Markdown 编辑：「更多」列表加「上个位置 / 下个位置」** —— 转到指定行、搜索定位跳走之前记下光标位置，可回退 / 前进（每摞最多 50 个；自己挪了光标后「下个位置」作废，正文变了位置跟着挪）；文件页「更多」列表加两项，没有历史时置灰，只读模式下照常能跳。**只 +1**：不动 `versionName`。见 §二 2.3.5 107。
 - **830**：**Markdown 编辑：主菜单加「只读模式」开关** —— 「更多」列表里加开关（锁图标，开着时行尾是勾），编辑器只读，撤销 / 重做、工具弹窗、搜索里的替换置灰、符号栏不画；编辑器侧补上只读态不露光标所在行、撤销 / 重做 / 行操作只读态拦下。**只 +1**：不动 `versionName`。见 §二 2.3.5 106。

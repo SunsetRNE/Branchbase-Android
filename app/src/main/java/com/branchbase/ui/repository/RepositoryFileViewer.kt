@@ -1573,6 +1573,8 @@ fun FileViewerScreen(
                         indentGuides = editorSettings.indentGuides,
                         showWhitespace = editorSettings.showWhitespace,
                         hideSingleSpaces = editorSettings.hideSingleSpaces,
+                        showAsciiControls = editorSettings.showAsciiControls,
+                        showUnicodeSpecials = editorSettings.showUnicodeSpecials,
                         // 预览期间、或只读模式（830）下不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
                         readOnly = !editable,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()

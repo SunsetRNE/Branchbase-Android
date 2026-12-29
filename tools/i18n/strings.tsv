@@ -233,6 +233,8 @@ CR（旧版 Mac）	CR (classic Mac)	editor_eol_cr
 显示缩进参考线	Show indent guides	editor_settings_indent_guides
 显示空白符号	Show whitespace	editor_settings_show_whitespace
 隐藏单个空格	Hide single spaces	editor_settings_hide_single_spaces
+显示 ASCII 控制字符	Show ASCII control characters	editor_settings_show_ascii_controls
+显示 Unicode 特殊字符	Show Unicode special characters	editor_settings_show_unicode_specials
 快捷功能栏	Quick access bar	editor_settings_symbol_bar
 语法文件管理	Grammar files	editor_settings_grammar_files
 暂未开放	Not available yet	editor_settings_grammar_locked

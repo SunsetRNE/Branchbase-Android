@@ -471,6 +471,8 @@
     <string name="editor_settings_indent_guides">顯示縮排參考線</string>
     <string name="editor_settings_show_whitespace">顯示空白符號</string>
     <string name="editor_settings_hide_single_spaces">隱藏單個空格</string>
+    <string name="editor_settings_show_ascii_controls">顯示 ASCII 控制字元</string>
+    <string name="editor_settings_show_unicode_specials">顯示 Unicode 特殊字元</string>
     <string name="editor_settings_symbol_bar">快捷功能列</string>
     <string name="editor_settings_grammar_files">語法檔案管理</string>
     <string name="editor_settings_grammar_locked">暫未開放</string>

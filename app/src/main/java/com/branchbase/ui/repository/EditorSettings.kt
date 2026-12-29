@@ -34,6 +34,10 @@ internal data class EditorSettings(
     val showWhitespace: Boolean = false,
     /** 隐藏单个空格（832）：依赖上一项；不画前后都没有别的空白符的空格。 */
     val hideSingleSpaces: Boolean = false,
+    /** 显示 ASCII 控制字符（833）：NUL、ESC 等显示为缩写标记。 */
+    val showAsciiControls: Boolean = false,
+    /** 显示 Unicode 特殊字符（833）：零宽空格、不换行空格、方向控制符等显示为 ZWSP、NBSP、LRM 等缩写标记。 */
+    val showUnicodeSpecials: Boolean = true,
 ) {
     companion object {
         /** 落盘格式的版本：读到的号不是这个就整份回落默认。 */
@@ -71,6 +75,8 @@ internal fun parseEditorSettings(json: String?): EditorSettings {
             symbolBar = o.optBoolean("symbolBar", fallback.symbolBar),
             showWhitespace = o.optBoolean("showWhitespace", fallback.showWhitespace),
             hideSingleSpaces = o.optBoolean("hideSingleSpaces", fallback.hideSingleSpaces),
+            showAsciiControls = o.optBoolean("showAsciiControls", fallback.showAsciiControls),
+            showUnicodeSpecials = o.optBoolean("showUnicodeSpecials", fallback.showUnicodeSpecials),
         )
     }.getOrDefault(fallback)
 }
@@ -93,6 +99,8 @@ internal fun EditorSettings.toJson(): String = JSONObject().apply {
     put("symbolBar", symbolBar)
     put("showWhitespace", showWhitespace)
     put("hideSingleSpaces", hideSingleSpaces)
+    put("showAsciiControls", showAsciiControls)
+    put("showUnicodeSpecials", showUnicodeSpecials)
 }.toString()
 
 /**

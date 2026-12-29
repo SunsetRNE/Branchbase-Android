@@ -471,6 +471,8 @@
     <string name="editor_settings_indent_guides">Afficher les guides d\'indentation</string>
     <string name="editor_settings_show_whitespace">Afficher les espaces</string>
     <string name="editor_settings_hide_single_spaces">Masquer les espaces isolés</string>
+    <string name="editor_settings_show_ascii_controls">Afficher les caractères de contrôle ASCII</string>
+    <string name="editor_settings_show_unicode_specials">Afficher les caractères spéciaux Unicode</string>
     <string name="editor_settings_symbol_bar">Barre d\'accès rapide</string>
     <string name="editor_settings_grammar_files">Fichiers de grammaire</string>
     <string name="editor_settings_grammar_locked">Pas encore disponible</string>

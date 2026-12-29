@@ -493,6 +493,8 @@
     <string name="editor_settings_indent_guides">Show indent guides</string>
     <string name="editor_settings_show_whitespace">Show whitespace</string>
     <string name="editor_settings_hide_single_spaces">Hide single spaces</string>
+    <string name="editor_settings_show_ascii_controls">Show ASCII control characters</string>
+    <string name="editor_settings_show_unicode_specials">Show Unicode special characters</string>
     <string name="editor_settings_symbol_bar">Quick access bar</string>
     <string name="editor_settings_grammar_files">Grammar files</string>
     <string name="editor_settings_grammar_locked">Not available yet</string>

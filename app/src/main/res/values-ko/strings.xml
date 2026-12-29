@@ -471,6 +471,8 @@
     <string name="editor_settings_indent_guides">들여쓰기 안내선 표시</string>
     <string name="editor_settings_show_whitespace">공백 문자 표시</string>
     <string name="editor_settings_hide_single_spaces">단일 공백 숨기기</string>
+    <string name="editor_settings_show_ascii_controls">ASCII 제어 문자 표시</string>
+    <string name="editor_settings_show_unicode_specials">유니코드 특수 문자 표시</string>
     <string name="editor_settings_symbol_bar">빠른 기능 바</string>
     <string name="editor_settings_grammar_files">구문 파일 관리</string>
     <string name="editor_settings_grammar_locked">아직 사용할 수 없음</string>

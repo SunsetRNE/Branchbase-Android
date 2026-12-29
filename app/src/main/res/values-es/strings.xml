@@ -471,6 +471,8 @@
     <string name="editor_settings_indent_guides">Mostrar guías de sangría</string>
     <string name="editor_settings_show_whitespace">Mostrar espacios en blanco</string>
     <string name="editor_settings_hide_single_spaces">Ocultar espacios individuales</string>
+    <string name="editor_settings_show_ascii_controls">Mostrar caracteres de control ASCII</string>
+    <string name="editor_settings_show_unicode_specials">Mostrar caracteres especiales Unicode</string>
     <string name="editor_settings_symbol_bar">Barra de acceso rápido</string>
     <string name="editor_settings_grammar_files">Archivos de gramática</string>
     <string name="editor_settings_grammar_locked">Aún no disponible</string>

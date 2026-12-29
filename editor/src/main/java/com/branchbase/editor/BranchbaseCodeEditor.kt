@@ -87,6 +87,8 @@ fun BranchbaseCodeEditor(
     indentGuides: Boolean = false,
     showWhitespace: Boolean = false,
     hideSingleSpaces: Boolean = false,
+    showAsciiControls: Boolean = false,
+    showUnicodeSpecials: Boolean = true,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
     highlightLanguage: EditorLanguage? = null,
@@ -128,6 +130,9 @@ fun BranchbaseCodeEditor(
                 applyWhitespaceMarks(showWhitespace, hideSingleSpaces)
                 wire.appliedShowWhitespace = showWhitespace
                 wire.appliedHideSingleSpaces = hideSingleSpaces
+                applySpecialCharMarks(showAsciiControls, showUnicodeSpecials)
+                wire.appliedShowAsciiControls = showAsciiControls
+                wire.appliedShowUnicodeSpecials = showUnicodeSpecials
                 applyReadOnly(readOnly)
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
@@ -181,6 +186,12 @@ fun BranchbaseCodeEditor(
                 wire.appliedShowWhitespace = showWhitespace
                 wire.appliedHideSingleSpaces = hideSingleSpaces
             }
+            // 缩写标记（833）：只决定标不标；牌子会改宽度，开关一变编辑器自己重排
+            if (wire.appliedShowAsciiControls != showAsciiControls || wire.appliedShowUnicodeSpecials != showUnicodeSpecials) {
+                editor.applySpecialCharMarks(showAsciiControls, showUnicodeSpecials)
+                wire.appliedShowAsciiControls = showAsciiControls
+                wire.appliedShowUnicodeSpecials = showUnicodeSpecials
+            }
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
             // 文本，任何一次无关重组按文本比较回灌都会把刚打进去的字符整段抹掉（吞字）。
@@ -222,6 +233,10 @@ private class EditorWire {
     /** 已经落到编辑器上的空白符可视化两项（832）。 */
     var appliedShowWhitespace: Boolean = false
     var appliedHideSingleSpaces: Boolean = false
+
+    /** 已经落到编辑器上的缩写标记两项（833）。 */
+    var appliedShowAsciiControls: Boolean = false
+    var appliedShowUnicodeSpecials: Boolean = true
 
     /** 已经落到编辑器上的实时预览开关（805）。 */
     var appliedLivePreview: Boolean = false

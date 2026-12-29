@@ -25,7 +25,7 @@ class EditorHighlightWiringTest {
     fun `滚动与布局变化都要刷新可见行的颜色`() {
         assertTrue(
             "内容 / 滚动 / 布局变了要重挂可见行的 span",
-            Regex("""onContentInvalidated = \{ invalidate\(\); updateSearchSpans\(\); updateHighlightSpans\(\) \}""")
+            Regex("""onContentInvalidated = \{ invalidate\(\); updateSearchSpans\(\); updateHighlightSpans\(\); updateAbbrevSpans\(\) \}""")
                 .containsMatchIn(source("BranchbaseEditorView.kt")),
         )
     }

@@ -471,6 +471,8 @@
     <string name="editor_settings_indent_guides">インデントガイドを表示</string>
     <string name="editor_settings_show_whitespace">空白記号を表示</string>
     <string name="editor_settings_hide_single_spaces">単独の空白を隠す</string>
+    <string name="editor_settings_show_ascii_controls">ASCII 制御文字を表示</string>
+    <string name="editor_settings_show_unicode_specials">Unicode 特殊文字を表示</string>
     <string name="editor_settings_symbol_bar">クイックアクセスバー</string>
     <string name="editor_settings_grammar_files">構文ファイルの管理</string>
     <string name="editor_settings_grammar_locked">まだ利用できません</string>

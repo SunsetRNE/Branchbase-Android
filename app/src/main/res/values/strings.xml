@@ -510,6 +510,8 @@
     <string name="editor_settings_indent_guides">显示缩进参考线</string>
     <string name="editor_settings_show_whitespace">显示空白符号</string>
     <string name="editor_settings_hide_single_spaces">隐藏单个空格</string>
+    <string name="editor_settings_show_ascii_controls">显示 ASCII 控制字符</string>
+    <string name="editor_settings_show_unicode_specials">显示 Unicode 特殊字符</string>
     <string name="editor_settings_symbol_bar">快捷功能栏</string>
     <string name="editor_settings_grammar_files">语法文件管理</string>
     <string name="editor_settings_grammar_locked">暂未开放</string>

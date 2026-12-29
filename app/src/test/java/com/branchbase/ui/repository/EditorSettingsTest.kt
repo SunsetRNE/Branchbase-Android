@@ -23,6 +23,8 @@ class EditorSettingsTest {
         assertTrue(d.symbolBar)
         assertEquals("显示空白符号默认关", false, d.showWhitespace)
         assertEquals("隐藏单个空格默认关", false, d.hideSingleSpaces)
+        assertEquals("ASCII 控制字符默认不标", false, d.showAsciiControls)
+        assertEquals("Unicode 特殊字符默认标", true, d.showUnicodeSpecials)
     }
 
     @Test
@@ -36,6 +38,8 @@ class EditorSettingsTest {
             symbolBar = false,
             showWhitespace = true,
             hideSingleSpaces = true,
+            showAsciiControls = true,
+            showUnicodeSpecials = false,
         )
         assertEquals(s, parseEditorSettings(s.toJson()))
     }
@@ -50,6 +54,8 @@ class EditorSettingsTest {
         assertEquals(false, o.getBoolean("indentGuides"))
         assertEquals(false, o.getBoolean("showWhitespace"))
         assertEquals(false, o.getBoolean("hideSingleSpaces"))
+        assertEquals(false, o.getBoolean("showAsciiControls"))
+        assertEquals(true, o.getBoolean("showUnicodeSpecials"))
     }
 
     @Test

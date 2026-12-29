@@ -46,6 +46,7 @@ import androidx.annotation.RequiresApi
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -201,6 +202,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     /** 空白标记位置的缓存：拍号 → `[左缘, 宽度, 种类] × 标记数`（空数组 = 这一排没有标记）。作废的时机同 [wrapArrowCache]。 */
     private val whitespaceCache = SparseArray<FloatArray>()
+
+    /** 显示 ASCII 控制字符（833）：NUL、ESC 等画成缩写小牌。 */
+    private var showAsciiControls = false
+
+    /** 显示 Unicode 特殊字符（833）：ZWSP、NBSP、LRM 等画成缩写小牌。 */
+    private var showUnicodeSpecials = true
+
+    /** 已挂缩写小牌覆盖的偏移范围（`[from, to)`）；-1 = 没挂。 */
+    private var abbrevFrom = -1
+    private var abbrevTo = -1
+
+    /** 缩写小牌共用的量字画笔（只在主线程用）。 */
+    private val abbrevPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
@@ -420,6 +434,13 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             onHighlightTextChanged(s)
             // 正文变了：位置历史里记着的偏移跟着挪（831）
             jumpHistory.shift(highlightChangeStart, highlightChangeRemoved, highlightChangeInserted)
+            // 缩写小牌（833）：整段回灌的不扫全文（等排版出来按可见范围挂），其余只给新插进来的那一段补挂
+            if (settingText) {
+                abbrevFrom = -1
+                abbrevTo = -1
+            } else {
+                attachAbbrevSpans(highlightChangeStart, highlightChangeInserted, highlightChangeRemoved)
+            }
             // 文本变了命中位置跟着变：重找一遍，但**不**动光标与滚动位置（用户可能正在别处打字）
             if (searchQuery.isNotEmpty()) rerunSearch(searchOrigin, select = false)
             // 撤销 / 重做也是文本变化：调用方的草稿必须跟着变，所以上报在「记不记栈」的判据之前
@@ -458,7 +479,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         addView(horizontalScroller, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         editText.addTextChangedListener(textWatcher)
         // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色与语法颜色
-        editText.onContentInvalidated = { invalidate(); updateSearchSpans(); updateHighlightSpans() }
+        editText.onContentInvalidated = { invalidate(); updateSearchSpans(); updateHighlightSpans(); updateAbbrevSpans() }
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
         editText.onLayoutChanged = {
             gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); whitespaceCache.clear(); invalidate()
@@ -509,6 +530,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             clearSearchSpans()
             updateSearchSpans()
         }
+        // 缩写小牌的颜色是烤进 span 里的（833）：换了配色要把已挂的那些重挂一遍
+        abbrevFrom = -1
+        abbrevTo = -1
+        updateAbbrevSpans()
         // 语法颜色不跟这一层走（主题只用调用方给的五种令牌色）：换没换由 applyHighlight 判
         editText.invalidate()
         invalidate()
@@ -767,6 +792,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         publishHistoryState()
         publishLineCount()
         updateGutterWidth()
+        updateAbbrevSpans()
         invalidate()
     }
 
@@ -2222,6 +2248,166 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         ) ?: WhitespaceMarks.NONE
     }
 
+    // ── 空白符可视化 · 缩写标记（versionCode 833）──
+
+    /** 缩写标记开关：只决定标不标；牌子比原字符宽，开关一变要重排所在的那一段。 */
+    fun applySpecialCharMarks(ascii: Boolean, unicode: Boolean) {
+        if (showAsciiControls == ascii && showUnicodeSpecials == unicode) return
+        showAsciiControls = ascii
+        showUnicodeSpecials = unicode
+        abbrevFrom = -1
+        abbrevTo = -1
+        updateAbbrevSpans()
+        editText.invalidate()
+    }
+
+    /**
+     * 给可见范围附近（上下各多挂半屏）的 ASCII 控制字符 / Unicode 特殊字符挂上缩写小牌 —— **只挂这一段，不整篇挂**。
+     *
+     * 可见范围还在已挂的范围内就不动；滚出去了、开关变了才摘掉重挂（照 [updateSearchSpans] 的套路）。
+     * 一段里最多挂 [ABBREV_MAX_SPANS] 个：一屏全是 NBSP 之类的文件再往上堆，排版会吃不消；
+     * 挂满时窗口只记到停下的地方，往下滚会接着挂。
+     */
+    private fun updateAbbrevSpans() {
+        val text = editText.text
+        if (text !is Spannable || (!showAsciiControls && !showUnicodeSpecials)) {
+            clearAbbrevSpans()
+            return
+        }
+        val layout = editText.layout ?: return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        // 排版可能比正文旧（文本刚变、还没重排）：量出来的行边界一律夹在正文长度之内
+        val length = text.length
+        val visibleFrom = layout.getLineStart(layout.getLineForVertical(scrollY)).coerceIn(0, length)
+        val visibleTo = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport).coerceAtMost(layout.lineCount - 1))
+            .coerceIn(visibleFrom, length)
+        if (visibleFrom >= abbrevFrom && visibleTo <= abbrevTo) return
+        clearAbbrevSpans()
+        val pad = viewport / 2
+        val from = layout.getLineStart(layout.getLineForVertical(max(0, scrollY - pad))).coerceIn(0, length)
+        val to = layout.getLineEnd(layout.getLineForVertical(scrollY + viewport + pad).coerceAtMost(layout.lineCount - 1))
+            .coerceIn(from, length)
+        var i = from
+        var attached = 0
+        while (i < to) {
+            val label = SpecialChars.label(text[i], showAsciiControls, showUnicodeSpecials)
+            if (label != null) {
+                if (attached >= ABBREV_MAX_SPANS) break
+                text.setSpan(AbbrevSpan(label, palette.text, palette.indentGuide, abbrevPaint), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                attached++
+            }
+            i++
+        }
+        abbrevFrom = from
+        abbrevTo = if (i < to) i else to
+        if (attached > 0) invalidateTextRenderCache()
+    }
+
+    /**
+     * 文本变了（[start] 处删了 [removed] 个、插了 [inserted] 个）：已挂的小牌跟着正文挪，只给新插进来的那一段补挂。
+     *
+     * 不整窗重挂：一屏里几百个牌子时，每个牌子的挂 / 摘都要重排所在的那一段，逐键重挂会卡。
+     */
+    private fun attachAbbrevSpans(start: Int, inserted: Int, removed: Int) {
+        if (abbrevFrom < 0) return
+        val text = editText.text ?: return
+        if (text !is Spannable) return
+        val delta = inserted - removed
+        if (start + removed <= abbrevFrom) {
+            abbrevFrom += delta
+            abbrevTo += delta
+        } else if (start < abbrevTo) {
+            abbrevTo = (abbrevTo + delta).coerceAtLeast(start + inserted)
+        }
+        if (abbrevFrom < 0 || abbrevTo < abbrevFrom) {
+            // 整个窗口都被删掉了：当作没挂，等下一次按可见范围重挂
+            abbrevFrom = -1
+            abbrevTo = -1
+            return
+        }
+        if (!showAsciiControls && !showUnicodeSpecials) return
+        val end = (start + inserted).coerceAtMost(text.length)
+        var i = max(0, start)
+        var attached = 0
+        while (i < end) {
+            val label = SpecialChars.label(text[i], showAsciiControls, showUnicodeSpecials)
+            if (label != null && text.getSpans(i, i + 1, AbbrevSpan::class.java).isEmpty()) {
+                text.setSpan(AbbrevSpan(label, palette.text, palette.indentGuide, abbrevPaint), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                attached++
+            }
+            i++
+        }
+        if (attached > 0) invalidateTextRenderCache()
+    }
+
+    /** 摘掉全部缩写小牌。 */
+    private fun clearAbbrevSpans() {
+        abbrevFrom = -1
+        abbrevTo = -1
+        val text = editText.text
+        if (text !is Spannable) return
+        val spans = text.getSpans(0, text.length, AbbrevSpan::class.java)
+        if (spans.isEmpty()) return
+        spans.forEach { text.removeSpan(it) }
+        invalidateTextRenderCache()
+        editText.invalidate()
+    }
+
+    /**
+     * 缩写小牌（versionCode 833）：把一个看不见的字符换成写着缩写的灰色小牌。
+     *
+     * 牌子比原字符宽（零宽字符原本不占位置），所以它是 `ReplacementSpan`：挂上 / 摘掉会重排所在的那一段。
+     * 不动行高（不改 `fm`）：牌里的字比正文小一号，贴着基线画在行内。
+     */
+    private class AbbrevSpan(
+        val label: String,
+        private val fg: Int,
+        private val bg: Int,
+        private val scratch: TextPaint,
+    ) : ReplacementSpan() {
+        private var measuredFor = -1f
+        private var measuredTypeface: Typeface? = null
+        private var width = 0f
+
+        /** 牌子宽度：按 [paint] 的字号与字体量；字号或字体变了才重量。 */
+        private fun width(paint: Paint): Float {
+            val size = paint.textSize
+            if (size != measuredFor || paint.typeface !== measuredTypeface) {
+                scratch.typeface = paint.typeface
+                scratch.textSize = size * ABBREV_LABEL_SCALE
+                width = scratch.measureText(label) + 2f * size * ABBREV_PAD
+                measuredFor = size
+                measuredTypeface = paint.typeface
+            }
+            return width
+        }
+
+        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+            ceil(width(paint)).toInt()
+
+        override fun draw(
+            canvas: Canvas,
+            text: CharSequence,
+            start: Int,
+            end: Int,
+            x: Float,
+            top: Int,
+            y: Int,
+            bottom: Int,
+            paint: Paint,
+        ) {
+            val size = paint.textSize
+            val w = width(paint)
+            val radius = size * ABBREV_RADIUS
+            scratch.color = bg
+            canvas.drawRoundRect(x, y - size * ABBREV_RISE, x + w, y + size * ABBREV_DESCENT, radius, radius, scratch)
+            scratch.color = fg
+            canvas.drawText(label, x + size * ABBREV_PAD, y - size * ABBREV_BASELINE_RISE, scratch)
+        }
+    }
+
     /**
      * 缩进参考线（versionCode 763）：每一排按它的缩进宽度，每级缩进画一条竖线。
      *
@@ -2738,6 +2924,18 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val WHITESPACE_TAB_STROKE_DP = 1f
         const val WHITESPACE_TAB_INSET_DP = 1.5f
         const val WHITESPACE_VERIFY_TOLERANCE_PX = 0.5f
+
+        /**
+         * 缩写小牌（versionCode 833）：牌里的字比正文小多少、左右各留多少、牌子从基线上多少画到基线下多少、
+         * 圆角多大、牌里的字基线抬高多少（都是字号的倍数）；一段里最多挂多少个。
+         */
+        const val ABBREV_LABEL_SCALE = 0.7f
+        const val ABBREV_PAD = 0.14f
+        const val ABBREV_RISE = 0.8f
+        const val ABBREV_DESCENT = 0.2f
+        const val ABBREV_RADIUS = 0.16f
+        const val ABBREV_BASELINE_RISE = 0.05f
+        const val ABBREV_MAX_SPANS = 2000
 
         /** 光标离视口边缘至少这么远（dp），免得贴着边看不清。 */
         const val CARET_MARGIN_DP = 24f
