@@ -219,6 +219,15 @@ class LineOpsTest {
     }
 
     @Test
+    fun `切换注释不走这里：什么都不改`() {
+        val result = LineOps.apply(LineOp.TOGGLE_COMMENT, text, 4, 4)
+        assertEquals("文本不动", text, applied(text, result))
+        assertEquals(4, result.selectionStart)
+        assertEquals(4, result.selectionEnd)
+        assertNull(result.clipboard)
+    }
+
+    @Test
     fun `替换行：剪贴板里没有文本时什么都不做`() {
         listOf(null, "", "\n", "\r\n").forEach { clipboard ->
             val result = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = clipboard)

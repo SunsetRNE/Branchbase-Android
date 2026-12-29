@@ -62,6 +62,9 @@ internal object LineOps {
             LineOp.CLEAR_LINE ->
                 Result(blockStart, blockEnd, block.split('\n').joinToString("\n") { "" }, blockStart, blockStart)
 
+            // 切换注释由 [CommentToggle] 按语种算（835），不走这里：什么都不改
+            LineOp.TOGGLE_COMMENT -> Result(start, start, "", start, end)
+
             LineOp.REPLACE_LINE -> {
                 // 换行符统一成 \n（正文里只有 \n）；末尾多带的那一个换行去掉（别的应用复制一行常带着它）
                 val pasted = clipboard?.replace("\r\n", "\n")?.replace('\r', '\n')?.removeSuffix("\n")

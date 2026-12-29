@@ -85,6 +85,7 @@ import com.branchbase.editor.EditorEncodingDetector
 import com.branchbase.editor.EditorEol
 import com.branchbase.editor.EditorHighlightColors
 import com.branchbase.editor.EditorHighlightFailure
+import com.branchbase.editor.CommentToggle
 import com.branchbase.editor.EditorLanguage
 import com.branchbase.editor.EditorSearchOptions
 import com.branchbase.editor.EditorScrollAnchor
@@ -1409,6 +1410,10 @@ fun FileViewerScreen(
     val highlightLanguage = remember(viewMode, autoLanguage, syntaxChoice) {
         if (viewMode.group == FileViewGroup.EDIT) syntaxChoice.resolve(autoLanguage) else null
     }
+    // 「切换注释」（835）按文件匹配到的语种出现：设置页关掉这个语种的高亮不影响它；「纯文本」那一档没有语种，也就没有这一项
+    val commentLanguage = remember(path, viewMode, syntaxChoice) {
+        if (viewMode.group == FileViewGroup.EDIT) syntaxChoice.resolve(EditorLanguage.forPath(path)) else null
+    }
     val highlightColors = EditorHighlightColors(
         keyword = CodeSyntax.Keyword.toArgb(),
         string = CodeSyntax.StringLit.toArgb(),
@@ -1488,8 +1493,10 @@ fun FileViewerScreen(
                 // 正文还没到位（加载中 / 出错）时这两枚不可点：编辑器都还没组合，
                 // 「保存」提交上去的会是空文本
                 val canAct = ready && draftReady
+                // 「切换注释」是按语法条件出现的工具项（835）：这个语种没有注释语法（JSON）或认不出语种时不出现在弹窗里
+                val canToggleComment = commentLanguage != null && CommentToggle.supports(commentLanguage)
                 // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
-                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable)
+                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)
                 Spacer(Modifier.width(14.dp))
                 // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                 Text(
@@ -1582,6 +1589,7 @@ fun FileViewerScreen(
                         backgroundColor = editorSurface.toArgb(),
                         highlightLanguage = highlightLanguage,
                         highlightColors = highlightColors,
+                        commentLanguage = commentLanguage,
                         // 正文字体（809）：纯文本 / 实时预览排版跟着 App 的字体档位走
                         bodyTypeface = bodyTypeface,
                         // Markdown 编辑（806 起叫实时预览）：这一段是「Markdown 编辑」且语法是 Markdown 才收标记；只加样式，不改正文
@@ -2047,7 +2055,7 @@ internal fun putContentSha(json: String?): String? {
  * 菜单项先只有文字，图标随 M3 的功能注册表一起补。
  */
 @Composable
-private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true) {
+private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true, showToggleComment: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box {
         Icon(
@@ -2057,7 +2065,8 @@ private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true) {
             modifier = Modifier.size(22.dp).clickable(enabled = enabled) { open = true },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            EditorToolMenuItems.forEach { (op, labelRes) ->
+            val items = if (showToggleComment) EditorToolMenuItems + ToggleCommentItem else EditorToolMenuItems
+            items.forEach { (op, labelRes) ->
                 DropdownMenuItem(
                     text = { Text(stringResource(labelRes)) },
                     onClick = {
@@ -2069,6 +2078,9 @@ private fun EditorToolMenu(onRun: (LineOp) -> Unit, enabled: Boolean = true) {
         }
     }
 }
+
+/** 「切换注释」（835）：按语种条件出现，排在行操作之后。 */
+private val ToggleCommentItem: Pair<LineOp, Int> = LineOp.TOGGLE_COMMENT to R.string.editor_op_toggle_comment
 
 /** 工具弹窗里的条目：行操作 → 文案键。顺序对齐清单 §3.4。 */
 private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(

@@ -297,6 +297,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 当前要高亮的语种；null = 不高亮。 */
     private var highlightLanguage: EditorLanguage? = null
 
+    /** 切换注释按哪个语种认注释符（835）：由调用方给，与这个语种要不要高亮无关。 */
+    private var commentLanguage: EditorLanguage? = null
+
     /** 当前用的五种令牌色；null = 不高亮。 */
     private var highlightColors: EditorHighlightColors? = null
 
@@ -848,6 +851,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     fun applyLineOp(op: LineOp) {
         if (appliedReadOnly != false) return
         val editable = editText.text ?: return
+        if (op == LineOp.TOGGLE_COMMENT) {
+            // 切换注释（835）：按调用方给的语种认注释符；纯函数说不用改就不动正文
+            val toggled = CommentToggle.toggle(commentLanguage, editable.toString(), editText.selectionStart, editText.selectionEnd)
+            if (toggled.changed) {
+                programmaticEditPending = true
+                editable.replace(toggled.start, toggled.end, toggled.replacement)
+            }
+            editText.setSelection(toggled.selectionStart, toggled.selectionEnd)
+            flushPendingEdits()
+            return
+        }
         val result = LineOps.apply(
             op,
             editable.toString(),
@@ -862,6 +876,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         }
         editText.setSelection(result.selectionStart, result.selectionEnd)
         flushPendingEdits()
+    }
+
+    /** 切换注释按哪个语种认注释符（versionCode 835）；null = 认不出语种，工具弹窗里也就没有那一项。 */
+    fun applyCommentLanguage(language: EditorLanguage?) {
+        commentLanguage = language
     }
 
     private fun copyToClipboard(text: String) {

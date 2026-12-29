@@ -95,6 +95,7 @@ fun BranchbaseCodeEditor(
     highlightColors: EditorHighlightColors? = null,
     bodyTypeface: Typeface? = null,
     livePreview: Boolean = false,
+    commentLanguage: EditorLanguage? = null,
     onHighlightAttached: (EditorLanguage) -> Unit = {},
     onHighlightFailure: (EditorHighlightFailure) -> Unit = {},
 ) {
@@ -117,6 +118,7 @@ fun BranchbaseCodeEditor(
                 applyPalette(darkTheme, backgroundColor)
                 applyHighlight(highlightLanguage, highlightColors)
                 applyLivePreview(livePreview)
+                applyCommentLanguage(commentLanguage)
                 applyBodyTypeface(bodyTypeface)
                 wire.appliedBodyTypeface = bodyTypeface
                 applyAppearance(appearance, wordWrap, fontSize, lineSpacing, lineNumbers)
@@ -192,6 +194,8 @@ fun BranchbaseCodeEditor(
                 wire.appliedShowAsciiControls = showAsciiControls
                 wire.appliedShowUnicodeSpecials = showUnicodeSpecials
             }
+            // 切换注释按哪个语种认注释符（835）：只是记一个值，变了不重排
+            editor.applyCommentLanguage(commentLanguage)
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
             // 文本，任何一次无关重组按文本比较回灌都会把刚打进去的字符整段抹掉（吞字）。

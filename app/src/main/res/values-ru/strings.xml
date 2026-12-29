@@ -413,6 +413,7 @@
     <string name="editor_op_delete_line">Удалить строку</string>
     <string name="editor_op_clear_line">Очистить строку</string>
     <string name="editor_op_replace_line">Заменить строку</string>
+    <string name="editor_op_toggle_comment">Переключить комментарий</string>
     <string name="editor_op_duplicate_line">Дублировать строку</string>
     <string name="editor_op_uppercase">В верхний регистр</string>
     <string name="editor_op_lowercase">В нижний регистр</string>

@@ -225,7 +225,7 @@ class FileEditorWiringTest {
     fun `编辑态顶栏的铅笔图标弹出工具弹窗`() {
         val text = source(viewerPath)
         listOf(
-            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable)",
+            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)",
             "BranchbaseIcons.Filled.Edit",
             "DropdownMenu(expanded = open, onDismissRequest = { open = false })",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }

@@ -413,6 +413,7 @@
     <string name="editor_op_delete_line">حذف السطر</string>
     <string name="editor_op_clear_line">إفراغ السطر</string>
     <string name="editor_op_replace_line">استبدال السطر</string>
+    <string name="editor_op_toggle_comment">تبديل التعليق</string>
     <string name="editor_op_duplicate_line">تكرار السطر</string>
     <string name="editor_op_uppercase">أحرف كبيرة</string>
     <string name="editor_op_lowercase">أحرف صغيرة</string>

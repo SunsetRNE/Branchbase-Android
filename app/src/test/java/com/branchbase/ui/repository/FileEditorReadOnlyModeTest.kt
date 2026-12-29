@@ -34,7 +34,7 @@ class FileEditorReadOnlyModeTest {
         val view = code(viewerPath)
         assertTrue("撤销", view.contains("val canUndo = editorController.canUndo && editable"))
         assertTrue("重做", view.contains("val canRedo = editorController.canRedo && editable"))
-        assertTrue("工具弹窗", view.contains("EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable)"))
+        assertTrue("工具弹窗", view.contains("EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable, showToggleComment = canToggleComment)"))
         assertTrue("搜索里的替换", view.contains("canReplace = editable"))
         assertTrue("符号栏不画", view.contains("if (editable && editorSettings.symbolBar)"))
         assertTrue("收起键盘", view.contains("LaunchedEffect(editable) {") && view.contains("if (!editable) keyboard?.hide()"))

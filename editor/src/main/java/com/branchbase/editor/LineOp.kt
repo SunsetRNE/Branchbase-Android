@@ -22,6 +22,9 @@ enum class LineOp {
     /** 替换行（versionCode 834）：把选中的各行换成剪贴板里的文本；剪贴板里没有文本时什么都不做。 */
     REPLACE_LINE,
 
+    /** 切换注释（versionCode 835）：给选中的各行加 / 去注释；注释符按语种认（[CommentToggle]），语种不支持时没有这一项。 */
+    TOGGLE_COMMENT,
+
     /** 重复行：在下面插一份一样的。 */
     DUPLICATE_LINE,
 
