@@ -329,6 +329,9 @@ fun FileViewerScreen(
 
     // 编辑器设置（761 起）：别处改了设置（修订号变了）就重读一遍
     val editorSettings = remember(EditorSettingsStore.revision) { EditorSettingsStore.load(context) }
+    // 符号栏的标签页与键位（837）：在「编辑快捷功能栏」页里改了，这里按修订号重读
+    val symbolBarLayout = remember(EditorSymbolBarStore.revision) { EditorSymbolBarStore.load(context) }
+    var symbolBarTab by remember { mutableIntStateOf(0) }
 
     // 搜索条（754）：换文件（path 变了）就清掉
     var searchOpen by remember(path) { mutableStateOf(false) }
@@ -1642,7 +1645,9 @@ fun FileViewerScreen(
                 if (editable && editorSettings.symbolBar) {
                     BranchbaseSymbolBar(
                         controller = editorController,
-                        tabLabel = stringResource(R.string.label_default),
+                        layout = symbolBarLayout,
+                        activeTab = symbolBarTab.coerceIn(0, symbolBarLayout.tabs.lastIndex),
+                        onTabChange = { symbolBarTab = it },
                         darkTheme = LocalIsDarkTheme.current,
                         modifier = Modifier.fillMaxWidth(),
                     )

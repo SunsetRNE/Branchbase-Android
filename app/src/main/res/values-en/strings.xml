@@ -2627,4 +2627,16 @@
     <string name="update_ready_body_direct">The new version is downloaded and verified. Launching the installer</string>
     <string name="update_installed_body">The new version has been installed</string>
     <string name="update_verify_failed_title">Update package verification failed</string>
+    <string name="editor_settings_symbol_bar_edit">Edit quick symbol bar</string>
+    <string name="editor_symbol_bar_new_tab">New tab</string>
+    <string name="editor_symbol_bar_rename">Rename</string>
+    <string name="editor_symbol_bar_tab_name">Tab name</string>
+    <string name="editor_symbol_bar_keys">Keys</string>
+    <string name="editor_symbol_bar_key_edit">Edit key</string>
+    <string name="editor_symbol_bar_key_new">New key</string>
+    <string name="editor_symbol_bar_key_label">Label</string>
+    <string name="editor_symbol_bar_key_insert">Inserted text</string>
+    <string name="editor_symbol_bar_key_paired">Paired</string>
+    <string name="editor_symbol_bar_key_paired_hint">Paired: with no selection, inserts a pair and puts the cursor between; with a selection, wraps the selected text</string>
+    <string name="editor_symbol_bar_reset_confirm">Reset the symbol bar to the factory "Default" tab?</string>
 </resources>

@@ -2466,4 +2466,16 @@
     <string name="update_ready_body_direct">Versi baru sudah diunduh dan diverifikasi. Membuka penginstal</string>
     <string name="update_installed_body">Versi baru telah dipasang</string>
     <string name="update_verify_failed_title">Verifikasi paket pembaruan gagal</string>
+    <string name="editor_settings_symbol_bar_edit">Edit bilah simbol cepat</string>
+    <string name="editor_symbol_bar_new_tab">Tab baru</string>
+    <string name="editor_symbol_bar_rename">Ganti nama</string>
+    <string name="editor_symbol_bar_tab_name">Nama tab</string>
+    <string name="editor_symbol_bar_keys">Tombol</string>
+    <string name="editor_symbol_bar_key_edit">Edit tombol</string>
+    <string name="editor_symbol_bar_key_new">Tombol baru</string>
+    <string name="editor_symbol_bar_key_label">Teks tampilan</string>
+    <string name="editor_symbol_bar_key_insert">Teks yang disisipkan</string>
+    <string name="editor_symbol_bar_key_paired">Berpasangan</string>
+    <string name="editor_symbol_bar_key_paired_hint">Berpasangan: tanpa pilihan, menyisipkan sepasang dan meletakkan kursor di tengahnya; dengan pilihan, mengapit teks yang dipilih</string>
+    <string name="editor_symbol_bar_reset_confirm">Kembalikan bilah simbol ke tab "Bawaan" pabrik?</string>
 </resources>

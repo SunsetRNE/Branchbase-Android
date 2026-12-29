@@ -215,7 +215,7 @@ class ImeInsetsTest {
         val TEXT_FIELD = Regex("""(?<!inner)(?:OutlinedTextField|BasicTextField|TextField)\(""")
 
         /**
-         * 24 个含输入框的源文件（相对 `src/main` 的路径）。
+         * 25 个含输入框的源文件（相对 `src/main` 的路径）。
          *
          * M6（versionCode 513）起消息页的 `NotificationPanel.kt` / `NotificationScreen.kt` 搬进了 `:messages`
          * （`../messages/src/main/java/com/branchbase/messages/ui/`）—— 本清单只扫 `:app` 的 `src/main`，
@@ -237,6 +237,7 @@ class ImeInsetsTest {
             "src/main/java/com/branchbase/ui/profile/SubPageScreens.kt",
             "src/main/java/com/branchbase/ui/profile/TranslateModelDialogs.kt",
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
+            "src/main/java/com/branchbase/ui/repository/EditorSymbolBarScreen.kt",
             "src/main/java/com/branchbase/ui/repository/IssueDetailScreen.kt",
             "src/main/java/com/branchbase/ui/repository/IssueFilterPanel.kt",
             "src/main/java/com/branchbase/ui/repository/JobLogScreen.kt",
@@ -304,6 +305,8 @@ class ImeInsetsTest {
          */
         val SYSTEM_DIALOG_FILES = setOf(
             "src/main/java/com/branchbase/ui/repository/BranchManageScreen.kt",
+            // 837：「编辑快捷功能栏」页的键位弹窗与改名弹窗（都在系统 AlertDialog 里）
+            "src/main/java/com/branchbase/ui/repository/EditorSymbolBarScreen.kt",
             "src/main/java/com/branchbase/ui/repository/LocalEntryCreate.kt",
             // 752：文件页「转到指定行」弹窗里的行号输入框（正文编辑器是 EditText，不在这条扫描里）
             "src/main/java/com/branchbase/ui/repository/RepositoryFileViewer.kt",

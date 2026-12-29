@@ -132,6 +132,7 @@ object SettingsKeys {
 
     /** 工具弹窗里放哪些功能，一段带 `schema` 的 JSON（见 `com.branchbase.ui.repository.EditorToolMenuStore`）；缺失 = 默认。 */
     const val EDITOR_TOOL_MENU = "editor.tool_menu"
+    const val EDITOR_SYMBOL_BAR = "editor.symbol_bar"
 
     /**
      * libgit2（本地仓库 clone / pull / push）的 HTTP 代理；空串 = 不使用代理。

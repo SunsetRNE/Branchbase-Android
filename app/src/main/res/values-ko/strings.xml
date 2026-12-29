@@ -2466,4 +2466,16 @@
     <string name="update_ready_body_direct">새 버전을 다운로드하고 검증했습니다. 설치 프로그램을 실행하는 중입니다</string>
     <string name="update_installed_body">새 버전이 설치되었습니다</string>
     <string name="update_verify_failed_title">업데이트 패키지 검증 실패</string>
+    <string name="editor_settings_symbol_bar_edit">빠른 기호 막대 편집</string>
+    <string name="editor_symbol_bar_new_tab">새 페이지</string>
+    <string name="editor_symbol_bar_rename">이름 바꾸기</string>
+    <string name="editor_symbol_bar_tab_name">페이지 이름</string>
+    <string name="editor_symbol_bar_keys">키</string>
+    <string name="editor_symbol_bar_key_edit">키 편집</string>
+    <string name="editor_symbol_bar_key_new">새 키</string>
+    <string name="editor_symbol_bar_key_label">표시 텍스트</string>
+    <string name="editor_symbol_bar_key_insert">삽입할 내용</string>
+    <string name="editor_symbol_bar_key_paired">짝</string>
+    <string name="editor_symbol_bar_key_paired_hint">짝: 선택이 없으면 한 쌍을 삽입하고 커서를 사이에 두고, 선택이 있으면 선택한 부분을 감쌉니다</string>
+    <string name="editor_symbol_bar_reset_confirm">기호 막대를 기본 제공 "기본" 페이지로 되돌릴까요?</string>
 </resources>

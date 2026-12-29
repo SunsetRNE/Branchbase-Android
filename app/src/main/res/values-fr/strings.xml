@@ -2522,4 +2522,16 @@
     <string name="update_ready_body_direct">La nouvelle version est téléchargée et vérifiée. Ouverture du programme d\'installation</string>
     <string name="update_installed_body">La nouvelle version a été installée</string>
     <string name="update_verify_failed_title">Échec de la vérification du paquet de mise à jour</string>
+    <string name="editor_settings_symbol_bar_edit">Modifier la barre de symboles rapide</string>
+    <string name="editor_symbol_bar_new_tab">Nouvelle page</string>
+    <string name="editor_symbol_bar_rename">Renommer</string>
+    <string name="editor_symbol_bar_tab_name">Nom de la page</string>
+    <string name="editor_symbol_bar_keys">Touches</string>
+    <string name="editor_symbol_bar_key_edit">Modifier la touche</string>
+    <string name="editor_symbol_bar_key_new">Nouvelle touche</string>
+    <string name="editor_symbol_bar_key_label">Texte affiché</string>
+    <string name="editor_symbol_bar_key_insert">Texte inséré</string>
+    <string name="editor_symbol_bar_key_paired">Par paire</string>
+    <string name="editor_symbol_bar_key_paired_hint">Par paire : sans sélection, insère une paire et place le curseur au milieu ; avec une sélection, entoure le texte sélectionné</string>
+    <string name="editor_symbol_bar_reset_confirm">Réinitialiser la barre de symboles à la page « Par défaut » d\'usine ?</string>
 </resources>

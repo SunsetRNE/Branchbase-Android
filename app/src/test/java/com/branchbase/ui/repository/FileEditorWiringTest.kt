@@ -246,7 +246,8 @@ class FileEditorWiringTest {
         listOf(
             "BranchbaseSymbolBar(",
             "controller = editorController",
-            "R.string.label_default",
+            // 837：标签页与键位从仓库读（原来传一个写死的「默认」名字）
+            "EditorSymbolBarStore.load(context)",
             "darkTheme = LocalIsDarkTheme.current",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
         assertTrue(

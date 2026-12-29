@@ -80,22 +80,22 @@ internal class SymbolBarGeometry(density: Float) {
     /** 一列的宽度（栏宽均分）。 */
     fun cellWidth(width: Int): Float = width / columnCount.toFloat()
 
-    /** 摊平下标 [index] 的键在第几排；下标越界返回 -1。 */
-    fun rowOf(index: Int): Int {
+    /** 摊平下标 [index] 的键在第几排（[rowSizes] 是每排的键数）；下标越界返回 -1。 */
+    fun rowOf(index: Int, rowSizes: List<Int> = SymbolKeys.DefaultRows.map { it.size }): Int {
         var remaining = index
-        for (row in SymbolKeys.DefaultRows.indices) {
-            val size = SymbolKeys.DefaultRows[row].size
+        for (row in rowSizes.indices) {
+            val size = rowSizes[row]
             if (remaining < size) return row
             remaining -= size
         }
         return -1
     }
 
-    /** 摊平下标 [index] 的键在第几列；下标越界返回 -1。 */
-    fun columnOf(index: Int): Int {
+    /** 摊平下标 [index] 的键在第几列（[rowSizes] 是每排的键数）；下标越界返回 -1。 */
+    fun columnOf(index: Int, rowSizes: List<Int> = SymbolKeys.DefaultRows.map { it.size }): Int {
         var remaining = index
-        for (row in SymbolKeys.DefaultRows.indices) {
-            val size = SymbolKeys.DefaultRows[row].size
+        for (row in rowSizes.indices) {
+            val size = rowSizes[row]
             if (remaining < size) return remaining
             remaining -= size
         }
@@ -106,8 +106,10 @@ internal class SymbolBarGeometry(density: Float) {
      * 命中测试：返回按下的键的摊平下标；没按在键上（留白、标签栏、第 3 排右侧的空位、栏外）返回 -1。
      *
      * 整个格子都算键面（键与键之间的缝也算），手指偏一点不至于按空。
+     *
+     * [rowSizes] 是每排的键数（837：每个标签页的键位由用户自己排，按 7 列折行、不满 21 个时后面的排空着）。
      */
-    fun keyAt(x: Float, y: Float, width: Int, height: Float): Int {
+    fun keyAt(x: Float, y: Float, width: Int, height: Float, rowSizes: List<Int> = SymbolKeys.DefaultRows.map { it.size }): Int {
         if (width <= 0 || x < 0f || x >= width || y < 0f || y >= height) return -1
         val column = floor(x / cellWidth(width)).toInt()
         if (column !in 0 until columnCount) return -1
@@ -115,10 +117,10 @@ internal class SymbolBarGeometry(density: Float) {
         if (row !in 0 until rowCount) return -1
         // 这一排没有整排露在栏里（收起态的第 2、3 排）：手指落的地方其实是留白
         if (rowTop(row, height) + keyHeight > height) return -1
-        val rowKeys = SymbolKeys.DefaultRows[row]
-        if (column !in rowKeys.indices) return -1
+        val rowKeys = rowSizes.getOrNull(row) ?: return -1
+        if (column !in 0 until rowKeys) return -1
         var firstIndex = 0
-        for (r in 0 until row) firstIndex += SymbolKeys.DefaultRows[r].size
+        for (r in 0 until row) firstIndex += rowSizes[r]
         return firstIndex + column
     }
 
@@ -140,5 +142,13 @@ internal class SymbolBarGeometry(density: Float) {
 
         /** 展开态栏高（dp）：留白 + 标签栏 + 三排键。 */
         const val EXPANDED_HEIGHT_DP = PADDING_DP * 2 + TAB_HEIGHT_DP + KEY_HEIGHT_DP * 3
+
+        /**
+         * [keyCount] 个键按 7 列折行后每排的键数：固定 [SymbolBarLayout.ROWS] 排，不足 21 个时后面的排空着
+         * （栏高不随标签页的键数变，切页时不跳）。
+         */
+        fun rowSizes(keyCount: Int): List<Int> = List(SymbolBarLayout.ROWS) { row ->
+            (keyCount - row * SymbolBarLayout.COLUMNS).coerceIn(0, SymbolBarLayout.COLUMNS)
+        }
     }
 }

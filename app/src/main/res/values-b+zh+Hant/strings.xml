@@ -2466,4 +2466,16 @@
     <string name="update_ready_body_direct">新版本已下載並校驗通過，正在拉起安裝器</string>
     <string name="update_installed_body">新版本已安裝</string>
     <string name="update_verify_failed_title">更新套件校驗失敗</string>
+    <string name="editor_settings_symbol_bar_edit">編輯快捷功能欄</string>
+    <string name="editor_symbol_bar_new_tab">新分頁</string>
+    <string name="editor_symbol_bar_rename">重新命名</string>
+    <string name="editor_symbol_bar_tab_name">分頁名稱</string>
+    <string name="editor_symbol_bar_keys">鍵位</string>
+    <string name="editor_symbol_bar_key_edit">編輯按鍵</string>
+    <string name="editor_symbol_bar_key_new">新增按鍵</string>
+    <string name="editor_symbol_bar_key_label">顯示文字</string>
+    <string name="editor_symbol_bar_key_insert">插入內容</string>
+    <string name="editor_symbol_bar_key_paired">成對</string>
+    <string name="editor_symbol_bar_key_paired_hint">成對：沒選取時插入一對、游標落在中間；選取時把選取的那段包起來</string>
+    <string name="editor_symbol_bar_reset_confirm">把符號欄還原成出廠的「預設」分頁？</string>
 </resources>

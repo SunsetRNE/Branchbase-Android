@@ -6,9 +6,9 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -21,7 +21,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 符号栏本体：一个自绘背景、带着 18 个键视图与一个标签视图的 [ViewGroup]。
+ * 符号栏本体：一个自绘背景、带着标签视图（每个标签页一个）与当前页键视图的 [ViewGroup]。
  *
  * ## 为什么是 ViewGroup 而不是一排 Compose 按钮
  *
@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
  *
  * 所有触摸都由本层拦下（[onInterceptTouchEvent] 恒为 true），子视图收不到手指事件：
  * 按下、移动、抬手都交给 [SymbolBarGesture] 判「点按 / 拖动 / 作废」，命中测试走 [SymbolBarGeometry]。
- * 读屏双击某个键走子视图自己的点击监听，不经过触摸。
+ * 按在标签上没拖就抬手 = 切到那一页（837）。读屏双击某个键或标签走子视图自己的点击监听，不经过触摸。
  *
  * 本层不可聚焦：手指按在栏上不会把输入焦点从编辑框里拿走，键盘不会收。
  */
@@ -41,20 +41,28 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
     /** 栏高（页面那侧按它定高；拖动 / 吸附时由本层改写）。 */
     var state: SymbolBarState? = null
 
-    /** 标签栏上的名字（「默认」）。 */
-    var tabLabel: String = ""
+    /** 整套布局（标签页与键位；837）：变了就重建标签视图与键视图。 */
+    var layout: SymbolBarLayout = SymbolBarLayout.default("")
         set(value) {
             if (field == value) return
             field = value
-            tabView.text = value
-            // 标签变宽变窄了：下一轮要重新量（量过的那一档只认栏宽）
-            measuredForWidth = -1
-            requestLayout()
-            invalidate()
+            rebuild()
+        }
+
+    /** 当前标签页的下标（越界收进范围内）；变了就换掉键视图。 */
+    var activeTab: Int = 0
+        set(value) {
+            val clamped = value.coerceIn(0, (layout.tabs.size - 1).coerceAtLeast(0))
+            if (field == clamped) return
+            field = clamped
+            rebuild()
         }
 
     /** 一个键被按下（手指点按，或读屏激活）。 */
     var onKey: ((SymbolKey) -> Unit)? = null
+
+    /** 点了某个标签（手指点按，或读屏激活）。 */
+    var onTab: ((Int) -> Unit)? = null
 
     /** 当前落在本层上的明暗（Compose 的 update 据此判要不要重设配色）。 */
     var appliedDark: Boolean? = null
@@ -63,37 +71,22 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
     private val density = resources.displayMetrics.density
     private val geometry = SymbolBarGeometry(density)
     private val gesture = SymbolBarGesture(geometry, ViewConfiguration.get(context).scaledTouchSlop.toFloat())
-    private val keys = SymbolKeys.DefaultKeys
-    private val rows = SymbolKeys.DefaultRows
 
+    /** 当前标签页的键（摊平）与每排的键数（按 7 列折行，不足 21 个时后面的排空着、不画）。 */
+    private var keys: List<SymbolKey> = emptyList()
+    private var rows: List<Int> = emptyList()
+    private var keyViews: List<TextView> = emptyList()
+    private var tabViews: List<TextView> = emptyList()
+
+    private var palette = EditorPalette.forDark(false)
     private val indicatorPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    private val tabView = TextView(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        includeFontPadding = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, TAB_TEXT_SIZE_SP)
-        isFocusable = false
-    }
-
-    private val keyViews = keys.map { key ->
-        TextView(context).apply {
-            text = key.label
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, KEY_TEXT_SIZE_SP)
-            isFocusable = false
-            isClickable = true
-            contentDescription = key.label
-            // 手指触摸到不了这里（被本层拦下）；这个监听只给读屏的「双击激活」用
-            setOnClickListener { onKey?.invoke(key) }
-        }
-    }
 
     /** 栏高（像素）：拖动 / 吸附时每一帧改写，页面那侧据此重新定高。 */
     private var currentHeight = geometry.collapsedHeight
     private var snapAnimator: ValueAnimator? = null
     private var pressedIndex = -1
+    private var pressedTab = -1
     private var measuredForWidth = -1
     private var laidOutWidth = -1
     private var laidOutStackTop = Int.MIN_VALUE
@@ -103,24 +96,80 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         setWillNotDraw(false)
         isFocusable = false
         isFocusableInTouchMode = false
-        addView(tabView)
+        rebuild()
+    }
+
+    /** 按 [layout] 与 [activeTab] 重建子视图：每个标签页一个标签视图，当前页每个键一个键视图。 */
+    private fun rebuild() {
+        removeAllViews()
+        tabViews = layout.tabs.mapIndexed { index, tab ->
+            TextView(context).apply {
+                text = tab.name
+                gravity = Gravity.CENTER_VERTICAL
+                includeFontPadding = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, TAB_TEXT_SIZE_SP)
+                setPadding(TAB_GAP_DP.dp, 0, TAB_GAP_DP.dp, 0)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                isFocusable = false
+                isClickable = true
+                contentDescription = tab.name
+                // 手指触摸到不了这里（被本层拦下）；这个监听只给读屏的「双击激活」用
+                setOnClickListener { onTab?.invoke(index) }
+            }
+        }
+        keys = layout.tabs.getOrNull(activeTab)?.keys ?: emptyList()
+        rows = SymbolBarGeometry.rowSizes(keys.size)
+        keyViews = keys.map { key ->
+            TextView(context).apply {
+                text = key.label
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, KEY_TEXT_SIZE_SP)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                isFocusable = false
+                isClickable = true
+                contentDescription = key.label
+                // 手指触摸到不了这里（被本层拦下）；这个监听只给读屏的「双击激活」用
+                setOnClickListener { onKey?.invoke(key) }
+            }
+        }
+        tabViews.forEach { addView(it) }
         keyViews.forEach { addView(it) }
+        paintViews()
+        pressedIndex = -1
+        pressedTab = -1
+        // 子视图换了：下一轮要重新量与排
+        measuredForWidth = -1
+        laidOutWidth = -1
+        requestLayout()
+        invalidate()
     }
 
     /** 落配色：栏底、键面文字、按下高亮、标签与分隔线一起走。 */
     fun applyPalette(dark: Boolean) {
         if (appliedDark == dark) return
         appliedDark = dark
-        val palette = EditorPalette.forDark(dark)
+        palette = EditorPalette.forDark(dark)
         setBackgroundColor(palette.symbolBar)
-        tabView.setTextColor(palette.symbolTab)
         indicatorPaint.color = palette.symbolTab
         dividerPaint.color = palette.symbolDivider
+        paintViews()
+        invalidate()
+    }
+
+    /** 把当前配色落到子视图上（刚建好或换了配色时）。 */
+    private fun paintViews() {
+        tabViews.forEachIndexed { index, view ->
+            view.setTextColor(palette.symbolTab)
+            // 当前页全亮，其余的压暗
+            view.alpha = if (index == activeTab) 1f else TAB_INACTIVE_ALPHA
+        }
         keyViews.forEach { view ->
             view.setTextColor(palette.symbolKey)
             view.background = keyBackground(palette.symbolKeyPressed)
         }
-        invalidate()
     }
 
     /** 释放：停掉动画、摘掉回调。AndroidView 卸载时调用。 */
@@ -130,8 +179,10 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         snapAnimator?.cancel()
         snapAnimator = null
         onKey = null
+        onTab = null
         state = null
         keyViews.forEach { it.setOnClickListener(null) }
+        tabViews.forEach { it.setOnClickListener(null) }
     }
 
     override fun onDetachedFromWindow() {
@@ -150,31 +201,48 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 snapAnimator?.cancel()
-                val key = geometry.keyAt(event.x, event.y, width, currentHeight)
+                val key = geometry.keyAt(event.x, event.y, width, currentHeight, rows)
+                pressedTab = if (key < 0) tabIndexAt(event.x, event.y) else -1
                 // 纵向用屏幕坐标：栏自己跟着手指长高，顶边在动，栏内坐标算不出真实位移
                 gesture.down(key, event.x, event.rawY, currentHeight)
             }
             MotionEvent.ACTION_MOVE -> gesture.move(event.x, event.rawY)?.let { publishHeight(it) }
-            MotionEvent.ACTION_UP -> when (val release = gesture.up()) {
-                is SymbolBarGesture.Release.Tap -> onKey?.invoke(keys[release.keyIndex])
-                is SymbolBarGesture.Release.DragEnd -> animateTo(release.height)
-                SymbolBarGesture.Release.Nothing -> Unit
+            MotionEvent.ACTION_UP -> {
+                val tappedTab = pressedTab
+                pressedTab = -1
+                when (val release = gesture.up()) {
+                    // 点按才插入字符（布局在手指按着的时候换过：下标对不上就不插）
+                    is SymbolBarGesture.Release.Tap -> if (release.keyIndex in keys.indices) onKey?.invoke(keys[release.keyIndex])
+                    // 拖动只决定栏停在哪一档
+                    is SymbolBarGesture.Release.DragEnd -> animateTo(release.height)
+                    // 按在标签上没拖就抬手：切到那一页；按在标签栏空白处什么都不发生
+                    SymbolBarGesture.Release.Nothing -> if (tappedTab >= 0) onTab?.invoke(tappedTab)
+                }
             }
             // 系统把手势收走、或第二根手指落下：这次手势作废，栏回到起拖时的高度
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN ->
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                pressedTab = -1
                 gesture.cancel()?.let { publishHeight(it) }
+            }
             else -> return true
         }
         syncPressed()
         return true
     }
 
+    /** 命中测试：按在哪个标签上（标签栏整条露出来才算）；没按在标签上返回 -1。 */
+    private fun tabIndexAt(x: Float, y: Float): Int {
+        if (tabViews.isEmpty() || geometry.tabTop(currentHeight) < 0f) return -1
+        if (y < geometry.tabTop(currentHeight) || y >= geometry.stackTop(currentHeight)) return -1
+        return tabViews.indexOfFirst { x >= it.left && x < it.right }
+    }
+
     /** 把「哪个键按着」同步到子视图上：按下高亮由子视图自己的背景画。 */
     private fun syncPressed() {
         val pressed = gesture.pressedKey
         if (pressed == pressedIndex) return
-        if (pressedIndex >= 0) keyViews[pressedIndex].isPressed = false
-        if (pressed >= 0) keyViews[pressed].isPressed = true
+        if (pressedIndex in keyViews.indices) keyViews[pressedIndex].isPressed = false
+        if (pressed in keyViews.indices) keyViews[pressed].isPressed = true
         pressedIndex = pressed
     }
 
@@ -221,10 +289,14 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
                     MeasureSpec.makeMeasureSpec(keyHeight, MeasureSpec.EXACTLY),
                 )
             }
-            tabView.measure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
-                MeasureSpec.makeMeasureSpec(geometry.tabHeight.roundToInt(), MeasureSpec.EXACTLY),
-            )
+            // 标签均分栏宽：页数多、名字长时不会把整排撑出栏外（名字太长就省略）
+            val tabShare = max(0, (width - TAB_PADDING_DP.dp * 2) / max(1, tabViews.size))
+            tabViews.forEach { view ->
+                view.measure(
+                    MeasureSpec.makeMeasureSpec(tabShare, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(geometry.tabHeight.roundToInt(), MeasureSpec.EXACTLY),
+                )
+            }
         }
         setMeasuredDimension(resolveSize(width, widthMeasureSpec), height)
     }
@@ -238,12 +310,17 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         laidOutStackTop = stackTop
         val inset = geometry.keyInset.roundToInt()
         val rowHeight = geometry.keyHeight.roundToInt()
-        // 标签名字居中（2026-12-25 裁决）；名字比栏还宽时退回左留白
-        val tabLeft = max(TAB_PADDING_DP.dp, (width - tabView.measuredWidth) / 2)
-        tabView.layout(tabLeft, stackTop - tabView.measuredHeight, tabLeft + tabView.measuredWidth, stackTop)
+        // 标签整排居中（2026-12-25 裁决）；整排比栏还宽时退回左留白
+        val tabsWidth = tabViews.sumOf { it.measuredWidth }
+        val tabLeft = max(TAB_PADDING_DP.dp, (width - tabsWidth) / 2)
+        var left = tabLeft
+        tabViews.forEach { view ->
+            view.layout(left, stackTop - view.measuredHeight, left + view.measuredWidth, stackTop)
+            left += view.measuredWidth
+        }
         var index = 0
-        rows.forEachIndexed { row, rowKeys ->
-            rowKeys.indices.forEach { column ->
+        rows.forEachIndexed { row, count ->
+            for (column in 0 until count) {
                 val view = keyViews[index++]
                 val cellLeft = (geometry.cellWidth(width) * column).roundToInt() + inset
                 val top = stackTop + row * rowHeight + inset
@@ -256,9 +333,10 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         super.onDraw(canvas)
         // 标签栏整条露出来之前不画指示条与分隔线：收起态它整个在栏外，露半截会像一条无主的线
         val height = height.toFloat()
-        if (tabLabel.isEmpty() || geometry.tabTop(height) < 0f) return
+        val tabView = tabViews.getOrNull(activeTab) ?: return
+        if (geometry.tabTop(height) < 0f) return
         val stackTop = geometry.stackTop(height)
-        // 指示条跟着名字走（名字居中，不再从左边起）
+        // 指示条跟着当前页的名字走（名字居中，不再从左边起）
         canvas.drawRect(tabView.left.toFloat(), stackTop - INDICATOR_HEIGHT_DP.dp, tabView.right.toFloat(), stackTop, indicatorPaint)
         canvas.drawRect(0f, stackTop, width.toFloat(), stackTop + DIVIDER_HEIGHT_DP.dp, dividerPaint)
     }
@@ -297,6 +375,12 @@ internal class SymbolBarView(context: Context) : ViewGroup(context) {
         const val TAB_TEXT_SIZE_SP = 13f
         const val KEY_RADIUS_DP = 6f
         const val TAB_PADDING_DP = 16f
+
+        /** 标签名字左右各留这么多（dp），相邻的标签不至于贴在一起。 */
+        const val TAB_GAP_DP = 8f
+
+        /** 不是当前页的标签压到这么亮。 */
+        const val TAB_INACTIVE_ALPHA = 0.5f
         const val INDICATOR_HEIGHT_DP = 2f
         const val DIVIDER_HEIGHT_DP = 0.5f
 

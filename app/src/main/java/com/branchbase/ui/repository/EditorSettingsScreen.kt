@@ -78,6 +78,12 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
         EditorToolMenuScreen(onBack = { toolMenuPage = false })
         return
     }
+    // 「编辑快捷功能栏」页（837）：同上
+    var symbolBarPage by remember { mutableStateOf(false) }
+    if (symbolBarPage) {
+        EditorSymbolBarScreen(onBack = { symbolBarPage = false })
+        return
+    }
     if (debugSection != null && debugPage) {
         debugSection.Page(onBack = { debugPage = false })
         return
@@ -169,6 +175,11 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         enabled = true,
                         divider = false,
                         onChange = { v -> EditorSettingsStore.update(context) { it.copy(symbolBar = v) } },
+                    )
+                    EditorLinkRow(
+                        name = stringResource(R.string.editor_settings_symbol_bar_edit),
+                        enabled = settings.symbolBar,
+                        onClick = { symbolBarPage = true },
                     )
                     EditorLinkRow(
                         name = stringResource(R.string.editor_settings_tool_menu),

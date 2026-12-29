@@ -2466,4 +2466,16 @@
     <string name="update_ready_body_direct">新しいバージョンをダウンロードし、検証済みです。インストーラーを起動しています</string>
     <string name="update_installed_body">新しいバージョンをインストールしました</string>
     <string name="update_verify_failed_title">更新パッケージの検証に失敗しました</string>
+    <string name="editor_settings_symbol_bar_edit">クイックシンボルバーを編集</string>
+    <string name="editor_symbol_bar_new_tab">新しいページ</string>
+    <string name="editor_symbol_bar_rename">名前を変更</string>
+    <string name="editor_symbol_bar_tab_name">ページ名</string>
+    <string name="editor_symbol_bar_keys">キー</string>
+    <string name="editor_symbol_bar_key_edit">キーを編集</string>
+    <string name="editor_symbol_bar_key_new">新しいキー</string>
+    <string name="editor_symbol_bar_key_label">表示テキスト</string>
+    <string name="editor_symbol_bar_key_insert">挿入する内容</string>
+    <string name="editor_symbol_bar_key_paired">ペア</string>
+    <string name="editor_symbol_bar_key_paired_hint">ペア：選択なしなら一対を挿入してカーソルをその間に置きます。選択ありなら選択部分を囲みます</string>
+    <string name="editor_symbol_bar_reset_confirm">シンボルバーを出厂の「デフォルト」ページに戻しますか？</string>
 </resources>

@@ -58,7 +58,8 @@ class SymbolBarWiringTest {
             "gesture.down(key, event.x, event.rawY, currentHeight)",
             "gesture.move(event.x, event.rawY)",
             // 点按才插入字符
-            "is SymbolBarGesture.Release.Tap -> onKey?.invoke(keys[release.keyIndex])",
+            // 837：键位可由用户改，布局在手指按着的时候换过就对不上，这时不插
+            "is SymbolBarGesture.Release.Tap -> if (release.keyIndex in keys.indices) onKey?.invoke(keys[release.keyIndex])",
             // 拖动只决定栏停在哪一档
             "is SymbolBarGesture.Release.DragEnd -> animateTo(release.height)",
             // 按下高亮画在子视图上
@@ -74,7 +75,8 @@ class SymbolBarWiringTest {
             "override fun dispatchDraw(canvas: Canvas)",
             "canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())",
             // 名字居中（2026-12-25 裁决），指示条跟着名字走
-            "val tabLeft = max(TAB_PADDING_DP.dp, (width - tabView.measuredWidth) / 2)",
+            // 837：居中的是整排标签（原来只有一个名字）
+            "val tabLeft = max(TAB_PADDING_DP.dp, (width - tabsWidth) / 2)",
             "canvas.drawRect(tabView.left.toFloat(), stackTop - INDICATOR_HEIGHT_DP.dp, tabView.right.toFloat(), stackTop, indicatorPaint)",
         ).forEach { assertTrue("SymbolBarView 缺 $it", bar.contains(it)) }
     }
@@ -93,6 +95,32 @@ class SymbolBarWiringTest {
             "controller.insertSymbol(it)",
             "modifier.height(state.heightDp.dp.coerceAtMost(maxHeight))",
             "view.release()",
+        ).forEach { assertTrue("BranchbaseSymbolBar 缺 $it", composable.contains(it)) }
+    }
+
+    @Test
+    fun `多标签页与键位跟着布局重建`() {
+        val bar = source("SymbolBarView.kt")
+        listOf(
+            // 布局或当前页变了：标签视图与键视图重建，键按该页的排数排
+            "var layout: SymbolBarLayout = SymbolBarLayout.default(\"\")",
+            "private fun rebuild()",
+            "rows = SymbolBarGeometry.rowSizes(keys.size)",
+            "val key = geometry.keyAt(event.x, event.y, width, currentHeight, rows)",
+            // 按在标签上没拖就抬手：切到那一页
+            "pressedTab = if (key < 0) tabIndexAt(event.x, event.y) else -1",
+            "SymbolBarGesture.Release.Nothing -> if (tappedTab >= 0) onTab?.invoke(tappedTab)",
+            // 指示条只画在当前页的名字下面
+            "val tabView = tabViews.getOrNull(activeTab) ?: return",
+        ).forEach { assertTrue("SymbolBarView 缺 $it", bar.contains(it)) }
+        val composable = source("BranchbaseSymbolBar.kt")
+        listOf(
+            "layout: SymbolBarLayout,",
+            "activeTab: Int,",
+            "onTabChange: (Int) -> Unit,",
+            "view.layout = layout",
+            "view.activeTab = activeTab",
+            "view.onTab = { tabCallback.value(it) }",
         ).forEach { assertTrue("BranchbaseSymbolBar 缺 $it", composable.contains(it)) }
     }
 }
