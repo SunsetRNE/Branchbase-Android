@@ -1345,6 +1345,21 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorJumpHistoryTest`（纯逻辑 10 条）、`EditorJumpHistoryWiringTest`（4 条）、`FileEditorPositionHistoryTest`（4 条）新增。
    实测：`:editor` 497 条、`:app` 1997 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
 
+108 **编辑器：辅助显示加「显示空白符号」「隐藏单个空格」—— 空格画点、制表符画横线**（2026-12-30，versionCode 832）：
+   `versionCode` 831 → 832。
+   为什么：编辑器功能清单 M3 第一批（用户 2026-12-30 批准先做「不用定方案的那一批」）。清单 §3.3 辅助显示的两项。
+   改了什么：
+   - 新增 `WhitespaceMarks`（纯逻辑）：找出这一排要画的空格 / 制表符（隐藏单个空格时，前后都没有别的空白符的空格不画；行首 / 行尾的单个空格挨着换行符，照画）；
+     位置先按画笔的宽度表一趟量完，量到行尾与排版自己说的对不上时再逐个问排版（每排有预算，超了不画）。
+   - `BranchbaseEditorView`：标记叠在正文上面（`dispatchDraw`），空格画点、制表符画横线；不挂 span、不动排版；每一排量一次进缓存，文本 / 排版 / 开关一变就清空；
+     实时预览里不画；整段方向不是从左往右的一排不画。
+   - `BranchbaseCodeEditor`：`showWhitespace` / `hideSingleSpaces` 两个参数。
+   - 设置：新增 `showWhitespace`（默认关）、`hideSingleSpaces`（默认关，上一项关着时置灰），落盘进 `ui_settings` 的编辑器设置 JSON；设置页「辅助显示」分组加两行；文件页传给编辑器。
+   - 文案键 `editor_settings_show_whitespace` / `editor_settings_hide_single_spaces`（十份 `strings.xml` + `tools/i18n/strings.tsv`）。
+   - 钉子：`WhitespaceMarksTest`（纯逻辑 10 条）、`WhitespaceMarksWiringTest`（5 条）、`FileEditorWhitespaceSettingsTest`（3 条）新增，`EditorSettingsTest` 补三项。
+   实测：`:editor` 512 条、`:app` 2000 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
+   已知边界：双向文本（从右往左的片段）里标记的位置按逻辑顺序算，可能与画出来的位置不一致；标记多到超出预算的超长行不画。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6766,8 +6781,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：831 → 424）
+## 三、`versionCode` 流水（当前：832 → 424）
 
+- **832**：**编辑器：辅助显示加「显示空白符号」「隐藏单个空格」** —— 空格画点、制表符画横线，叠在正文上面，不挂 span、不动排版；「隐藏单个空格」依赖上一项。**只 +1**：不动 `versionName`。见 §二 2.3.5 108。
 - **831**：**Markdown 编辑：「更多」列表加「上个位置 / 下个位置」** —— 转到指定行、搜索定位跳走之前记下光标位置，可回退 / 前进（每摞最多 50 个；自己挪了光标后「下个位置」作废，正文变了位置跟着挪）；文件页「更多」列表加两项，没有历史时置灰，只读模式下照常能跳。**只 +1**：不动 `versionName`。见 §二 2.3.5 107。
 - **830**：**Markdown 编辑：主菜单加「只读模式」开关** —— 「更多」列表里加开关（锁图标，开着时行尾是勾），编辑器只读，撤销 / 重做、工具弹窗、搜索里的替换置灰、符号栏不画；编辑器侧补上只读态不露光标所在行、撤销 / 重做 / 行操作只读态拦下。**只 +1**：不动 `versionName`。见 §二 2.3.5 106。
 - **829**：**Markdown 编辑：点按后重摆光标只在光标所在的那一排里找落点** —— 807 的 `rehitTap()` 在露出光标所在行的源码后按手指原来的坐标重算落点，可上面那行表格从 2 行源码变回 4 行的真表格、手指原来的位置落到别的行上，光标被挪过去、画面来回翻一次（2026-12-30 录屏逐帧量到 10 次各闪 33–45 毫秒）；改成纵向取光标那一排的中间、落点夹回这一排，横向仍是手指的位置。**只 +1**：不动 `versionName`。见 §二 2.3.5 105。

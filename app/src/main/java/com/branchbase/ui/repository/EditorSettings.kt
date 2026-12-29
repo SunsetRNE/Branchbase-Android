@@ -30,6 +30,10 @@ internal data class EditorSettings(
     val wrapWholeWords: Boolean = true,
     /** 显示快捷功能栏（底部符号栏）。 */
     val symbolBar: Boolean = true,
+    /** 显示空白符号（832）：空格画成一个点，制表符画成一条横线。 */
+    val showWhitespace: Boolean = false,
+    /** 隐藏单个空格（832）：依赖上一项；不画前后都没有别的空白符的空格。 */
+    val hideSingleSpaces: Boolean = false,
 ) {
     companion object {
         /** 落盘格式的版本：读到的号不是这个就整份回落默认。 */
@@ -65,6 +69,8 @@ internal fun parseEditorSettings(json: String?): EditorSettings {
             indentGuides = o.optBoolean("indentGuides", fallback.indentGuides),
             wrapWholeWords = o.optBoolean("wrapWholeWords", fallback.wrapWholeWords),
             symbolBar = o.optBoolean("symbolBar", fallback.symbolBar),
+            showWhitespace = o.optBoolean("showWhitespace", fallback.showWhitespace),
+            hideSingleSpaces = o.optBoolean("hideSingleSpaces", fallback.hideSingleSpaces),
         )
     }.getOrDefault(fallback)
 }
@@ -85,6 +91,8 @@ internal fun EditorSettings.toJson(): String = JSONObject().apply {
     put("indentGuides", indentGuides)
     put("wrapWholeWords", wrapWholeWords)
     put("symbolBar", symbolBar)
+    put("showWhitespace", showWhitespace)
+    put("hideSingleSpaces", hideSingleSpaces)
 }.toString()
 
 /**

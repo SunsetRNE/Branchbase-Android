@@ -176,6 +176,11 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    /** 空白标记（832）：点与横线共用一支圆头描边笔，点是零长度的一笔。 */
+    private val whitespacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
 
     /** 实时预览的行底纹（versionCode 805）：围栏块的底色、引用竖线与分隔线。 */
     private val liveCodePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -187,6 +192,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     /** 缩进参考线的级数缓存：拍号 → 这一拍画几条（0 = 没有缩进，不画）。作废的时机同 [wrapArrowCache]。 */
     private val indentGuideCache = SparseArray<Int>()
+
+    /** 空白符可视化（832）：空格画点、制表符画横线，叠在正文上面；只决定画不画，不动排版。 */
+    private var showWhitespace = false
+
+    /** 隐藏单个空格（832）：前后都没有别的空白符的空格不画点。 */
+    private var hideSingleSpaces = false
+
+    /** 空白标记位置的缓存：拍号 → `[左缘, 宽度, 种类] × 标记数`（空数组 = 这一排没有标记）。作废的时机同 [wrapArrowCache]。 */
+    private val whitespaceCache = SparseArray<FloatArray>()
 
     /**
      * 行号栏的续数缓存：从第 0 排数到第一个可见排要扫过前面所有排，滚动时每一帧都重数一遍太浪费。
@@ -388,7 +402,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
             gutterCacheLayout = null
-            wrapArrowCache.clear(); indentGuideCache.clear()
+            wrapArrowCache.clear(); indentGuideCache.clear(); whitespaceCache.clear()
             searchStale = true
             highlightChangeStart = start
             highlightChangeRemoved = before
@@ -446,7 +460,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 滚动 / 选区 / 文本 / 布局变了都要重画；滚动时还要给新露出来的行补挂命中底色与语法颜色
         editText.onContentInvalidated = { invalidate(); updateSearchSpans(); updateHighlightSpans() }
         // 重新布局了（尺寸 / 内边距 / 字体变了）：按排版算出来的两样缓存都作废
-        editText.onLayoutChanged = { gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); invalidate() }
+        editText.onLayoutChanged = {
+            gutterCacheLayout = null; wrapArrowCache.clear(); indentGuideCache.clear(); whitespaceCache.clear(); invalidate()
+        }
         // 光标挪走也会结束输入法合成（没有文本变化事件）：那时要把攒着的那一串归并掉
         // 实时预览里光标所在的行要露出源码：光标一动，重挂新旧两行的 span（805）。
         // 框架在「刚拿回焦点」时把光标摆回原处的那一下不算（807）：点一下别处，上一行不该先闪一下源码。
@@ -485,6 +501,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         wrapArrowPaint.color = palette.wrapArrow
         wrapArrowPaint.strokeWidth = WRAP_ARROW_STROKE_DP.dp
         indentGuidePaint.color = palette.indentGuide
+        whitespacePaint.color = palette.wrapArrow
         liveCodePaint.color = palette.indentGuide
         liveRulePaint.color = palette.wrapArrow
         // 命中底色是烤进 span 里的：换了配色要把已挂的那些重挂一遍
@@ -658,7 +675,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     ) {
         val code = appearance == EditorAppearance.CODE
         val anchor = firstVisibleLine()
-        wrapArrowCache.clear(); indentGuideCache.clear()
+        wrapArrowCache.clear(); indentGuideCache.clear(); whitespaceCache.clear()
         lastAppearance = appearance
         lastWordWrap = wordWrap
         lastFontSize = fontSize
@@ -2042,6 +2059,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        drawWhitespaceMarks(canvas)
         drawWrapArrows(canvas)
         drawScrollThumb(canvas)
     }
@@ -2122,6 +2140,86 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         if (indentGuides == enabled) return
         indentGuides = enabled
         invalidate()
+    }
+
+    /** 空白符可视化开关（versionCode 832）：只决定画不画，不动排版。 */
+    fun applyWhitespaceMarks(show: Boolean, hideSingle: Boolean) {
+        if (showWhitespace == show && hideSingleSpaces == hideSingle) return
+        showWhitespace = show
+        hideSingleSpaces = hideSingle
+        whitespaceCache.clear()
+        invalidate()
+    }
+
+    /**
+     * 空白符可视化（versionCode 832）：空格画一个点、制表符画一条横线，叠在正文上面。
+     *
+     * 不挂 span、不动排版：位置按「排版坐标 − 滚动位置」算，每一排量一次就进 [whitespaceCache]
+     * （量文字比查表贵得多，长行上每帧重算会卡，同 746 的教训）。
+     * 实时预览里不画：那里的空格是渲染后的正文的一部分。
+     */
+    private fun drawWhitespaceMarks(canvas: Canvas) {
+        if (!showWhitespace || livePreview) return
+        val layout = editText.layout ?: return
+        val text = editText.text ?: return
+        val viewport = editText.height
+        if (viewport <= 0 || layout.lineCount == 0) return
+        val scrollY = editText.scrollY
+        val firstRow = layout.getLineForVertical(scrollY).coerceIn(0, layout.lineCount - 1)
+        val lastRow = layout.getLineForVertical(scrollY + viewport).coerceIn(firstRow, layout.lineCount - 1)
+        val left = editText.paddingLeft - horizontalScroller.scrollX
+        val textSize = editText.textSize
+        val radius = (textSize * WHITESPACE_DOT_RADIUS_EM).coerceAtLeast(WHITESPACE_MIN_RADIUS_DP.dp)
+        for (row in firstRow..lastRow) {
+            val boxes = whitespaceCache.get(row) ?: computeWhitespaceMarks(layout, text, row).also { whitespaceCache.put(row, it) }
+            val y = layout.getLineBaseline(row) - scrollY - textSize * WHITESPACE_RISE_EM
+            var n = 0
+            while (n + 2 < boxes.size) {
+                val x0 = left + boxes[n]
+                val width = boxes[n + 1]
+                if (boxes[n + 2] == WhitespaceMarks.KIND_TAB) {
+                    // 横线两头各让出一点，别顶到相邻的字
+                    val inset = min(WHITESPACE_TAB_INSET_DP.dp, width / 2f)
+                    whitespacePaint.strokeWidth = WHITESPACE_TAB_STROKE_DP.dp
+                    canvas.drawLine(x0 + inset, y, x0 + width - inset, y, whitespacePaint)
+                } else {
+                    whitespacePaint.strokeWidth = radius * 2f
+                    canvas.drawPoint(x0 + width / 2f, y, whitespacePaint)
+                }
+                n += WhitespaceMarks.STRIDE
+            }
+        }
+    }
+
+    /**
+     * 第 [row] 排的空白标记：`[左缘, 宽度, 种类] × 标记数`，没有标记是空数组。
+     *
+     * 先走快路 —— 画笔的宽度表一趟量完，量到行尾与排版自己说的（右缘）对得上才认；
+     * 对不上（行里挂着改宽度的 span）就逐个问排版，太花的一排不画。
+     * 整段方向不是从左往右的一排不画：横坐标 API 报的与画出来的位置对不上。
+     */
+    private fun computeWhitespaceMarks(layout: Layout, text: CharSequence, row: Int): FloatArray {
+        val start = layout.getLineStart(row)
+        // 折行处被折掉的行尾空白不算：它的位置已经在视口右边外面了
+        val end = layout.getLineVisibleEnd(row).coerceIn(start, layout.getLineEnd(row))
+        if (end <= start || layout.getParagraphDirection(row) != Layout.DIR_LEFT_TO_RIGHT) return WhitespaceMarks.NONE
+        val marks = WhitespaceMarks.find(text, start, end, hideSingleSpaces)
+        if (marks.isEmpty()) return WhitespaceMarks.NONE
+        val widths = FloatArray(end - start + 1)
+        val count = editText.paint.getTextWidths(text, start, end, widths)
+        val fast = WhitespaceMarks.measure(text, start, end, marks, widths, count, layout.getPrimaryHorizontal(start)) { offset ->
+            // 制表符的右缘 = 后面那个字符的左缘；它自己就是这一排最后一个字符时问它自己的右缘
+            if (offset < end) layout.getPrimaryHorizontal(offset) else layout.getSecondaryHorizontal(offset - 1)
+        }
+        if (fast != null && abs(fast.endX - layout.getSecondaryHorizontal(end - 1)) <= WHITESPACE_VERIFY_TOLERANCE_PX) return fast.boxes
+        return WhitespaceMarks.measureEach(
+            text,
+            start,
+            end,
+            marks,
+            { layout.getPrimaryHorizontal(it) },
+            { layout.getSecondaryHorizontal(it) },
+        ) ?: WhitespaceMarks.NONE
     }
 
     /**
@@ -2629,6 +2727,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         /** 缩进参考线的线宽（dp）与上下各让出的距离（dp），versionCode 763。 */
         const val INDENT_GUIDE_STROKE_DP = 1f
         const val INDENT_GUIDE_INSET_DP = 1f
+
+        /**
+         * 空白标记（versionCode 832）：点的半径与圆心高过基线多少（字号的倍数）、点最小多大（dp）、
+         * 横线的线宽与两头各让出的距离（dp）、快路与排版对账允许的误差（px）。
+         */
+        const val WHITESPACE_DOT_RADIUS_EM = 0.07f
+        const val WHITESPACE_RISE_EM = 0.25f
+        const val WHITESPACE_MIN_RADIUS_DP = 0.75f
+        const val WHITESPACE_TAB_STROKE_DP = 1f
+        const val WHITESPACE_TAB_INSET_DP = 1.5f
+        const val WHITESPACE_VERIFY_TOLERANCE_PX = 0.5f
 
         /** 光标离视口边缘至少这么远（dp），免得贴着边看不清。 */
         const val CARET_MARGIN_DP = 24f

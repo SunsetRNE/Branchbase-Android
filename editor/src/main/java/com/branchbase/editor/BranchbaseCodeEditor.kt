@@ -85,6 +85,8 @@ fun BranchbaseCodeEditor(
     lineSpacing: Float? = null,
     lineNumbers: Boolean? = null,
     indentGuides: Boolean = false,
+    showWhitespace: Boolean = false,
+    hideSingleSpaces: Boolean = false,
     scrollAnchor: EditorScrollAnchor? = null,
     controller: EditorController = rememberEditorController(),
     highlightLanguage: EditorLanguage? = null,
@@ -123,6 +125,9 @@ fun BranchbaseCodeEditor(
                 wire.appliedLineNumbers = lineNumbers
                 applyIndentGuides(indentGuides)
                 wire.appliedIndentGuides = indentGuides
+                applyWhitespaceMarks(showWhitespace, hideSingleSpaces)
+                wire.appliedShowWhitespace = showWhitespace
+                wire.appliedHideSingleSpaces = hideSingleSpaces
                 applyReadOnly(readOnly)
                 scrollAnchor?.attach(this)
                 setTextFromCaller(latestText)
@@ -170,6 +175,12 @@ fun BranchbaseCodeEditor(
                 editor.applyIndentGuides(indentGuides)
                 wire.appliedIndentGuides = indentGuides
             }
+            // 空白符可视化（832）：只决定画不画，不动排版
+            if (wire.appliedShowWhitespace != showWhitespace || wire.appliedHideSingleSpaces != hideSingleSpaces) {
+                editor.applyWhitespaceMarks(showWhitespace, hideSingleSpaces)
+                wire.appliedShowWhitespace = showWhitespace
+                wire.appliedHideSingleSpaces = hideSingleSpaces
+            }
             // 只有调用方**明确声明换过整段文本**（revision 变了）才回灌。
             // 不用「文本不一致」判：输入法合成 / 快速连打时 `text` 会暂时落后于编辑器内部
             // 文本，任何一次无关重组按文本比较回灌都会把刚打进去的字符整段抹掉（吞字）。
@@ -207,6 +218,10 @@ private class EditorWire {
 
     /** 已经落到编辑器上的缩进参考线开关（763）。 */
     var appliedIndentGuides: Boolean = false
+
+    /** 已经落到编辑器上的空白符可视化两项（832）。 */
+    var appliedShowWhitespace: Boolean = false
+    var appliedHideSingleSpaces: Boolean = false
 
     /** 已经落到编辑器上的实时预览开关（805）。 */
     var appliedLivePreview: Boolean = false

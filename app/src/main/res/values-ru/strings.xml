@@ -469,6 +469,8 @@
     <string name="editor_settings_wrap_words">Не разрывать слова при переносе</string>
     <string name="editor_settings_line_numbers">Показывать номера строк</string>
     <string name="editor_settings_indent_guides">Показывать направляющие отступа</string>
+    <string name="editor_settings_show_whitespace">Показывать пробельные символы</string>
+    <string name="editor_settings_hide_single_spaces">Скрывать одиночные пробелы</string>
     <string name="editor_settings_symbol_bar">Панель быстрого доступа</string>
     <string name="editor_settings_grammar_files">Управление файлами грамматик</string>
     <string name="editor_settings_grammar_locked">Пока недоступно</string>

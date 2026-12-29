@@ -21,6 +21,8 @@ class EditorSettingsTest {
         assertEquals("缩进参考线默认不画（Branchbase 现状）", false, d.indentGuides)
         assertTrue(d.wrapWholeWords)
         assertTrue(d.symbolBar)
+        assertEquals("显示空白符号默认关", false, d.showWhitespace)
+        assertEquals("隐藏单个空格默认关", false, d.hideSingleSpaces)
     }
 
     @Test
@@ -32,6 +34,8 @@ class EditorSettingsTest {
             indentGuides = true,
             wrapWholeWords = false,
             symbolBar = false,
+            showWhitespace = true,
+            hideSingleSpaces = true,
         )
         assertEquals(s, parseEditorSettings(s.toJson()))
     }
@@ -44,6 +48,8 @@ class EditorSettingsTest {
         assertEquals(1.0, o.getDouble("lineSpacing"), 0.0)
         assertEquals(true, o.getBoolean("showLineNumbers"))
         assertEquals(false, o.getBoolean("indentGuides"))
+        assertEquals(false, o.getBoolean("showWhitespace"))
+        assertEquals(false, o.getBoolean("hideSingleSpaces"))
     }
 
     @Test

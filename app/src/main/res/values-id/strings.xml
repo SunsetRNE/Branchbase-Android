@@ -469,6 +469,8 @@
     <string name="editor_settings_wrap_words">Jangan memotong kata saat pembungkusan</string>
     <string name="editor_settings_line_numbers">Tampilkan nomor baris</string>
     <string name="editor_settings_indent_guides">Tampilkan panduan indentasi</string>
+    <string name="editor_settings_show_whitespace">Tampilkan spasi</string>
+    <string name="editor_settings_hide_single_spaces">Sembunyikan spasi tunggal</string>
     <string name="editor_settings_symbol_bar">Bilah akses cepat</string>
     <string name="editor_settings_grammar_files">Berkas tata bahasa</string>
     <string name="editor_settings_grammar_locked">Belum tersedia</string>

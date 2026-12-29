@@ -127,6 +127,19 @@ internal fun EditorSettingsScreen(onBack: () -> Unit) {
                         enabled = true,
                         onChange = { v -> EditorSettingsStore.update(context) { it.copy(indentGuides = v) } },
                     )
+                    // 空白符可视化（832）：「隐藏单个空格」依赖上一项，上一项关着时置灰
+                    EditorSwitchRow(
+                        name = stringResource(R.string.editor_settings_show_whitespace),
+                        checked = settings.showWhitespace,
+                        enabled = true,
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(showWhitespace = v) } },
+                    )
+                    EditorSwitchRow(
+                        name = stringResource(R.string.editor_settings_hide_single_spaces),
+                        checked = settings.hideSingleSpaces,
+                        enabled = settings.showWhitespace,
+                        onChange = { v -> EditorSettingsStore.update(context) { it.copy(hideSingleSpaces = v) } },
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))

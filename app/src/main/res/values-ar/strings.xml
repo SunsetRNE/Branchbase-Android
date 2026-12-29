@@ -469,6 +469,8 @@
     <string name="editor_settings_wrap_words">عدم تقسيم الكلمات عند الالتفاف</string>
     <string name="editor_settings_line_numbers">إظهار أرقام الأسطر</string>
     <string name="editor_settings_indent_guides">إظهار خطوط مرجع المسافة البادئة</string>
+    <string name="editor_settings_show_whitespace">إظهار المسافات البيضاء</string>
+    <string name="editor_settings_hide_single_spaces">إخفاء المسافات المفردة</string>
     <string name="editor_settings_symbol_bar">شريط الوصول السريع</string>
     <string name="editor_settings_grammar_files">إدارة ملفات القواعد</string>
     <string name="editor_settings_grammar_locked">غير متاح بعد</string>
