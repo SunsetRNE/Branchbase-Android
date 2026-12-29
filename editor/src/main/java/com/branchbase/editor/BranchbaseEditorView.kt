@@ -358,10 +358,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /** 已经排了一条「露出光标所在的行」（还没跑）：同一帧里光标动几次只跑一次（807）。 */
     private var liveRevealScheduled = false
 
-    /** 这一下点按要不要按手指位置重摆光标，以及手指的位置（807）。 */
+    /** 这一下点按要不要按手指位置重摆光标，以及手指的横向位置（807；纵向的 829 起不用了）。 */
     private var pendingTap = false
     private var pendingTapX = 0f
-    private var pendingTapY = 0f
 
     /** 一次文本变化事件里量出来的五样东西（`beforeTextChanged` / `onTextChanged` / `afterTextChanged` 各填一部分）。 */
     private data class RawChange(
@@ -552,13 +551,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 光标动了，实时预览要露出光标所在的行（versionCode 805；807 起挪到下一条消息里做）。
      *
      * 不在选区变化的回调里当场改 span：那是框架处理触摸 / 输入法的时候，当场改排版有风险；晚一帧做没有可见差别。
-     * 点按的那一下带着手指的位置（[pendingTapX] / [pendingTapY]），露完源码按它把光标摆回手指下面。
+     * 点按的那一下带着手指的横向位置（[pendingTapX]），露完源码按它把光标摆回手指下面。
      */
     private fun scheduleLiveReveal() {
         if (editText.tapActive) {
             pendingTap = true
             pendingTapX = editText.tapX
-            pendingTapY = editText.tapY
         }
         if (liveRevealScheduled) return
         liveRevealScheduled = true
@@ -575,13 +573,24 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 框架按「收起时的排版」算出来的光标会偏到右边；这里按手指的位置在新排版里重摆一次。
      *
      * 只在点按（光标是 collapsed 的）时做：拖选区手柄、长按选词之后光标不是单点，不能按手指位置重摆。
+     *
+     * 只在光标所在的那一排里重摆（versionCode 829）：露出源码会让这一行**上面**的内容变高或变矮
+     * （比如上面那行表格从 2 行源码变回 4 行的真表格），手指原来的位置就落到别的行上去了 ——
+     * 按原样的坐标重摆会把光标挪到那一行，画面跟着来回翻一次。2026-12-30 录屏逐帧量过：
+     * 点标题行（`## 🔧 构建（开发者）`）或它上下相邻的那几行，10 次里有 10 次先闪 33–45 毫秒
+     * （被点的行露出源码、它上面的表格行变成 4 行高），然后光标落到别的行里（上面的表格行或标题行）。
+     * 纵向改取光标这一排的中间（[rehitRowY]），落点夹回这一排（[rehitOffset]），横向还是手指的位置。
      */
     private fun rehitTap() {
         if (!pendingTap) return
         pendingTap = false
         if (!editText.isFocused || editText.selectionStart != editText.selectionEnd) return
-        val offset = editText.getOffsetForPosition(pendingTapX, pendingTapY)
-        if (offset >= 0 && offset != editText.selectionEnd) editText.setSelection(offset)
+        val layout = editText.layout ?: return
+        val caret = editText.selectionEnd
+        val row = layout.getLineForOffset(caret)
+        val y = rehitRowY(layout.getLineTop(row), layout.getLineBottom(row), editText.scrollY, editText.totalPaddingTop)
+        val offset = rehitOffset(editText.getOffsetForPosition(pendingTapX, y), layout.getLineStart(row), layout.getLineEnd(row))
+        if (offset != caret) editText.setSelection(offset)
     }
 
     /**
@@ -2603,3 +2612,14 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val CLIP_LABEL = "Branchbase"
     }
 }
+
+/**
+ * 重摆光标时纵向要用的位置（versionCode 829）：光标所在那一排的中间，换算成输入框自己的坐标。
+ *
+ * `TextView.getOffsetForPosition(x, y)` 收的是相对输入框的纵坐标：内部先减掉上内边距、加上滚动位置，再去找是哪一排。
+ */
+internal fun rehitRowY(lineTop: Int, lineBottom: Int, scrollY: Int, paddingTop: Int): Float =
+    (lineTop + lineBottom) / 2f - scrollY + paddingTop
+
+/** 重摆光标的落点（versionCode 829）：夹回光标所在的那一排，不许落到别的排上去。 */
+internal fun rehitOffset(hit: Int, rowStart: Int, rowEnd: Int): Int = hit.coerceIn(rowStart, rowEnd)

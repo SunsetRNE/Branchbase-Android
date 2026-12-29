@@ -65,9 +65,36 @@ class EditorLivePreviewWiringTest {
         assertTrue("挪到下一条消息里做，不在选区变化的回调里当场改排版", view.contains("private fun scheduleLiveReveal()"))
         assertTrue("同一帧里只跑一次", view.contains("if (liveRevealScheduled) return"))
         val rehit = view.substringAfter("private fun rehitTap() {").substringBefore("fun applyLivePreview(")
-        assertTrue("按手指的位置在新排版里取偏移", rehit.contains("editText.getOffsetForPosition(pendingTapX, pendingTapY)"))
+        assertTrue("横向按手指的位置在新排版里取偏移", rehit.contains("editText.getOffsetForPosition(pendingTapX, y)"))
         assertTrue("只在点按（光标是单点）时做", rehit.contains("editText.selectionStart != editText.selectionEnd"))
-        assertTrue("重摆出来的位置与原来一样就不动", rehit.contains("offset != editText.selectionEnd"))
+        assertTrue("重摆出来的位置与原来一样就不动", rehit.contains("offset != caret"))
+    }
+
+    @Test
+    fun `重摆光标只在光标所在的那一排里找落点（829）`() {
+        // 露出源码让这一行上面的内容变了高，手指原来的位置落到别的行上：纵向改取光标这一排的中间
+        assertEquals(360f, rehitRowY(lineTop = 400, lineBottom = 480, scrollY = 100, paddingTop = 20), 0f)
+        assertEquals(440f, rehitRowY(lineTop = 400, lineBottom = 480, scrollY = 0, paddingTop = 0), 0f)
+        assertEquals(420f, rehitRowY(lineTop = 400, lineBottom = 480, scrollY = 100, paddingTop = 80), 0f)
+        // 落点夹回这一排：落到这一排前面的行、后面的行都不算
+        assertEquals(15, rehitOffset(hit = 15, rowStart = 10, rowEnd = 20))
+        assertEquals(10, rehitOffset(hit = 3, rowStart = 10, rowEnd = 20))
+        assertEquals(20, rehitOffset(hit = 57, rowStart = 10, rowEnd = 20))
+        val view = source("BranchbaseEditorView.kt")
+        val rehit = view.substringAfter("private fun rehitTap() {").substringBefore("fun applyLivePreview(")
+        assertTrue("取光标所在的那一排", rehit.contains("val row = layout.getLineForOffset(caret)"))
+        assertTrue(
+            "纵向走这一排的中间（换算成输入框坐标）",
+            rehit.contains("rehitRowY(layout.getLineTop(row), layout.getLineBottom(row), editText.scrollY, editText.totalPaddingTop)"),
+        )
+        assertTrue(
+            "落点夹回这一排",
+            rehit.contains("rehitOffset(editText.getOffsetForPosition(pendingTapX, y), layout.getLineStart(row), layout.getLineEnd(row))"),
+        )
+        assertFalse("不再按手指原来的纵坐标重摆", rehit.contains("editText.getOffsetForPosition(pendingTapX, pendingTapY)"))
+        assertFalse("视图里不留已经没人用的点按纵坐标", view.contains("pendingTapY"))
+        val edit = source("CodeEditText.kt")
+        assertTrue("输入框只报横向位置", edit.contains("tapX = event.x") && !edit.contains("tapY"))
     }
 
     @Test

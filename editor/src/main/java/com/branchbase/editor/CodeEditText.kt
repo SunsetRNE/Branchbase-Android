@@ -38,7 +38,7 @@ import kotlin.math.max
  *    这条路关掉，光标或文本一变再打开（[caretFollowOpen]，versionCode 779）。
  * 9. **点按落在哪（versionCode 807）**：实时预览里光标所在的行要露出源码，点按那一下要按手指的位置落光标 ——
  *    框架在「刚拿回焦点」时把光标摆回原处的那一下不算用户挪的光标（[onCaretMoved] 的参数），
- *    抬手后再报一次并带上手指的位置（[tapX] / [tapY]）。
+ *    抬手后再报一次并带上手指的位置（[tapX]）。
  *
  * 选区手柄、放大镜、输入法（含合成）、剪贴板、滚动全是 EditText 自带的，这里不碰。
  */
@@ -137,10 +137,8 @@ internal class CodeEditText(context: Context) : EditText(context) {
     internal var tapActive: Boolean = false
         private set
 
-    /** 点按抬手时手指在输入框里的位置（[tapActive] 为真时有效）。 */
+    /** 点按抬手时手指在输入框里的横向位置（[tapActive] 为真时有效；纵向的 829 起外层不再用）。 */
     internal var tapX: Float = 0f
-        private set
-    internal var tapY: Float = 0f
         private set
 
     init {
@@ -373,7 +371,6 @@ internal class CodeEditText(context: Context) : EditText(context) {
                 // 点按（没上锁的拖动）：记下手指的位置，实时预览露出源码后按它把光标摆回手指下面（807）
                 val isTap = event.actionMasked == MotionEvent.ACTION_UP && !dragGuard.isLocked
                 tapX = event.x
-                tapY = event.y
                 tapActive = isTap
                 // 上锁过的拖动：框架的抬手分支会把光标挪到「视口里看得见的偏移」，先告诉 movement method 别走那一支（777）
                 suppressFrameworkCaretMove = dragGuard.isLocked
