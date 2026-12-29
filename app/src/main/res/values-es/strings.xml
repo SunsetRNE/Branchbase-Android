@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">Minúsculas</string>
     <string name="editor_op_indent">Aumentar sangría</string>
     <string name="editor_op_outdent">Reducir sangría</string>
+    <string name="editor_read_only">Modo de solo lectura</string>
     <string name="editor_stats_title">Estadísticas</string>
     <string name="editor_stats_bytes">Bytes</string>
     <string name="editor_stats_characters">Caracteres</string>

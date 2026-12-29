@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">小文字に変換</string>
     <string name="editor_op_indent">インデントを増やす</string>
     <string name="editor_op_outdent">インデントを減らす</string>
+    <string name="editor_read_only">読み取り専用モード</string>
     <string name="editor_stats_title">統計</string>
     <string name="editor_stats_bytes">バイト数</string>
     <string name="editor_stats_characters">文字数</string>

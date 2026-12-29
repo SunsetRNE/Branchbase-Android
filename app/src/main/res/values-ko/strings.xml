@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">소문자로 변환</string>
     <string name="editor_op_indent">들여쓰기 증가</string>
     <string name="editor_op_outdent">들여쓰기 감소</string>
+    <string name="editor_read_only">읽기 전용 모드</string>
     <string name="editor_stats_title">통계</string>
     <string name="editor_stats_bytes">바이트 수</string>
     <string name="editor_stats_characters">문자 수</string>

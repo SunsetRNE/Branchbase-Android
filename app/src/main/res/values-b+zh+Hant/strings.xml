@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">轉為小寫</string>
     <string name="editor_op_indent">增加縮排</string>
     <string name="editor_op_outdent">減小縮排</string>
+    <string name="editor_read_only">唯讀模式</string>
     <string name="editor_stats_title">統計</string>
     <string name="editor_stats_bytes">位元組數</string>
     <string name="editor_stats_characters">字元數</string>

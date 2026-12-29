@@ -704,6 +704,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             editText.isLongClickable = true
             editText.isCursorVisible = true
         }
+        // 实时预览里光标所在的行露出源码（805）：只读态没有光标，不该有哪一行还露着 —— 重挂一遍
+        updateHighlightSpans()
         // 当前行高亮画在本层：只读态不该再有一条，要整层重画
         editText.invalidate()
         invalidate()
@@ -764,15 +766,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     // ───────────────────── 对外：撤销 / 重做 ─────────────────────
 
-    /** 撤销一步；没有可撤销的什么都不做。文本变了会照常上报给调用方（草稿要跟着变）。 */
+    /** 撤销一步；没有可撤销的、或只读态（830）什么都不做。文本变了会照常上报给调用方（草稿要跟着变）。 */
     fun undo() {
+        if (appliedReadOnly != false) return
         flushPendingEdits()
         val edit = history.undo() ?: return
         applyHistory(edit, undo = true)
     }
 
-    /** 重做一步；没有可重做的什么都不做。 */
+    /** 重做一步；没有可重做的、或只读态（830）什么都不做。 */
     fun redo() {
+        if (appliedReadOnly != false) return
         flushPendingEdits()
         val edit = history.redo() ?: return
         applyHistory(edit, undo = false)
@@ -782,9 +786,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
      * 执行一次行操作（versionCode 733）：作用于选中的各行，没有选区时是当前行。
      *
      * 复制 / 剪切会把那些行写进剪贴板；改文本的那几项各记成**一条**可撤销的编辑
-     * （不与前后的输入并在一起）。
+     * （不与前后的输入并在一起）。只读态（830）什么都不做。
      */
     fun applyLineOp(op: LineOp) {
+        if (appliedReadOnly != false) return
         val editable = editText.text ?: return
         val result = LineOps.apply(op, editable.toString(), editText.selectionStart, editText.selectionEnd)
         result.clipboard?.let { copyToClipboard(it) }
@@ -1292,8 +1297,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             // 实时预览只对 Markdown 语法有意义；光标所在的行与选区跨到的各行露出源码（805）
             val live = livePreview && highlightLanguage == EditorLanguage.MARKDOWN
             val length = text.length
-            val revealFirst = if (live && caretReveals) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
-            val revealLast = if (live && caretReveals) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
+            // 只读态没有光标（830）：哪一行都不露源码，整篇按渲染态显示
+            val revealFirst = if (live && caretReveals && appliedReadOnly == false) session.lineAt(editText.selectionStart.coerceIn(0, length)) else -1
+            val revealLast = if (live && caretReveals && appliedReadOnly == false) session.lineAt(editText.selectionEnd.coerceIn(0, length)) else -2
             val isRevealed = { other: Int -> live && other in revealFirst..revealLast }
             for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
                 val tokens = window.tokensOf(line) ?: continue

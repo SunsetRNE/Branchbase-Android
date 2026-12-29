@@ -179,6 +179,7 @@ reset --hard origin/$branch 后重试 pull。本地 ${status?.ahead ?: 0} 个未
 转为小写	Lowercase	editor_op_lowercase
 增加缩进	Increase indent	editor_op_indent
 减小缩进	Decrease indent	editor_op_outdent
+只读模式	Read-only mode	editor_read_only
 统计	Statistics	editor_stats_title
 字节数	Bytes	editor_stats_bytes
 字符数	Characters	editor_stats_characters

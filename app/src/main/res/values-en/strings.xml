@@ -439,6 +439,7 @@
     <string name="editor_op_lowercase">Lowercase</string>
     <string name="editor_op_indent">Increase indent</string>
     <string name="editor_op_outdent">Decrease indent</string>
+    <string name="editor_read_only">Read-only mode</string>
     <string name="editor_stats_title">Statistics</string>
     <string name="editor_stats_bytes">Bytes</string>
     <string name="editor_stats_characters">Characters</string>

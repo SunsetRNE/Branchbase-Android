@@ -232,13 +232,32 @@ class EditorLivePreviewWiringTest {
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
         assertTrue(
             "露出源码以「用户挪过光标」为前提",
-            apply.contains("if (live && caretReveals) session.lineAt(editText.selectionStart.coerceIn(0, length))"),
+            apply.contains("if (live && caretReveals && appliedReadOnly == false) session.lineAt(editText.selectionStart.coerceIn(0, length))"),
         )
         val caret = view.substringAfter("editText.onCaretMoved = { fromFocusGain ->").substringBefore("editText.onTabKey")
         assertTrue("用户挪的光标才算（拿回焦点、整段回灌都不算）", caret.contains("if (!fromFocusGain && !settingText) caretReveals = true"))
         val setText = view.substringAfter("fun setTextFromCaller(text: String) {").substringBefore("/** 释放：摘掉监听与回调")
         assertTrue("整段回灌时复位", setText.contains("caretReveals = false"))
         assertTrue("回灌里的选区变化不算用户挪的", setText.contains("settingText = true") && setText.contains("editText.setSelection(0)"))
+    }
+
+    @Test
+    fun `只读态不露出光标所在的行，撤销重做与行操作也不动正文（830）`() {
+        val view = source("BranchbaseEditorView.kt")
+        val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
+        assertTrue(
+            "只读态没有光标：哪一行都不露源码",
+            apply.contains("if (live && caretReveals && appliedReadOnly == false) session.lineAt(editText.selectionStart.coerceIn(0, length))") &&
+                apply.contains("if (live && caretReveals && appliedReadOnly == false) session.lineAt(editText.selectionEnd.coerceIn(0, length))"),
+        )
+        val readOnly = view.substringAfter("fun applyReadOnly(readOnly: Boolean) {").substringBefore("fun setTextFromCaller(")
+        assertTrue("只读开关一变就重挂一遍（露源码的那一行跟着变）", readOnly.contains("updateHighlightSpans()"))
+        val undo = view.substringAfter("fun undo() {").substringBefore("fun redo() {")
+        val redo = view.substringAfter("fun redo() {").substringBefore("fun applyLineOp(")
+        val lineOp = view.substringAfter("fun applyLineOp(op: LineOp) {").substringBefore("private fun copyToClipboard(")
+        listOf(undo to "撤销", redo to "重做", lineOp to "行操作").forEach { (body, name) ->
+            assertTrue("只读态下$name 不改正文", body.contains("if (appliedReadOnly != false) return"))
+        }
     }
 
     @Test

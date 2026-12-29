@@ -143,9 +143,11 @@ class FileEditorWiringTest {
         listOf(
             "BranchbaseIcons.AutoMirrored.Filled.Undo",
             "BranchbaseIcons.AutoMirrored.Filled.Redo",
-            // 没得可撤 / 可重做时置灰（点不动）
-            "enabled = editorController.canUndo) { editorController.undo() }",
-            "enabled = editorController.canRedo) { editorController.redo() }",
+            // 没得可撤 / 可重做时置灰（点不动）；只读模式（830）下也置灰 —— 它们会改正文
+            "val canUndo = editorController.canUndo && editable",
+            "val canRedo = editorController.canRedo && editable",
+            "enabled = canUndo) { editorController.undo() }",
+            "enabled = canRedo) { editorController.redo() }",
             // 句柄要真的传给编辑态那个编辑器
             "controller = editorController",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
@@ -223,7 +225,7 @@ class FileEditorWiringTest {
     fun `编辑态顶栏的铅笔图标弹出工具弹窗`() {
         val text = source(viewerPath)
         listOf(
-            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct)",
+            "EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable)",
             "BranchbaseIcons.Filled.Edit",
             "DropdownMenu(expanded = open, onDismissRequest = { open = false })",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
@@ -251,7 +253,7 @@ class FileEditorWiringTest {
         )
         assertTrue(
             "Markdown 预览里没有输入框（编辑器被盖住、只读），符号栏不该出现；设置页里关掉了也不画（765）",
-            Regex("""viewMode\.group == FileViewGroup\.EDIT && editorSettings\.symbolBar\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
+            Regex("""editable && editorSettings\.symbolBar\) \{\s*BranchbaseSymbolBar\(""").containsMatchIn(text),
         )
         assertEquals(
             "符号栏只在编辑态出现一次（查看态与合并冲突页都没有）",
@@ -330,8 +332,8 @@ class FileEditorWiringTest {
             "R.string.editor_search_replaced_all",
             "editorController.replaceCurrent(replaceText)",
             "editorController.replaceAll(replaceText)",
-            // 预览里编辑器只读：不让点
-            "canReplace = viewMode.group == FileViewGroup.EDIT",
+            // 预览里、或只读模式（830）下编辑器只读：不让点
+            "canReplace = editable",
         ).forEach { assertTrue("文件页漏接了：$it", text.contains(it)) }
     }
 
@@ -517,7 +519,7 @@ class FileEditorWiringTest {
         val text = source(viewerPath)
         assertTrue(
             "文件页漏接了：符号栏按设置画不画",
-            text.contains("if (viewMode.group == FileViewGroup.EDIT && editorSettings.symbolBar) {"),
+            text.contains("if (editable && editorSettings.symbolBar) {"),
         )
         val page = source("src/main/java/com/branchbase/ui/repository/EditorSettingsScreen.kt")
         listOf(

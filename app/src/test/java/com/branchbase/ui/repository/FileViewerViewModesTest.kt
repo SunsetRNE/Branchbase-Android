@@ -209,7 +209,7 @@ class FileViewerViewModesTest {
             "WebView 画的预览（Markdown 与 HTML）期间编辑器应被隐藏（alpha 0）；三段预览都只读",
             text.contains("val webPreview = viewMode == FileViewMode.MARKDOWN_PREVIEW || viewMode == FileViewMode.HTML_PREVIEW") &&
                 Regex("""alpha\(if \(webPreview\) 0f else 1f\)""").containsMatchIn(text) &&
-                Regex("""readOnly = viewMode\.group == FileViewGroup\.PREVIEW""").containsMatchIn(text),
+                Regex("""readOnly = !editable""").containsMatchIn(text),
         )
     }
 

@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">Minuscules</string>
     <string name="editor_op_indent">Augmenter le retrait</string>
     <string name="editor_op_outdent">Diminuer le retrait</string>
+    <string name="editor_read_only">Mode lecture seule</string>
     <string name="editor_stats_title">Statistiques</string>
     <string name="editor_stats_bytes">Octets</string>
     <string name="editor_stats_characters">Caractères</string>

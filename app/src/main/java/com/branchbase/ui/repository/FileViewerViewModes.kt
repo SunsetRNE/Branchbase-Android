@@ -153,11 +153,13 @@ fun FileViewerToolBar(
  * 「更多」列表里的一行动作（versionCode 751 起）：图标牌 + 名称，点一下收起列表并执行。
  *
  * [enabled] 为 false 时置灰、点不动 —— 正文还没到位时，统计这类动作没有对象。
+ * [checked] 为 true 时行尾是勾（830 的「只读模式」这类开关用）。
  */
 data class FileViewerAction(
     val labelRes: Int,
     val icon: ImageVector,
     val enabled: Boolean = true,
+    val checked: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -227,6 +229,14 @@ fun FileViewerModeSheet(
                             color = if (action.enabled) Primer.TextPrimary else Primer.TextTertiary,
                             modifier = Modifier.weight(1f),
                         )
+                        if (action.checked) {
+                            Icon(
+                                BranchbaseIcons.Filled.Check,
+                                contentDescription = null,
+                                tint = Primer.Blue500,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }

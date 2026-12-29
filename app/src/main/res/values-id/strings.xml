@@ -417,6 +417,7 @@
     <string name="editor_op_lowercase">Huruf kecil</string>
     <string name="editor_op_indent">Perbesar indentasi</string>
     <string name="editor_op_outdent">Perkecil indentasi</string>
+    <string name="editor_read_only">Mode hanya baca</string>
     <string name="editor_stats_title">Statistik</string>
     <string name="editor_stats_bytes">Byte</string>
     <string name="editor_stats_characters">Karakter</string>

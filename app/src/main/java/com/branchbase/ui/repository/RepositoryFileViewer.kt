@@ -244,6 +244,10 @@ fun FileViewerScreen(
     // 自动换行（732）：用户没拨过就跟着排版走（代码行编辑不换行，其余换行），拨过就按用户的，跨视图段保留
     var wrapOverride by remember(path) { mutableStateOf<Boolean?>(null) }
     val wordWrap = wrapOverride ?: (viewMode != FileViewMode.CODE_EDIT)
+    // 只读模式（830）：「更多」列表里的开关；开着时编辑器不可输入（预览两段本来就只读，不受影响）。换文件复位。
+    var readOnlyLock by remember(path) { mutableStateOf(false) }
+    // 这一段现在能不能改：编辑两段、且没上只读锁
+    val editable = viewMode.group == FileViewGroup.EDIT && !readOnlyLock
     // WebView 的持有者跟着页面活：切到别的视图时它只是被摘下来，切回来不必重新加载
     val previewHolder = remember { ReadmeViewHolder() }
     DisposableEffect(Unit) { onDispose { previewHolder.release() } }
@@ -1202,6 +1206,13 @@ fun FileViewerScreen(
                     labelRes = R.string.editor_syntax,
                     icon = BranchbaseIcons.Filled.Code,
                 ) { showSyntaxPicker = true },
+                // 只读模式（830）：开关；开着时这一行行尾是勾
+                FileViewerAction(
+                    labelRes = R.string.editor_read_only,
+                    icon = BranchbaseIcons.Filled.Lock,
+                    enabled = !loading && error == null && draftReady,
+                    checked = readOnlyLock,
+                ) { readOnlyLock = !readOnlyLock },
                 FileViewerAction(
                     labelRes = R.string.editor_settings,
                     icon = BranchbaseIcons.Filled.Settings,
@@ -1438,26 +1449,28 @@ fun FileViewerScreen(
                     )
                     Spacer(Modifier.width(14.dp))
                 }
-                // 撤销 / 重做（729）：文件没改过（没有可撤销的）时置灰
+                // 撤销 / 重做（729）：文件没改过（没有可撤销的）时置灰；只读模式（830）下也置灰 —— 它们会改正文
+                val canUndo = editorController.canUndo && editable
+                val canRedo = editorController.canRedo && editable
                 Icon(
                     imageVector = BranchbaseIcons.AutoMirrored.Filled.Undo,
                     contentDescription = stringResource(R.string.action_undo),
-                    tint = if (editorController.canUndo) Primer.TextSecondary else Primer.TextTertiary,
-                    modifier = Modifier.size(22.dp).clickable(enabled = editorController.canUndo) { editorController.undo() },
+                    tint = if (canUndo) Primer.TextSecondary else Primer.TextTertiary,
+                    modifier = Modifier.size(22.dp).clickable(enabled = canUndo) { editorController.undo() },
                 )
                 Spacer(Modifier.width(14.dp))
                 Icon(
                     imageVector = BranchbaseIcons.AutoMirrored.Filled.Redo,
                     contentDescription = stringResource(R.string.action_redo),
-                    tint = if (editorController.canRedo) Primer.TextSecondary else Primer.TextTertiary,
-                    modifier = Modifier.size(22.dp).clickable(enabled = editorController.canRedo) { editorController.redo() },
+                    tint = if (canRedo) Primer.TextSecondary else Primer.TextTertiary,
+                    modifier = Modifier.size(22.dp).clickable(enabled = canRedo) { editorController.redo() },
                 )
                 Spacer(Modifier.width(14.dp))
                 // 正文还没到位（加载中 / 出错）时这两枚不可点：编辑器都还没组合，
                 // 「保存」提交上去的会是空文本
                 val canAct = ready && draftReady
                 // 工具弹窗（733）：铅笔图标弹出，贴着顶栏右缘往下
-                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct)
+                EditorToolMenu(onRun = { editorController.runLineOp(it) }, enabled = canAct && editable)
                 Spacer(Modifier.width(14.dp))
                 // D-v：编辑态只有「保存」一个出口（顶栏右上），底部整块下线
                 Text(
@@ -1505,8 +1518,8 @@ fun FileViewerScreen(
                         replaceText = replaceText,
                         onReplaceTextChange = { replaceText = it },
                         onToggleReplace = { replaceOpen = !replaceOpen },
-                        // 预览里编辑器是只读的：替换改的是正文，不让点
-                        canReplace = viewMode.group == FileViewGroup.EDIT,
+                        // 预览里、或只读模式（830）下编辑器是只读的：替换改的是正文，不让点
+                        canReplace = editable,
                         onReplaceCurrent = { editorController.replaceCurrent(replaceText) },
                         onReplaceAll = {
                             val replaced = editorController.replaceAll(replaceText)
@@ -1539,8 +1552,8 @@ fun FileViewerScreen(
                         lineSpacing = editorSettings.lineSpacing,
                         lineNumbers = editorSettings.showLineNumbers,
                         indentGuides = editorSettings.indentGuides,
-                        // 预览期间不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
-                        readOnly = viewMode.group == FileViewGroup.PREVIEW,
+                        // 预览期间、或只读模式（830）下不让它接输入法：不可编辑的编辑器不建输入连接，键盘就不会自己弹回来
+                        readOnly = !editable,
                         // 三档主题（跟随系统 / 浅色 / 深色）的生效值在这里，不能用 isSystemInDarkTheme()
                         darkTheme = LocalIsDarkTheme.current,
                         backgroundColor = editorSurface.toArgb(),
@@ -1582,9 +1595,9 @@ fun FileViewerScreen(
                     }
                 }
                 // 符号栏（734）：贴着键盘上沿的一栏符号键，只在两段编辑里出现；
-                // 预览里编辑器只读，不画。
+                // 预览里、或只读模式（830）下编辑器只读，不画。
                 // 设置页里关掉了（765）就不画
-                if (viewMode.group == FileViewGroup.EDIT && editorSettings.symbolBar) {
+                if (editable && editorSettings.symbolBar) {
                     BranchbaseSymbolBar(
                         controller = editorController,
                         tabLabel = stringResource(R.string.label_default),
@@ -1592,8 +1605,8 @@ fun FileViewerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                LaunchedEffect(viewMode) {
-                    if (viewMode.group == FileViewGroup.PREVIEW) keyboard?.hide()
+                LaunchedEffect(editable) {
+                    if (!editable) keyboard?.hide()
                 }
             } else {
                 // 正文还没到位（加载中 / 出错）：没有可编辑的东西，给转圈或原因
