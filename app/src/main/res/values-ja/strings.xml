@@ -412,6 +412,7 @@
     <string name="editor_op_cut_line">行を切り取り</string>
     <string name="editor_op_delete_line">行を削除</string>
     <string name="editor_op_clear_line">行を空にする</string>
+    <string name="editor_op_replace_line">行を置き換え</string>
     <string name="editor_op_duplicate_line">行を複製</string>
     <string name="editor_op_uppercase">大文字に変換</string>
     <string name="editor_op_lowercase">小文字に変換</string>

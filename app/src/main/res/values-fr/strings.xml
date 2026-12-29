@@ -412,6 +412,7 @@
     <string name="editor_op_cut_line">Couper la ligne</string>
     <string name="editor_op_delete_line">Supprimer la ligne</string>
     <string name="editor_op_clear_line">Vider la ligne</string>
+    <string name="editor_op_replace_line">Remplacer la ligne</string>
     <string name="editor_op_duplicate_line">Dupliquer la ligne</string>
     <string name="editor_op_uppercase">Majuscules</string>
     <string name="editor_op_lowercase">Minuscules</string>

@@ -412,6 +412,7 @@
     <string name="editor_op_cut_line">剪下行</string>
     <string name="editor_op_delete_line">刪除行</string>
     <string name="editor_op_clear_line">清空行</string>
+    <string name="editor_op_replace_line">替換行</string>
     <string name="editor_op_duplicate_line">重複行</string>
     <string name="editor_op_uppercase">轉為大寫</string>
     <string name="editor_op_lowercase">轉為小寫</string>

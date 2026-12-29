@@ -33,7 +33,10 @@ internal object LineOps {
         val clipboard: String? = null,
     )
 
-    fun apply(op: LineOp, text: String, selectionStart: Int, selectionEnd: Int): Result {
+    /**
+     * @param clipboard 剪贴板里的文本（「替换行」用）；其余操作不看它。
+     */
+    fun apply(op: LineOp, text: String, selectionStart: Int, selectionEnd: Int, clipboard: String? = null): Result {
         val start = selectionStart.coerceIn(0, text.length)
         val end = selectionEnd.coerceIn(start, text.length)
         val blockStart = lineStart(text, start)
@@ -58,6 +61,14 @@ internal object LineOps {
 
             LineOp.CLEAR_LINE ->
                 Result(blockStart, blockEnd, block.split('\n').joinToString("\n") { "" }, blockStart, blockStart)
+
+            LineOp.REPLACE_LINE -> {
+                // 换行符统一成 \n（正文里只有 \n）；末尾多带的那一个换行去掉（别的应用复制一行常带着它）
+                val pasted = clipboard?.replace("\r\n", "\n")?.replace('\r', '\n')?.removeSuffix("\n")
+                // 剪贴板里没有文本就什么都不做（不把这一行换成一个空块）
+                if (pasted.isNullOrEmpty()) Result(blockStart, blockStart, "", start, end)
+                else Result(blockStart, blockEnd, pasted, blockStart + pasted.length, blockStart + pasted.length)
+            }
 
             LineOp.DUPLICATE_LINE -> {
                 val copyStart = blockEnd + 1

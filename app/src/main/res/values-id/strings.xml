@@ -412,6 +412,7 @@
     <string name="editor_op_cut_line">Potong baris</string>
     <string name="editor_op_delete_line">Hapus baris</string>
     <string name="editor_op_clear_line">Kosongkan baris</string>
+    <string name="editor_op_replace_line">Ganti baris</string>
     <string name="editor_op_duplicate_line">Duplikat baris</string>
     <string name="editor_op_uppercase">Huruf besar</string>
     <string name="editor_op_lowercase">Huruf kecil</string>

@@ -412,6 +412,7 @@
     <string name="editor_op_cut_line">줄 잘라내기</string>
     <string name="editor_op_delete_line">줄 삭제</string>
     <string name="editor_op_clear_line">줄 비우기</string>
+    <string name="editor_op_replace_line">줄 바꾸기</string>
     <string name="editor_op_duplicate_line">줄 복제</string>
     <string name="editor_op_uppercase">대문자로 변환</string>
     <string name="editor_op_lowercase">소문자로 변환</string>

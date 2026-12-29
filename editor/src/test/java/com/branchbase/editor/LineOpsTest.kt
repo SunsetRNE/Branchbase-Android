@@ -185,4 +185,48 @@ class LineOpsTest {
         val result = LineOps.apply(LineOp.COPY_LINE, text, -3, 99)
         assertEquals(text, result.clipboard)
     }
+
+    // ───────────────────── 替换行（versionCode 834）─────────────────────
+
+    @Test
+    fun `替换行：当前行换成剪贴板里的文本，光标落在换上的那段末尾`() {
+        val result = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = "XY")
+        assertEquals("ab\nXY\nef", applied(text, result))
+        assertEquals(5, result.selectionStart)
+        assertEquals(5, result.selectionEnd)
+        assertNull("替换行不写剪贴板", result.clipboard)
+    }
+
+    @Test
+    fun `替换行：选中的各行一起换`() {
+        val result = LineOps.apply(LineOp.REPLACE_LINE, text, 1, 6, clipboard = "Z")
+        assertEquals("Z\nef", applied(text, result))
+        assertEquals(1, result.selectionStart)
+        assertEquals(1, result.selectionEnd)
+    }
+
+    @Test
+    fun `替换行：剪贴板里多行、换行符统一成 LF、末尾多带的那一个换行去掉`() {
+        val result = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = "x\r\ny\r\n")
+        assertEquals("ab\nx\ny\nef", applied(text, result))
+        assertEquals(6, result.selectionStart)
+        // 末尾本来就有空行：只去掉一个
+        val two = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = "x\n\n")
+        assertEquals("ab\nx\n\nef", applied(text, two))
+        // 单独的 CR 也算换行
+        val cr = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = "x\ry")
+        assertEquals("ab\nx\ny\nef", applied(text, cr))
+    }
+
+    @Test
+    fun `替换行：剪贴板里没有文本时什么都不做`() {
+        listOf(null, "", "\n", "\r\n").forEach { clipboard ->
+            val result = LineOps.apply(LineOp.REPLACE_LINE, text, 4, 4, clipboard = clipboard)
+            assertEquals("文本不动", text, applied(text, result))
+            assertEquals(4, result.selectionStart)
+            assertEquals(4, result.selectionEnd)
+        }
+        // 别的行操作不看剪贴板
+        assertEquals("cd", LineOps.apply(LineOp.COPY_LINE, text, 4, 4, clipboard = "XY").clipboard)
+    }
 }

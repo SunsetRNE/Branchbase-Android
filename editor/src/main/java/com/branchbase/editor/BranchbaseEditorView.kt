@@ -848,7 +848,13 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     fun applyLineOp(op: LineOp) {
         if (appliedReadOnly != false) return
         val editable = editText.text ?: return
-        val result = LineOps.apply(op, editable.toString(), editText.selectionStart, editText.selectionEnd)
+        val result = LineOps.apply(
+            op,
+            editable.toString(),
+            editText.selectionStart,
+            editText.selectionEnd,
+            if (op == LineOp.REPLACE_LINE) readClipboard() else null,
+        )
         result.clipboard?.let { copyToClipboard(it) }
         if (result.replaceStart != result.replaceEnd || result.replacement.isNotEmpty()) {
             programmaticEditPending = true
@@ -861,6 +867,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private fun copyToClipboard(text: String) {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         manager.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
+    }
+
+    /** 剪贴板里的文本（没有文本时是 null）。「替换行」（834）用。 */
+    @Suppress("DEPRECATION")
+    private fun readClipboard(): String? {
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+        val clip = manager.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        return clip.getItemAt(0).coerceToText(context)?.toString()
     }
 
     /**

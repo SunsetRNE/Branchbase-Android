@@ -2076,6 +2076,7 @@ private val EditorToolMenuItems: List<Pair<LineOp, Int>> = listOf(
     LineOp.CUT_LINE to R.string.editor_op_cut_line,
     LineOp.DELETE_LINE to R.string.editor_op_delete_line,
     LineOp.CLEAR_LINE to R.string.editor_op_clear_line,
+    LineOp.REPLACE_LINE to R.string.editor_op_replace_line,
     LineOp.DUPLICATE_LINE to R.string.editor_op_duplicate_line,
     LineOp.UPPERCASE to R.string.editor_op_uppercase,
     LineOp.LOWERCASE to R.string.editor_op_lowercase,

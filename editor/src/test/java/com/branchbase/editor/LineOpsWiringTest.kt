@@ -23,7 +23,10 @@ class LineOpsWiringTest {
         val view = source("BranchbaseEditorView.kt")
         assertTrue(
             "按纯函数的结果替换那一段",
-            view.contains("LineOps.apply(op, editable.toString(), editText.selectionStart, editText.selectionEnd)"),
+            view.contains("val result = LineOps.apply(") &&
+                view.contains("editable.toString(),") &&
+                view.contains("editText.selectionStart,") &&
+                view.contains("editText.selectionEnd,"),
         )
         assertTrue(
             "复制 / 剪切要写进剪贴板",
@@ -34,6 +37,18 @@ class LineOpsWiringTest {
             view.contains("programmaticEditPending = true") &&
                 view.contains("!programmaticEditPending && now - lastEditAt <= MERGE_WINDOW_MS"),
         )
+    }
+
+    @Test
+    fun `替换行读剪贴板，其余行操作不读`() {
+        val view = source("BranchbaseEditorView.kt")
+        assertTrue("只有替换行读剪贴板", view.contains("if (op == LineOp.REPLACE_LINE) readClipboard() else null"))
+        val read = view.substringAfter("private fun readClipboard(): String? {").substringBefore("private fun ")
+        assertTrue(
+            "取第一条并 coerceToText",
+            read.contains("manager.primaryClip") && read.contains("clip.getItemAt(0).coerceToText(context)?.toString()"),
+        )
+        assertTrue("剪贴板里没有文本就是 null", read.contains("if (clip.itemCount <= 0) return null"))
     }
 
     @Test
