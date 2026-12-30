@@ -436,6 +436,13 @@ fun FileViewerScreen(
     // ── 决策页状态机 ──
     var page by remember { mutableStateOf<FilePage>(FilePage.None) }
 
+    // 整屏页（决策页、预览）盖住编辑器时把选区收起来（840）：选中的浮动工具条与手柄是框架另开的弹窗，
+    // 编辑器只是被盖在下面，它们不会跟着消失，会漏到上面那一页。
+    val editorCovered = page !is FilePage.None || webPreview
+    LaunchedEffect(editorCovered) {
+        if (editorCovered) editorController.dismissSelectionUi()
+    }
+
     // 草稿（D3 隔离目录 files/edit/single/{owner}/{repo}/{path}）
     fun draftFile() = draftFileOf(context, owner, repo, path)
 

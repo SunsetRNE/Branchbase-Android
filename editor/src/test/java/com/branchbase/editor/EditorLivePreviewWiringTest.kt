@@ -330,6 +330,27 @@ class EditorLivePreviewWiringTest {
     }
 
     @Test
+    fun `页面被盖住时收掉选中的工具条与手柄（841）`() {
+        // 2026-12-30 真机：提交页盖在编辑器上面，编辑器的浮动工具条与选中手柄是框架另开的弹窗，漏到了提交页上。
+        val view = source("BranchbaseEditorView.kt")
+        val dismiss = view.substringAfter("fun dismissSelectionUi() {").substringBefore("fun setTextFromCaller(text: String) {")
+        assertTrue("结束选区的浮动工具条（记下的句柄）", dismiss.contains("selectionActionMode?.finish()"))
+        assertTrue(
+            "工具条创建时记下句柄（stopTextActionMode 不是公开 API）",
+            view.contains("customSelectionActionModeCallback = object : ActionMode.Callback {") &&
+                view.contains("selectionActionMode = mode") &&
+                view.contains("if (selectionActionMode === mode) selectionActionMode = null"),
+        )
+        assertTrue("选区收成光标，落在靠前的那一端", dismiss.contains("editText.setSelection(min(start, end))"))
+        assertTrue("交出焦点（手柄随焦点消失）", dismiss.contains("editText.clearFocus()"))
+        listOf("setText(", "editableText", "delete(", "insert(").forEach {
+            assertFalse("收选区不能改正文：$it", dismiss.contains(it))
+        }
+        val controller = source("EditorController.kt")
+        assertTrue("页面经句柄调它", controller.contains("fun dismissSelectionUi() {") && controller.contains("view?.dismissSelectionUi()"))
+    }
+
+    @Test
     fun `打开文件时不露出光标所在的行，用户挪过光标之后才露（821）`() {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")

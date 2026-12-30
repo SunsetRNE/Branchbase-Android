@@ -1477,6 +1477,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 钉子：`EditorLivePreviewWiringTest` 新增 1 条（840）。
    实测：`:editor` 558 条、`:app` 2026 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
 
+117 **编辑器：整屏页盖住编辑器时收掉选中的工具条与手柄 —— 不再漏到提交页上**（2026-12-30，versionCode 841）：
+   `versionCode` 840 → 841。
+   为什么：用户 2026-12-30 报告「相关选中内容会溢出到提交页面」。提交页与预览只是把编辑器盖在下面（编辑器还在组合里），
+     选中的浮动工具条与手柄是框架另开的弹窗，不会跟着消失。录屏里右缘那条黑滑块与此无关：它是一加系统的智能侧边栏把手。
+   改了什么：
+   - `BranchbaseEditorView.dismissSelectionUi()`：结束选区的浮动工具条（创建时经 `customSelectionActionModeCallback` 记下句柄；
+     `TextView.stopTextActionMode` 不是公开 API）、把选区收成光标（落在选区靠前的那一端）、交出焦点。不改正文，撤销历史不动。
+   - `EditorController.dismissSelectionUi()`：页面经句柄调它。
+   - `RepositoryFileViewer`：决策页或预览盖住编辑器的那一刻（`page !is FilePage.None || webPreview`）调它。
+   - 钉子：`EditorLivePreviewWiringTest` 新增 1 条（841）、`FileEditorCoveredSelectionTest` 新增 1 条。
+   实测：`:editor` 558 条、`:app` 2026 条（standard）单测全绿（1 条 skipped 是原有的；`--max-workers=1`）。应用内真机未验。
+   已知边界：回来时选区不在了（光标落在原选区靠前的那一端）。
+
 80 **语法选择弹窗：24 个语种前面加语言标识球**（2026-12-28，versionCode 804，用户裁决「给这些选项加装『颜色标识』标识球作为选项前缀」）：
    `versionCode` 803 → 804。
    为什么：语法选择弹窗里 24 个语种只有名字，一眼看不出谁是谁。应用里已有一套语言品牌色（`:theme-api` 的 `LanguageColors`，搜索页 / 个人主页的语言圆点用的就是它），拿来做前缀正合适。
@@ -6898,8 +6911,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：840 → 424）
+## 三、`versionCode` 流水（当前：841 → 424）
 
+- **841**：**编辑器：整屏页盖住编辑器时收掉选中的工具条与手柄** —— 决策页与预览盖住编辑器的那一刻结束选区的浮动工具条、把选区收成光标、交出焦点；不改正文。**只 +1**：不动 `versionName`。见 §二 2.3.5 117。
 - **840**：**编辑器：换行档里溢出的表格能左右滑了** —— 偏移变了就作废文字绘制缓存（框架按块缓存文字的绘制指令，单叫 `invalidate()` 不重画）。**只 +1**：不动 `versionName`。见 §二 2.3.5 116。
 - **839**：**编辑器：表格拆出来单独渲染** —— 列宽按内容给（不往页宽里挤，单列超过页宽才在页宽处折行）；换行档里整张表可溢出页宽、左右滑动看全（没到头的一侧渐隐，底部一条横条显示位置），正文照常换行；非换行档保持整页横滚。**只 +1**：不动 `versionName`。见 §二 2.3.5 115。
 - **838**：**编辑器：表格列宽变了整张表一起重画** —— 每一行不再只在「自己的 token 变了」时重挂，整张表的排版变了（别的行的 token、可用宽度）各行一起重画；表格块每趟只算一次，排好的表多记几张。**只 +1**：不动 `versionName`。见 §二 2.3.5 114。

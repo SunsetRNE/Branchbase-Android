@@ -36,7 +36,10 @@ import android.text.style.UnderlineSpan
 import android.text.style.UpdateLayout
 import android.util.SparseArray
 import android.util.TypedValue
+import android.view.ActionMode
 import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -513,6 +516,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var pendingInserted = ""
     private var pendingSelectionBefore = 0
 
+    /** 框架给选区开的浮动工具条（840）：创建时记下，页面被盖住时由 [dismissSelectionUi] 结束它。 */
+    private var selectionActionMode: ActionMode? = null
+
     init {
         setWillNotDraw(false)
         setBackgroundColor(palette.background)
@@ -528,6 +534,22 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             // 纵向滚动条由本层画（不换行时输入框比视口宽，它自己的那条在视口外看不见）
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            // 选区的浮动工具条没有公开的「关掉」入口（TextView.stopTextActionMode 不是公开 API，编译不过）：
+            // 创建时把句柄记下来，页面被盖住时由 dismissSelectionUi() 结束它。其余一概不拦，工具条照常。
+            customSelectionActionModeCallback = object : ActionMode.Callback {
+                override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    selectionActionMode = mode
+                    return true
+                }
+
+                override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+
+                override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean = false
+
+                override fun onDestroyActionMode(mode: ActionMode) {
+                    if (selectionActionMode === mode) selectionActionMode = null
+                }
+            }
         }
         horizontalScroller.apply {
             isVerticalScrollBarEnabled = false
@@ -819,6 +841,22 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 当前行高亮画在本层：只读态不该再有一条，要整层重画
         editText.invalidate()
         invalidate()
+    }
+
+    /**
+     * 页面被别的整屏页盖住时调用（840）：收掉选中的浮动工具条与手柄。
+     *
+     * 它们是框架另开的弹窗，编辑器只是被盖在下面，它们不会跟着消失，会漏到上面那一页。
+     * 结束选区的浮动工具条、把选区收成光标（落在选区靠前的那一端）、交出焦点（手柄随焦点消失）。
+     * 不改正文：回来时选区不在了、光标还在，撤销历史不动。
+     */
+    fun dismissSelectionUi() {
+        val start = editText.selectionStart
+        val end = editText.selectionEnd
+        selectionActionMode?.finish()
+        selectionActionMode = null
+        if (start >= 0 && end >= 0 && start != end) editText.setSelection(min(start, end))
+        if (editText.isFocused) editText.clearFocus()
     }
 
     /** 调用方主动换整段文本：回灌、回到开头，并且**不**当作用户输入上报。 */

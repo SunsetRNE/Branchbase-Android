@@ -123,6 +123,14 @@ class EditorController internal constructor() {
     /** 把全部命中换成 [replacement]，返回换了几处；没有命中或只读态时是 0。 */
     fun replaceAll(replacement: String): Int = view?.replaceAll(replacement) ?: 0
 
+    /**
+     * 页面被别的整屏页盖住时调用（840）：收掉选中的浮动工具条与手柄 —— 它们是框架另开的弹窗，
+     * 编辑器只是被盖在下面，它们会漏到上面那一页。选区收成光标（落在选区靠前的那一端）、焦点交出；不改正文。
+     */
+    fun dismissSelectionUi() {
+        view?.dismissSelectionUi()
+    }
+
     /** 回到上一个位置（831）：转到行、搜索跳走之前的那里；没有可回退的或编辑器没接上时什么都不做。 */
     fun goBack() {
         view?.goBack()
