@@ -11,6 +11,12 @@
 > 同一段历史：`/docs/` 曾被整体 `.gitignore`）。补写时以**代码实际行为**为准，
 > 注释已改指本文 §3 / §4。
 >
+> **2026-12-31 升级：libgit2 1.7.2 → 1.9.8**（`git2` 0.18 → 0.21）。下文写「1.7.2」的行为描述都是升级前的实测；
+> 升级后逐条复核：① 浅边界 size bug 上游已修，§3「浅边界自愈」的绕行在 1.9.8 上是空操作（集成测试把它关掉仍全绿），保留只当兜底；
+> ② 检出阶段取消仍不报错（单测钉住）；③ §2 / §6 的 `Passthrough` 放行缺口未变；
+> ④ local transport 对 `depth > 0` 从「静默忽略」变成直接报错，两条 `fetch_deepen` 单测因此挪进 `core/tests/git_shallow_repair.rs`；
+> ⑤ 网络超时改用 git2-rs 的 `opts::set_server_*_timeout_in_milliseconds`，手写选项号与直接依赖 `libgit2-sys` 已删。
+>
 > **真源**：`core/src/git/mod.rs`（36 个 `pub fn`）· JNI 导出 `core/src/bridge/jni.rs` ·
 > Kotlin 侧门面 `app/src/main/java/com/branchbase/core/RustBridge.kt`。
 
@@ -35,10 +41,10 @@
 
 | 决策 | 理由 | 证据 |
 |---|---|---|
-| `git2` 0.18 + `vendored-libgit2` + `vendored-openssl` | Android 交叉编译不能依赖系统 libgit2 / OpenSSL | `core/Cargo.toml:36-37` |
+| `git2` 0.21 + `vendored-libgit2` + `vendored-openssl`（2026-12-31 起；此前 0.18 / libgit2 1.7.2） | Android 交叉编译不能依赖系统 libgit2 / OpenSSL | `core/Cargo.toml` |
 | HTTPS 走 vendored OpenSSL，**自验证书链** | Android 系统没有 OpenSSL 兼容的 CA 路径，必须自备 bundle | `init_ssl_certs:924`、`:478-484`（证书验证段：内置 Mozilla CA bundle） |
 | 通配符匹配是**自实现**的 | 早期实现把 `xgithub.com` 误判为匹配 `*.github.com`；现在要求 `.<suffix>` 前恰好一段主机名 | `dns_matches:501`（要求见 `:496-500`） |
-| 验证失败**不静默放行** | ⚠ **部分成立（2026-12-06 复核 + 收敛）**：`check_cert` 只对「主机名匹配 + 链验证通过」返回 `CertificateOk`（真校验）；其余返回 `CertificatePassthrough`，而 libgit2 1.7.2 的 `SSL_VERIFY_NONE` 下 `Passthrough` + `is_valid=true` **等于放行** —— 所以「验证失败 = 拒绝」这句**不成立**，是已知安全缺口。本单把 GitHub 链的中间证书 E36 接入 `ca_certs()`（GitHub 链因此**真验通**），但**没有**改成全局 reject（那会打断所有 HTTPS）。缺口全量修复见 [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §5.2 / §11.E，单独立项 | `check_cert` / `certificate_decision`（`core/src/git/mod.rs`） |
+| 验证失败**不静默放行** | ⚠ **部分成立（2026-12-06 复核 + 收敛）**：`check_cert` 只对「主机名匹配 + 链验证通过」返回 `CertificateOk`（真校验）；其余返回 `CertificatePassthrough`，而 libgit2（1.7.2 / 1.9.8）的 `SSL_VERIFY_NONE` 下 `Passthrough` + `is_valid=true` **等于放行** —— 所以「验证失败 = 拒绝」这句**不成立**，是已知安全缺口。本单把 GitHub 链的中间证书 E36 接入 `ca_certs()`（GitHub 链因此**真验通**），但**没有**改成全局 reject（那会打断所有 HTTPS）。缺口全量修复见 [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §5.2 / §11.E，单独立项 | `check_cert` / `certificate_decision`（`core/src/git/mod.rs`） |
 | 浅 clone（`depth(1)`） | 减体积；代价是本地只有 HEAD 一条提交 —— 要查历史得先 `fetch_deepen`（见 §3 与 §7.1） | `:37`（`fo.remote_callbacks(callbacks).depth(1); // 浅 clone，减体积`） |
 | 与 REST 通道**不共用连接池** | 两条通道的凭据与生命周期不同（Git 走 HTTPS+token，REST 走 reqwest 客户端） | [`reachability-design.md`](reachability-design.md) §五 |
 
@@ -70,8 +76,8 @@
 | 决策页面支持 | `repo_status` · `reset_soft` · `reset_hard_to_remote` · `amend_message` · `revert_commit` · `push_set_upstream` · `scan_sensitive`（同一段注释之下，按名字找） | 条款写在 [`decision-pages-design.md`](decision-pages-design.md) §6，本文不重复 |
 | **工作台本地读接口**（阶段 3，**全部只读**） | `log_graph` · `list_tags` · `log_file` · `diff_worktree` · `diff_commit`（同一段注释之下） | 输出是**扁平 native JSON**（不是 GitHub REST 那份嵌套结构）；分页一律 `limit` / `skip`；空仓库给 `[]` 而不是报错。`log_graph` 逐条带 `unpushed`（**HEAD 可达、上游不可达**，与 `repo_status` 的 `ahead` 同口径；没有上游时一条都不标 —— 见 `unpushed_oids`）；`list_tags` 按 D-f 取全字段、轻量 tag **留空不编值**；`diff_*` 的 `patch` 超 200 KB 截断并置 `truncated`；`diff_worktree` 里**未跟踪文件也带内容**（`show_untracked_content`：不给内容的话，「新增一个文件」点开就是一片空白），且 `files[i]` 与 patch 的第 i 段**同序**——上层按下标对齐，不解析路径 |
 | **本地合并与冲突解决**（阶段 5，1.0.102；只有 `merge_state` / `analyze_conflicts` 只读） | `merge_branch(dir, branch, token, author_name, author_email)` · `merge_state(dir)` · `analyze_conflicts(dir)` · `resolve_conflict(dir, path, side)` · `write_resolved(dir, path, content)` · `merge_continue(dir, message, author_name, author_email)` · `merge_abort(dir)` | **只新增提交，不改写历史**（D11 拆分后的 D-g）。`merge_branch` 四条出口：`up_to_date` / `fast_forward`（不产生提交）/ `merged`（落**两父**提交）/ `conflict`（**不是错误**：仓库停在合并中，返回未解决的冲突清单）；`branch` 三种写法：**裸名**（先 `refs/heads/{x}`、再 `refs/remotes/origin/{x}`）/ **显式远端名** `origin/{x}`（1.1.1 起先按 `refs/remotes/{x}` 解析 —— 分叉场景两边**同名**，裸名会解析成本地那条 = HEAD 自己，判成 `up_to_date` 的静默空动作）/ 带斜杠的本地分支名（不被显式规则抢走）；目标分支本地没有时引擎自己 `fetch` 一次。三条前置：浅克隆（`is_shallow()`）/ 已在合并中 / 工作区脏 —— 都提前拒绝并给出路。`analyze_conflicts` 另给三方内容（`ours` / `theirs` / `worktree`，单份上限 64 KB → `content_truncated`；`worktree` 是**带冲突标记**的那一份，即手工编辑的初值），base 只给 sha 与大小（界面要做的决定是「用我方还是用对方」，base 不参与，真要看走 patch）；`resolve_conflict` 的「用某一侧」读的是**索引三方条目**，不是带冲突标记的工作区那份；`merge_abort` 敢 hard reset 正因为入口要求了工作区干净。`repo_status` 另加只增字段 `merging` |
-| **加深克隆**（阶段 4） | `fetch_deepen(dir, depth, token)` | `depth <= 0` = 全量，内部发 `i32::MAX`（与 `git fetch --unshallow` 同一条路；libgit2 也拿 `INT_MAX` 当「不要浅边界」的哨兵）；`depth > 0` = 加深到该条数。**只动对象与 `refs/remotes/origin/*`**：不改工作区、不动本地提交 —— 因此是安全动作，但可能是长任务（进度/取消复用 clone 那一条通道，见 §3.1）。浅克隆里 `.git/shallow` 由 libgit2 在浅边界归零时删掉（`fetch.c:65` + `repository.c` 的 `shallow_roots_write`）—— UI 正是靠它把提交图翻回本地来源。**但 1.7.2 会把「没归零」的边界也删掉**（见下一条），1.1.4 起引擎在每次 fetch 之后自己补回来 |
-| **浅边界自愈**（1.1.4） | `repair_shallow_boundary(dir) -> usize` | 读 `<gitdir>/shallow` 已声明的边界，从**全部 refs + HEAD** 做 BFS：凡「父不在本地」（`odb.exists`）的提交即浅边界，与已有边界取并集后**只增写回**（`.lock` + rename），返回新增条数 —— 不动 refs、不动对象、不动工作区。**为什么必须有**：libgit2 1.7.2 的 `setup_shallow_roots`（`transports/smart_protocol.c:379`）用 `git_array_init_to_size`（`util/array.h:33` 把 `size` 置 0、只分配 `asize`）+ `memcpy` 灌数据，`git_smart__shallow_roots`（`:587`）报出的 `count` 恒 0，于是**非加深的 fetch** 收尾走到 `repository.c:3742` 的 `if (!roots->count) remove(path)`，把 `<gitdir>/shallow` 删掉（加深走服务端的 `shallow` / `unshallow` 包，`git_oidarray__add` 会正确维护 size，所以只有普通 fetch 中招）。删掉之后仓库自称完整（`is_shallow()` 假）→ UI 切回本地来源（提交图 / 文件历史 / 本地 diff 全读不出来）→ 下一次 fetch 在协商阶段用 `refs/*` 走本地历史、撞上缺父提交，整次 fetch 死在 `object not found - no match for id (…)`。修法是**事后补回**：`fetch_origin` / `pull_repo` / `fetch_deepen` 在 fetch 前记下 `is_shallow()`，成功后若发现自己不再浅就重扫补写（`restore_shallow_after_fetch`）；BFS 读的是**原始提交对象**的 `parent` 行（`raw_parent_ids`），不能用 `Commit::parent_ids()` —— 后者被 grafts 截断成空，而 grafts 是**进程内缓存**（只有 `git_repository__shallow_roots` 会按文件 mtime+size 刷新），fetch 刚删掉文件那一刻缓存里还是旧边界，用它扫一条都扫不出来 |
+| **加深克隆**（阶段 4） | `fetch_deepen(dir, depth, token)` | `depth <= 0` = 全量，内部发 `i32::MAX`（与 `git fetch --unshallow` 同一条路；libgit2 也拿 `INT_MAX` 当「不要浅边界」的哨兵）；`depth > 0` = 加深到该条数。**只动对象与 `refs/remotes/origin/*`**：不改工作区、不动本地提交 —— 因此是安全动作，但可能是长任务（进度/取消复用 clone 那一条通道，见 §3.1）。浅克隆里 `.git/shallow` 由 libgit2 在浅边界归零时删掉（`fetch.c:65` + `repository.c` 的 `shallow_roots_write`）—— UI 正是靠它把提交图翻回本地来源。**但 1.7.2 会把「没归零」的边界也删掉**（见下一条；1.9 起上游已修），1.1.4 起引擎在每次 fetch 之后自己补回来（1.9.8 上这一步是空操作） |
+| **浅边界自愈**（1.1.4） | `repair_shallow_boundary(dir) -> usize` | 读 `<gitdir>/shallow` 已声明的边界，从**全部 refs + HEAD** 做 BFS：凡「父不在本地」（`odb.exists`）的提交即浅边界，与已有边界取并集后**只增写回**（`.lock` + rename），返回新增条数 —— 不动 refs、不动对象、不动工作区。**为什么必须有**（1.7.2 的 bug；1.9 起上游已修，绕行保留作兜底）：libgit2 1.7.2 的 `setup_shallow_roots`（`transports/smart_protocol.c:379`）用 `git_array_init_to_size`（`util/array.h:33` 把 `size` 置 0、只分配 `asize`）+ `memcpy` 灌数据，`git_smart__shallow_roots`（`:587`）报出的 `count` 恒 0，于是**非加深的 fetch** 收尾走到 `repository.c:3742` 的 `if (!roots->count) remove(path)`，把 `<gitdir>/shallow` 删掉（加深走服务端的 `shallow` / `unshallow` 包，`git_oidarray__add` 会正确维护 size，所以只有普通 fetch 中招）。删掉之后仓库自称完整（`is_shallow()` 假）→ UI 切回本地来源（提交图 / 文件历史 / 本地 diff 全读不出来）→ 下一次 fetch 在协商阶段用 `refs/*` 走本地历史、撞上缺父提交，整次 fetch 死在 `object not found - no match for id (…)`。修法是**事后补回**：`fetch_origin` / `pull_repo` / `fetch_deepen` 在 fetch 前记下 `is_shallow()`，成功后若发现自己不再浅就重扫补写（`restore_shallow_after_fetch`）；BFS 读的是**原始提交对象**的 `parent` 行（`raw_parent_ids`），不能用 `Commit::parent_ids()` —— 后者被 grafts 截断成空，而 grafts 是**进程内缓存**（只有 `git_repository__shallow_roots` 会按文件 mtime+size 刷新），fetch 刚删掉文件那一刻缓存里还是旧边界，用它扫一条都扫不出来 |
 
 JNI 侧对应导出（`core/src/bridge/jni.rs`）：`nativeGitClone`、`nativeGitPull`、`nativeGitCommit`、
 `nativeGitPush`、`nativeGitStatus`、`nativeGitResetSoft`、`nativeGitResetHardRemote`、
@@ -115,7 +121,7 @@ UI 只能挂一句「正在克隆…」。现在引擎往外报进度，口径�
      内部建的、调用方拿不到句柄 —— 所以它救不了这件事。**旧注释里「libgit2 没有取消句柄」这句不准确。**
    - 读取消标记的有三处：传输进度（libgit2 每收满 100 KiB 调一次）、side-band 文字（远端生成 pack
      期间唯一会到达的东西）、检出通知（每个文件一次）。
-   - 检出阶段的中断 libgit2 1.7.2 **不报错**（文件一个不写、`clone()` 照样返回成功 —— 实测），
+   - 检出阶段的中断 libgit2 **不报错**（文件一个不写、`clone()` 照样返回成功 —— 1.7.2 实测，1.9.8 仍如此），
      所以 `clone_repo` 成功返回后要复查标记，命中即清场并报 `CANCELLED`。
    - 回调只在有数据流动时来，静默的连接靠 `init_network_timeouts()` 兜底：没设超时之前，libgit2 的
      socket 读是阻塞 `recv`、永远等下去（1.0.90 注释里「等到下一次超时」的前提当时并不存在）。
@@ -218,7 +224,7 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
 - 证书链验证是**自实现**的：SAN 优先 → CN 兜底（`hostname_matches`）、逐级找 issuer 走到自签名根
   （`verify_cert_chain`）。`ca_certs()` = Mozilla **根** bundle + `sectigo-e36.pem`（GitHub 当前链的
   中间证书；`cacert.pem` 自 `b26d684` 起已含这一张，独立文件是显式回退，单测钉住）。**已知缺口**：
-  不在 bundle 里能走通的链仍 `Passthrough`（1.7.2 下=放行）；GitHub 链是真 `CertificateOk`，
+  不在 bundle 里能走通的链仍 `Passthrough`（1.7.2 / 1.9.8 下=放行）；GitHub 链是真 `CertificateOk`，
   但「验不通就放行」对其他站点仍然成立。全量收紧见
   [`git-tls-ca-NOTES.md`](git-tls-ca-NOTES.md) §5.2 / §11.E。
 
@@ -229,7 +235,8 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
    代价是它**一次全史下载**（大仓库几分钟、几百 MB），所以 UI 把它当长任务
    （任务中心 + 进度弹窗），并且默认不自动做 —— 由用户在提交图档点「加深历史」。
    注意 `pull` / `fetch` 都**不会**撤销浅边界（git 自己也要 `--unshallow`）—— 而 libgit2 1.7.2 走得更远：
-   它会把边界文件整个**删掉**（第 10 条），所以 1.1.4 起引擎在每次 fetch 之后自己把边界补回来。
+   它会把边界文件整个**删掉**（第 10 条；1.9 起上游已修），所以 1.1.4 起引擎在每次 fetch 之后自己把边界补回来
+   （1.9.8 上这一步是空操作）。
 2. **pull 只 fast-forward**：分叉即 `nff:` 报错，不做自动 merge（`:51-52`、`:119-120`）。
 3. **脏工作区不隐式 stash**：切分支会被 libgit2 拒绝，UI 负责提示「撤销改动后再切换」（`:345-349`）。
 4. **远端跟踪匹配有优先级**：先 upstream 配置、同名兜底 —— 避免「本地 `main` 跟踪 `origin/other`」被误判（`:266-268`）。
@@ -253,7 +260,7 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
    **1.1.1 又改一次**：那两句话里的「App 不做 merge/rebase」在 1.0.102 放行 merge 之后就过期了，
    现在写的是「可以把远端合进本地（merge 只新增提交，已有历史一字不改）」。
    仍然没有「把仓库整体取走」的出路（导出 zip 之类），要的话得单独立项。
-10. **`fetch` 会删掉 `.git/shallow`（libgit2 1.7.2 的 size bug）—— 1.1.4 已自愈。**
+10. **`fetch` 会删掉 `.git/shallow`（libgit2 1.7.2 的 size bug，1.9 起上游已修）—— 1.1.4 已自愈。**
     真机事故（用户 2026-09-26 的日志）逐字：`刷新远端失败：未知错误：fetch 失败:object not found - no match for id (c8301a5aebf59ef8c8c7a2c7cc071d1f07117c59); class=Odb (9); code=NotFound (-3)`，
     同一份日志里并排着「提交图 ▸ 本地 … 读取失败，退回 REST」「本地 diff ▸ 读取失败」—— 三处症状同一个根：
     用户点过一次「刷新远端」，那次 fetch 的收尾把 `<gitdir>/shallow` 删了；从那以后仓库自称完整，
@@ -264,20 +271,20 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
 
 ## 8. 钉子与验收
 
-- **单测**：`cargo test` 的**单测共 192 个**（`core/src/git/mod.rs` 87、`core/src/git/progress.rs` 6、
+- **单测**：`cargo test` 的**单测共 192 个**（`core/src/git/mod.rs` 85、`core/src/git/progress.rs` 6、
   其余在 `api/` `auth/` `html/` `workflow/` `translate/`），另有 **35 个集成测试**
   （`core/tests/` 七个文件：`git_ops_safety` 7、`git_safety` 5、`git_shallow_repair` 6、
   `jni_panic_boundary` 3、`openai_chat_http` 5、`protocol_http` 5、`thinking_http` 4）——
   所以「`cargo test` 跑了几例」这句话要写清是哪一个口径，两个数差 35。
-  （2026-12-16 实测更新；旧文写的 110 / 10 已漂，`deepseek_http.rs` 也早已不存在。）
+  （2026-12-31 实测更新；旧文写的 110 / 10 已漂，`deepseek_http.rs` 也早已不存在。）
   与决策页相关的是 `scan_sensitive`（5 条）、`map_push_error`（2 条）、
   `repo_status`（3 条：`dirty` 顺序、父子提交与完整 sha、远端 ref 三态含悬挂符号引用）；
   与 clone / 加深相关的是 `prepare_clone_target`（3 条）、`discard_partial_clone`（1 条）、
   `clear_stale_locks`（2 条：只删锁文件 / 没有 `.git` 时是空操作）、
   `map_clone_error`（4 条：锁文件保留完整路径 + 现场清单、其余原样、取消要能区分）、取消标记（1 条）、
-  网络超时（1 条：`network_timeouts_round_trip`，选项号是手写的、写错会读回 0）、
+  网络超时（1 条：`network_timeouts_round_trip`，钉住设进去的值；1.7.2 时代选项号是手写的、写错会读回 0）、
   side-band 与检出取消（2 条；后者钉住「文件不写但返回成功」这个 libgit2 行为）、
-  `fetch_deepen`（3 条：没有 origin 时如实报错 / 全量之后浅边界消失且历史完整 / 已全量时再跑一次无害）、
+  `fetch_deepen`（1 条：没有 origin 时如实报错；另两条 2026-12-31 起挪进集成测试，见下）、
   `repair_shallow_boundary`（2 条：把缺父的提交补成浅边界（删掉根提交的 loose object 造出「事实浅、
   声明不浅」）/ 完整仓库不写边界）、
   `diff_worktree`（2 条：行首语义与逐文件统计 / 未跟踪文件带内容且两段按下标对齐），
@@ -286,11 +293,12 @@ ext4（容器里 `/tmp`）与 `/sdcard/Download`（**同一个 FUSE、另一棵�
   （git:// 智能传输，不联网）造**真浅克隆** —— 因为它要复刻的形状（本地缺祖先对象 + `is_shallow()` 假）
   在单测里造不出真货。六例分别是：裸 fetch 确实死在协商阶段（断言 `class=Odb` / `code=NotFound` /
   报文含缺的 oid，就是用户贴的那条）、`fetch_remote` 命中后自愈并刷新成功、**普通 fetch 之后浅边界仍在**
-  （事故入口）、`repair_shallow_boundary` 只补必要的边界（1 条再 0 条）、真浅 clone 上的全量加深、
-  以及「缺对象且无边界」时加深一次全修好。
-  **说清测不到什么**：libgit2 的 local transport 不支持 depth（`transports/local.c` 的
-  `local_shallow_roots` 直接返回空），所以 in-crate 那一组是**手工写下 `.git/shallow`** 再加深，
-  钉的是界面依赖的性质（边界消失、全史可走）；真浅 clone 只能靠回环 `git daemon`（集成测试）或真机。
+  （事故入口）、`repair_shallow_boundary` 只补必要的边界（1 条再 0 条）、真浅 clone 上的全量加深
+  （2026-12-31 起并入「已全量再加深一次无害」）、以及「缺对象且无边界」时加深一次全修好。
+  **说清测不到什么**：libgit2 的 local transport 不支持 depth —— 1.7.2 是静默忽略、连全史一起搬，
+  1.9 起对 `depth > 0` 直接报 `shallow fetch is not supported by the local transport`。
+  所以 in-crate 那一组（**手工写下 `.git/shallow`** 再加深，钉「边界消失、全史可走」）2026-12-31 起删掉，
+  性质改由这里的「真浅 clone 上的全量加深」钉；真浅 clone 仍然只能靠回环 `git daemon`（集成测试）或真机。
   另一处只能靠集成测试的：libgit2 1.7.2 在 **stateful v0**（git://）上会把 want 段发两次
   （`smart_protocol.c` 的协商循环里那份 buffer 没清），git 2.43 的 upload-pack 会回
   `expected SHA1 list` —— 集成测试用一个 pkt-line 代理把重复的 want 段丢掉才跑得通；

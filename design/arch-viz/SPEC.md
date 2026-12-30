@@ -42,7 +42,7 @@
 | 桥 | `RustBridge.kt` ↔ `core/src/bridge/jni.rs`；JSON 字符串；`ERROR:<CODE>:<message>` | 105 个 JNI 导出 |
 | 内核 | `api` GitHub REST/GraphQL · `auth` Device Flow / PAT · `git` libgit2 · `html` 链接解析 · `translate` · `workflow` | 12,585 行 Rust：api 1,808 / auth 432 / git 4,891 / html 575 / translate 1,685 / workflow 250 / bridge 2,711 |
 | 平台 | Room 2.8.4 · Coil · WebView · 前台服务 · 通知 · SAF · 预测性返回 | minSdk 24 / target 35 / compile 36 |
-| 外部 | GitHub REST + GraphQL · Git 远端（libgit2 1.7.x，vendored）· 5 家 LLM 方言 · OAuth | reqwest + rustls；tokio |
+| 外部 | GitHub REST + GraphQL · Git 远端（libgit2 1.9.x，vendored）· 5 家 LLM 方言 · OAuth | reqwest + rustls；tokio |
 | 构建 | 单构建槽 · Rust arm64 `.so` · `variants.json` 五渠道 · 4 条 workflow | Gradle 8.10.2 / Kotlin 2.3.10 / Compose BOM 2026.01.01 |
 
 ### 5.2 未来（来自 PLAN.md / BUILD-NOTES §10.6）

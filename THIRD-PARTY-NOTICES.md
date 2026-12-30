@@ -74,7 +74,7 @@ SHA-256，失败 / 离线时回落系统字体，可重试。`-PdefaultFont=wenk
 
 | 组件 | 版本 | 许可证 | 上游仓库 | 引入位置 |
 |---|---|---|---|---|
-| **libgit2**（clone / pull / commit / push 的 C 库，随 `git2` crate **vendored 编译**） | `1.7.2` | **GPL-2.0（附 LINKING EXCEPTION）** ⚠️ | [libgit2/libgit2](https://github.com/libgit2/libgit2) | `core/Cargo.toml`（`git2` 的 `vendored-libgit2` 特性） |
+| **libgit2**（clone / pull / commit / push 的 C 库，随 `git2` crate **vendored 编译**） | `1.9.8` | **GPL-2.0（附 LINKING EXCEPTION）** ⚠️ | [libgit2/libgit2](https://github.com/libgit2/libgit2) | `core/Cargo.toml`（`git2` 的 `vendored-libgit2` 特性） |
 
 这一条当前用法为什么成立（合规姿势写下来，换用法时要重新判）：
 

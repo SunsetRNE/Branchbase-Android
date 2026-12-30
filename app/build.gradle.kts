@@ -52,12 +52,12 @@ val apkAbi: String = run {
         ?: throw GradleException("tools/build/variants.json 缺顶层 abi（形如 arm64-v8a）")
 }
 
-// Git 配置包（libgit2）版本：真源是 core/Cargo.toml 的 `git2 = "0.18"`（vendored libgit2 1.7.x）。
+// Git 配置包（libgit2）版本：真源是 core/Cargo.toml 的 `git2 = "0.21"`（vendored libgit2 1.9.x）。
 //
 // 关于页此前把这串**写死在 Kotlin 里**（`"libgit2 1.7.2"`）—— 依赖升级后界面会悄悄说谎，
 // 编译与测试都发现不了。现在构建期注入成 BuildConfig；交叉编译 core 换上游时，
 // 用 `-Pbranchbase.libgit2Version=x.y.z`（或 gradle.properties）覆盖，不必再改 UI。
-val libgit2Version: String = providers.gradleProperty("branchbase.libgit2Version").getOrElse("1.7.2")
+val libgit2Version: String = providers.gradleProperty("branchbase.libgit2Version").getOrElse("1.9.8")
 
 // UI profile：standard / accessible。默认 standard（不改变现有产物）。
 // 这条只注入 BuildConfig + 根组合的字体缩放；真正的 edition 变体等产品差异定下来再进注册表

@@ -489,6 +489,7 @@ fn repair_shallow_boundary_只补必要的边界() {
 /// 这是 libgit2 1.7.2 `setup_shallow_roots` 的 size bug 的现场（见 `core/src/git/mod.rs` 的
 /// `restore_shallow_after_fetch`）：修之前这一趟 fetch 收尾会把边界文件删掉，仓库从此
 /// 「自称完整、其实缺对象」，**下一次** fetch 就死在 `object not found - no match for id (…)`。
+/// 1.9 起上游已修（2026-12-31 实测：把引擎的绕行关掉，这条与另外五条仍全绿）。
 /// 所以这里连着刷两次，第二次也必须好。
 #[test]
 fn 刷新远端之后浅边界仍在() {
@@ -547,6 +548,21 @@ fn fetch_deepen_在真浅_clone_上全量加深() {
         &["rev-list", "--count", "refs/remotes/origin/main"],
     );
     assert_eq!(walked.trim(), fx.origin_commits(), "全史应当都能走到");
+
+    // 幂等：已经全量的仓库再加深一次不该报错、也不该多出东西。（这条原本在单测里钉，
+    // local transport 上跑不了 —— libgit2 1.9 起它对 depth > 0 直接报错 —— 性质挪到这里。）
+    branchbase_core::git::fetch_deepen(fx.dir(), 0, None).expect("已全量时再加深一次应当无害");
+    assert!(!fx.shallow_file().exists(), "再加深一次之后仍不该自称浅");
+    assert_eq!(fx.tracked_remote_tip(), new_tip);
+    let walked_again = git(
+        &fx.clone,
+        &["rev-list", "--count", "refs/remotes/origin/main"],
+    );
+    assert_eq!(
+        walked_again.trim(),
+        fx.origin_commits(),
+        "再加深一次不该多出东西"
+    );
 }
 
 /// 真机恢复动作：既缺祖先又没有浅边界时，一次「加深历史」应当先自愈再全量加深。

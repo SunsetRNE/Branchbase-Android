@@ -141,7 +141,7 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
 
 ---
 
-## 二、`versionName` 条目（当前：2.3.6）
+## 二、`versionName` 条目（当前：2.3.7）
 
 ### 2.3.6
 
@@ -183,6 +183,30 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      删掉随之不再使用的 `RoundCountBadge` import，顶栏注释改成现状。未读数的计算（`unreadRowCount`）与上报（`onUnreadCountChange`）不动 ——
      底栏铃铛角标、右上角「已读」与「筛选」图标的角标都不变。
    - 钉子：`NotificationHeaderWiringTest` 里原来钉「标题徽标必须存在」的一条改成钉「标题旁不许再挂徽标」（该类 11 条全过）。
+
+### 2.3.7
+
+① **内核：libgit2 1.7.2 → 1.9.8，还掉 2026 年的五个 CVE**（2026-12-31，versionCode 845，用户裁决「先还安全债」「以测试版 2.3.7 的身份推送」）：
+   `versionName` 2.3.6 → **2.3.7**、`versionCode` 844 → 845。
+   为什么：内核一直停在 libgit2 1.7.2（2024-01），而 2026 年 7–8 月公开的五个 CVE 影响 < 1.8.6
+   （CVE-2026-53583…53587：重定向后凭据泄露 / 首条 refs 广播越界读 / delta apply 内存耗尽 / IP SAN 校验写反 /
+   `.gitmodules` 路径穿越），另有 bundled PCRE 8.45 堆溢出（GHSA-wfx7）。1.9.8（2026-12-15）已全部修复；
+   2.0.0（2026-12-19）同周发布但带 ABI 破坏，先不动。
+   改了什么：
+   - `core/Cargo.toml`：`git2` 0.18 → 0.21；直接依赖 `libgit2-sys` 删除（它只为手写 `git_libgit2_opts` 选项号 39–42 设超时，
+     0.19 起 git2-rs 自带 `opts::set_server_*_timeout_in_milliseconds`）。`Cargo.lock` 只动 `git2` / `libgit2-sys` 两个包。
+   - `core/src/git/mod.rs`：0.21 把一批字符串访问器从 `Option<&str>` 改成 `Result<&str, Error>` / `Result<Option<&str>, Error>`
+     （`Reference::name` / `shorthand`、`Remote::url` / `pushurl`、`StatusEntry::path`、`Commit::summary`、`Tag::message`、
+     `StringArray` 迭代），逐处按原语义对齐（取不到仍走原来的默认值 / 报错）；超时改用 `git2::opts` 封装。
+   - 浅边界 size bug 上游已修：把引擎的 `restore_shallow_after_fetch` 绕行关掉，`git_shallow_repair` 六条集成测试仍全绿（实测）。
+   - libgit2 1.9 的 local transport 对 `depth > 0` 从「静默忽略」改成直接报错，两条 `fetch_deepen` 单测因此挪进
+     `core/tests/git_shallow_repair.rs`（「已全量再加深无害」并入「真浅 clone 上的全量加深」）；`merge` / `push_to_fork`
+     五条单测的准备步骤改用完整克隆的测试辅助。生产路径只克隆 `https://github.com/…`，不走 local transport。
+   - 证书「验不通就放行」的缺口**未变**（1.9.8 源码同样是 `SSL_VERIFY_NONE` + `Passthrough` 放行），仍等方案 B；
+     1.9.8 已带 `GIT_OPT_ADD_SSL_X509_CERT`。
+   - 钉子：`cargo test` 全绿（单测 192、集成 35）；`network_timeouts_round_trip` 改为钉「设进去的值」；
+     `检出阶段_读取消标记` 原样通过（1.9.8 仍是「文件不写、返回成功」）。
+   - 未做：真机验收（要装带新内核的包）；libgit2 2.0 另排。
 
 ### 2.3.5
 
@@ -6952,9 +6976,10 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：844 → 424）
+## 三、`versionCode` 流水（当前：845 → 424）
 
 - **844**：**消息页：移除标题旁的蓝色未读徽标** —— `NotifScaffold` 不再给 `PageHeaderScaffold` 传 `titleAccessory`，标题旁那枚 18dp / 11sp 的蓝色徽标不再绘制；未读数的计算与上报不动，底栏铃铛角标、右上角「已读」与「筛选」图标的角标不变；`NotificationHeaderWiringTest` 里钉「标题徽标必须存在」的那条改成钉「标题旁不许再挂徽标」。**只 +1**：不动 `versionName`。见 §二 2.3.6 ③。
+- **845**：**内核：libgit2 1.7.2 → 1.9.8，还掉 2026 年的五个 CVE** —— `git2` 0.18 → 0.21、删掉直接依赖 `libgit2-sys`（超时改用 `git2::opts` 封装，手写选项号随之删除）、一批字符串访问器按 0.21 的新签名逐处对齐；浅边界 size bug 上游已修（把引擎的绕行关掉集成测试仍全绿）；local transport 1.9 起拒 `depth > 0`，两条 `fetch_deepen` 单测挪进 `core/tests/git_shallow_repair.rs`；证书「验不通就放行」的缺口未变。`versionName` 2.3.6 → **2.3.7**（用户给的测试版本）。见 §二 2.3.7 ①。
 - **843**：**任务页：条数与清理动作收进顶栏汉堡浮窗，新增「清除未完成」** —— 顶栏右端的「N 条记录」换成汉堡入口卡 `TaskMenuEntry`，浮窗 `TaskMenuPanel` 里是条数 + 清理已完成 / 清除未完成 / 全部清除；列表页的底部操作条撤掉（`BottomBtn` 详情页还在用）；二次确认从 `clearAllMode` 布尔二选一改成 `TaskClearMode` 三选一；`TaskDao.clearUnfinished` / `TaskStore.clearUnfinished` 只删 `status = 'RUNNING'` 的记录（保留已结束）。**只 +1**：不动 `versionName`。见 §二 2.3.6 ②。
 - **842**：**任务页：筛选改文件夹式标签栏** —— `TaskFilterChips` 原地换成 `TaskFolderTabs`：选中项与内容区同色连成一体（顶部圆角、两侧直、底部不封口），左右两块背景各只磨圆内侧那个下角；文字钉在原地，切换只动两块背景的宽度（向右切右块 240ms、左块 420ms，向左切互换）；动效状态 `FolderTabsState` 放在列表态 / 空态两个分支之上，切分支不再丢状态。`versionName` 2.3.5 → **2.3.6**（用户给的测试版本）。见 §二 2.3.6 ①。
 - **841**：**编辑器：整屏页盖住编辑器时收掉选中的工具条与手柄** —— 决策页与预览盖住编辑器的那一刻结束选区的浮动工具条、把选区收成光标、交出焦点；不改正文。**只 +1**：不动 `versionName`。见 §二 2.3.5 117。

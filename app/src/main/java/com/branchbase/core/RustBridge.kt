@@ -1603,7 +1603,7 @@ object RustBridge {
      * `docs/specs/git-tls-ca-NOTES.md` §3 / §11。
      *
      * 2.0.0 / 403 起**不再改环境变量**：多线程下 `setenv` 是 UB，而且旧写法真正生效的只有
-     * `SSL_CERT_FILE`（vendored libgit2 1.7.2 根本不读 `http.sslCAInfo`）。
+     * `SSL_CERT_FILE`（vendored libgit2 1.7.2 / 1.9.8 都不读 `http.sslCAInfo`）。
      */
     fun gitInitSsl(dir: String): GitSslInit = try {
         GitSslInit.parse(nativeGitInitSsl(dir))
@@ -1895,7 +1895,7 @@ object RustBridge {
      * 设置 libgit2 HTTP 代理（立即对之后的 fetch / push / clone 生效）。
      *
      * 值由**密文库**持久化（可能含 `user:pass@`），App 启动时重放一次 —— Rust 侧不落盘。
-     * 形如 `http://127.0.0.1:7890`；空串清除。注意 libgit2 1.7.2 的 HTTP 传输只支持
+     * 形如 `http://127.0.0.1:7890`；空串清除。注意 libgit2（1.7.2 / 1.9.8）的 HTTP 传输只支持
      * http(s) 代理，`socks5://` 会被当成 HTTP 代理连（失败），不支持 SOCKS。
      */
     fun setGitProxy(dir: String, proxy: String): Boolean = try {

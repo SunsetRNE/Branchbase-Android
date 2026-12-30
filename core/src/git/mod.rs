@@ -215,8 +215,8 @@ pub fn clone_repo(url: &str, into: &str, branch: Option<&str>, token: Option<&st
     }
 
     match builder.clone(url, std::path::Path::new(into)) {
-        // 检出阶段被取消：libgit2 1.7.2 不把 `notify` 的中断当错误传出来（文件一个不写、
-        // clone 照样返回成功 —— 实测），所以成功返回后还要再看一眼标记。落在最后一步的取消
+        // 检出阶段被取消：libgit2 不把 `notify` 的中断当错误传出来（文件一个不写、
+        // clone 照样返回成功 —— 1.7.2 实测，1.9.8 仍如此），所以成功返回后还要再看一眼标记。落在最后一步的取消
         // 也在这里被认下来：用户按了取消，就不该留下一份「拉好了」的仓库。
         Ok(_) if cancelled() => {
             progress::complete(false);
@@ -284,7 +284,7 @@ fn cancel_on_sideband(_text: &[u8]) -> bool {
 /// `why & notify_flags` 非零时调用回调，而 `CheckoutBuilder` 默认的集合是空的。
 /// 未取消时回调恒返回「继续」，检出结果与只挂进度回调逐字一致（只多一次每文件的函数调用）。
 ///
-/// **中断之后 `git_checkout_head` 仍然返回成功**（libgit2 1.7.2 实测：错误被吞掉，
+/// **中断之后 `git_checkout_head` 仍然返回成功**（1.7.2 实测、1.9.8 仍如此：错误被吞掉，
 /// 只是文件不再写），所以调用方不能只看返回值 —— 见 [`clone_repo`] 成功分支里对标记的复查。
 fn checkout_with_cancel() -> git2::build::CheckoutBuilder<'static> {
     let mut checkout = git2::build::CheckoutBuilder::new();
@@ -298,15 +298,6 @@ fn checkout_with_cancel() -> git2::build::CheckoutBuilder<'static> {
 const SERVER_READ_TIMEOUT_MS: std::ffi::c_int = 60_000;
 /// TCP 连接建立的超时（毫秒）。
 const SERVER_CONNECT_TIMEOUT_MS: std::ffi::c_int = 30_000;
-
-// `git_libgit2_opt_t`（libgit2 1.7.2 `include/git2/common.h`）里这四项的序号。
-// libgit2-sys 0.16 的手写绑定只列到 `GIT_OPT_SET_SSL_CERT_LOCATIONS`，没有它们。
-const OPT_SET_SERVER_CONNECT_TIMEOUT: std::ffi::c_int = 39;
-const OPT_SET_SERVER_TIMEOUT: std::ffi::c_int = 41;
-#[cfg(test)]
-const OPT_GET_SERVER_CONNECT_TIMEOUT: std::ffi::c_int = 40;
-#[cfg(test)]
-const OPT_GET_SERVER_TIMEOUT: std::ffi::c_int = 42;
 
 /// 给 libgit2 的 HTTP(S) 连接设读超时与连接超时（进程级全局）。
 ///
@@ -323,20 +314,23 @@ const OPT_GET_SERVER_TIMEOUT: std::ffi::c_int = 42;
 /// - 连接超时 30 秒：TCP 握手都完不成的网络，交给系统默认（约 75 秒起）也只是多等。
 /// - 两者都只对 HTTP(S) 生效（libgit2 自己注明 SSH 不支持）；默认 0 = 走系统默认。
 ///
-/// ## 为什么用裸绑定
+/// ## 用什么设
 ///
-/// git2-rs 0.18 没暴露这两个选项（0.19 起才有 `opts::set_server_timeout_in_milliseconds`），
-/// 所以直接调 `git_libgit2_opts`；选项号写错会被单测 `network_timeouts_round_trip` 读回来时抓住。
+/// git2-rs 0.19 起暴露了 `opts::set_server_timeout_in_milliseconds` /
+/// `opts::set_server_connect_timeout_in_milliseconds`（`unsafe`，内部就是 `git_libgit2_opts`）。
+/// 1.7.2 时代 git2-rs 0.18 没暴露，只能手写选项号 39–42 直接调裸绑定；升到 0.21 后改用这两个封装，
+/// 手写序号随之删除。设完读回来的值由单测 `network_timeouts_round_trip` 钉住。
 ///
 /// 进程级全局、幂等：App 启动时随 [init_ssl_certs] 设一次，clone / 加深自己开头再设一次
 /// （不依赖启动顺序）。对 pull / push / fetch 同样生效 —— 它们此前也会被同一条静默连接挂死。
 pub fn init_network_timeouts() {
-    // SAFETY: `git_libgit2_opts` 对这两个选项只写两个进程级 int（`git_socket_stream__timeout` /
-    // `__connect_timeout`），由之后新建的连接在创建时读取，与正在跑的传输没有共享的可变状态；
-    // 两个选项都不依赖 libgit2 的初始化状态（`git_libgit2_opts` 本身也不要求已初始化）。
+    // SAFETY: 两个 setter 各只写一个进程级 int（`git_socket_stream__timeout` / `__connect_timeout`），
+    // 由之后新建的连接在创建时读取，与正在跑的传输没有共享的可变状态。
+    // 返回值按约定忽略：git2-rs 注明这两个选项「不会失败」（只断言 `error >= 0`），
+    // 读回来的值由 `network_timeouts_round_trip` 钉住。
     unsafe {
-        libgit2_sys::git_libgit2_opts(OPT_SET_SERVER_TIMEOUT, SERVER_READ_TIMEOUT_MS);
-        libgit2_sys::git_libgit2_opts(OPT_SET_SERVER_CONNECT_TIMEOUT, SERVER_CONNECT_TIMEOUT_MS);
+        let _ = git2::opts::set_server_timeout_in_milliseconds(SERVER_READ_TIMEOUT_MS);
+        let _ = git2::opts::set_server_connect_timeout_in_milliseconds(SERVER_CONNECT_TIMEOUT_MS);
     }
 }
 
@@ -466,11 +460,11 @@ pub fn pull_repo(dir: &str, token: Option<&str>) -> Result<()> {
     let head = repo.head().map_err(|e| git_error(e, "EMPTY_REPO", "读取 HEAD 失败"))?;
     let branch_short = head
         .shorthand()
-        .ok_or_else(|| CoreError::Other("无法获取分支名".into()))?
+        .map_err(|_| CoreError::Other("无法获取分支名".into()))?
         .to_string();
     let head_name = head
         .name()
-        .ok_or_else(|| CoreError::Other("无法获取 ref 名".into()))?
+        .map_err(|_| CoreError::Other("无法获取 ref 名".into()))?
         .to_string();
 
     // 远端跟踪分支
@@ -566,7 +560,7 @@ pub fn commit_repo(dir: &str, message: &str, author_name: &str, author_email: &s
 fn head_branch_name(repo: &git2::Repository) -> String {
     repo.head()
         .ok()
-        .and_then(|h| h.shorthand().map(|s| s.to_string()))
+        .and_then(|h| h.shorthand().ok().map(|s| s.to_string()))
         .unwrap_or_default()
 }
 
@@ -683,8 +677,8 @@ pub fn fetch_deepen(dir: &str, depth: i32, token: Option<&str>) -> Result<()> {
     };
     match outcome {
         Ok(()) => {
-            // 加深到一半（depth > 0）时收尾也会踩那个浅边界 bug（见 [restore_shallow_after_fetch]），
-            // 按同一口径复核；真全量加深后本地已完整，复核只会得出「不需要边界」，文件保持消失。
+            // 1.7.2 时加深到一半（depth > 0）收尾也会踩那个浅边界 bug（见 [restore_shallow_after_fetch]，
+            // 1.9 起上游已修），按同一口径复核；真全量加深后本地已完整，复核只会得出「不需要边界」，文件保持消失。
             restore_shallow_after_fetch(&repo, was_shallow);
             progress::complete(true);
             Ok(())
@@ -858,7 +852,7 @@ pub fn checkout_branch(dir: &str, name: &str) -> Result<()> {
         Some(r) => {
             let refname = r
                 .name()
-                .ok_or_else(|| CoreError::Other("分支引用名无效".into()))?
+                .map_err(|_| CoreError::Other("分支引用名无效".into()))?
                 .to_string();
             repo.set_head(&refname)
                 .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "切换 HEAD 失败"))?;
@@ -1130,9 +1124,10 @@ fn verify_cert_chain(leaf: &X509) -> bool {
 /// `check_cert` 的判定：**主机名匹配 + 链验证通过，两项都满足才 `Accept`**。
 ///
 /// 抽成纯函数是为了把矩阵钉死（四条路径各有单测）。⚠ 但要清楚 `Passthrough` 的真实语义：
-/// libgit2 1.7.2 的 OpenSSL 后端以 `SSL_VERIFY_NONE` 建连、`check_certificate()` 对
+/// libgit2 的 OpenSSL 后端以 `SSL_VERIFY_NONE` 建连、`check_certificate()` 对
 /// `GIT_PASSTHROUGH` 只在 `is_valid == false` 时拒绝 —— 于是「主机名匹配、链不可信」的证书
-/// 会被**当成通过**（`docs/specs/git-tls-ca-NOTES.md` §5.2）。也就是说：
+/// 会被**当成通过**（`docs/specs/git-tls-ca-NOTES.md` §5.2；1.7.2 与 1.9.8 源码一致，
+/// 2026-12-31 升级时复核过）。也就是说：
 ///
 /// - `Accept`（链在 bundle 里走得通）是**真校验**；
 /// - `Passthrough` 是**已知安全缺口**，不是「拿不准就让 libgit2 再验一次」。
@@ -1144,7 +1139,7 @@ fn verify_cert_chain(leaf: &X509) -> bool {
 enum CertDecision {
     /// 两项都过：`CertificateOk`（真校验通过）。
     Accept,
-    /// 否则交还 libgit2 —— 在 1.7.2 下等价于**放行**（已知缺口，见上）。
+    /// 否则交还 libgit2 —— 在 1.7.2 与 1.9.8 下等价于**放行**（已知缺口，见上）。
     Passthrough,
 }
 
@@ -1158,7 +1153,7 @@ fn certificate_decision(hostname_ok: bool, chain_ok: bool) -> CertDecision {
 
 /// libgit2 certificate_check 回调：两项都过 → `CertificateOk`；否则 `CertificatePassthrough`。
 ///
-/// ⚠ `Passthrough` 在 libgit2 1.7.2 下**等于放行**（§5.2 的已知安全缺口），本单不改这个形状
+/// ⚠ `Passthrough` 在 libgit2 1.7.2 与 1.9.8 下**等于放行**（§5.2 的已知安全缺口），本单不改这个形状
 /// （改了会打断当前 HTTPS 链，理由见 [`certificate_decision`]）。非 X509 证书同样 `Passthrough`。
 fn check_cert(
     cert: &git2::cert::Cert<'_>,
@@ -1221,6 +1216,7 @@ const FETCH_HEADS_REFSPEC: &str = "refs/heads/*:refs/remotes/origin/*";
 fn fetch_origin(repo: &git2::Repository, token: Option<&str>, prune: bool) -> Result<()> {
     // libgit2 1.7.2 的浅边界 bug：**非加深** fetch 收尾会把 `<gitdir>/shallow` 删掉
     // （见 [restore_shallow_after_fetch]）。所以先记住「进这趟之前是不是浅仓库」。
+    // 1.9 起上游已修：1.9.8 上这段复核是空操作（集成测试把它关掉仍全绿），留着只当兜底。
     let was_shallow = repo.is_shallow();
     let (mut remote, mut fo) = origin_fetch_parts(repo, token, prune)?;
     match remote.fetch(&[FETCH_HEADS_REFSPEC], Some(&mut fo), None) {
@@ -1290,7 +1286,7 @@ fn heal_missing_objects(repo: &git2::Repository, e: &git2::Error) -> bool {
 
 /// fetch 成功后的**收尾复核**：确保「事实浅」的仓库仍然自称浅。
 ///
-/// ## 这是本事故的根因（libgit2 1.7.2）
+/// ## 这是本事故的根因（libgit2 1.7.2；1.9 起已修）
 ///
 /// `transports/smart_protocol.c:379 setup_shallow_roots` 用 `git_array_init_to_size` + `memcpy`
 /// 拼 `t->shallow_roots`，而那个宏（`src/util/array.h:33`）只做 `size = 0` 再分配 —— **size
@@ -1324,7 +1320,7 @@ const MAX_SHALLOW_SCAN: usize = 200_000;
 ///
 /// 报错原文：`刷新远端失败：未知错误: fetch 失败:object not found - no match for id (c8301a5…)`。
 ///
-/// 直接原因是 [restore_shallow_after_fetch] 里记的那个 libgit2 1.7.2 bug：**浅 clone 只要刷新
+/// 直接原因是 [restore_shallow_after_fetch] 里记的那个 libgit2 1.7.2 bug（1.9 起已修）：**浅 clone 只要刷新
 /// 一次远端，`.git/shallow` 就会被删掉**，本地副本从此「声称完整、其实缺对象」。
 ///
 /// `.git/shallow` 是「这条提交的父不在本地」的**唯一**声明：libgit2 解析提交时按它截断父列表
@@ -1542,7 +1538,7 @@ pub fn repo_status(dir: &str) -> Result<String> {
     let remote_url = repo
         .find_remote("origin")
         .ok()
-        .and_then(|r| r.url().map(|s| s.to_string()))
+        .and_then(|r| r.url().ok().map(|s| s.to_string()))
         .unwrap_or_default();
 
     // dirty 文件清单
@@ -1561,7 +1557,7 @@ pub fn repo_status(dir: &str) -> Result<String> {
         } else {
             "M"
         };
-        if let Some(p) = entry.path() {
+        if let Ok(p) = entry.path() {
             dirty.push(json!({ "path": p, "status": st }));
         }
     }
@@ -1579,7 +1575,7 @@ pub fn repo_status(dir: &str) -> Result<String> {
             if let Ok(c) = repo.find_commit(oid) {
                 unpushed.push(json!({
                     "sha": &c.id().to_string()[..7],
-                    "message": c.summary().unwrap_or("")
+                    "message": c.summary().ok().flatten().unwrap_or("")
                 }));
             }
         }
@@ -1696,7 +1692,7 @@ pub fn amend_message(dir: &str, new_message: &str) -> Result<()> {
 
     let head_name = head
         .name()
-        .ok_or_else(|| CoreError::Other("无法获取 ref 名".into()))?
+        .map_err(|_| CoreError::Other("无法获取 ref 名".into()))?
         .to_string();
     // 改信息只能用 `Commit::amend`：`repo.commit()` 是「新建提交」，它要求新提交的第一个父
     // 就是当前分支的 tip —— 传 HEAD 的父提交进去 100% 被 libgit2 拒绝
@@ -1818,7 +1814,7 @@ pub fn push_set_upstream(
             .remote("origin", remote_url)
             .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "添加 origin 失败"))?,
     };
-    if remote.url() != Some(remote_url) {
+    if remote.url().ok() != Some(remote_url) {
         repo.remote_set_url("origin", remote_url)
             .map_err(|e| git_error(e, "REPO_WRITE_FAILED", "更新 origin URL 失败"))?;
         // 改完 URL 必须重新取一份 handle：旧的 `Remote` 仍指向改之前的地址，
@@ -1967,8 +1963,8 @@ impl OriginBefore {
         match repo.find_remote("origin") {
             Ok(remote) => Self {
                 had: true,
-                url: remote.url().map(|u| u.to_string()),
-                pushurl: remote.pushurl().map(|u| u.to_string()),
+                url: remote.url().ok().map(|u| u.to_string()),
+                pushurl: remote.pushurl().ok().flatten().map(|u| u.to_string()),
             },
             Err(_) => Self { had: has_section, url: None, pushurl: None },
         }
@@ -1981,7 +1977,7 @@ impl OriginBefore {
 /// [`UpstreamOutcome::Conflict`] —— 壳侧据此说明「原远端未能保留为 upstream」。
 fn preserve_as_upstream(repo: &git2::Repository, old_url: &str) -> Result<UpstreamOutcome> {
     match repo.find_remote("upstream") {
-        Ok(existing) => Ok(if existing.url() == Some(old_url) {
+        Ok(existing) => Ok(if existing.url().ok() == Some(old_url) {
             UpstreamOutcome::Same
         } else {
             UpstreamOutcome::Conflict
@@ -2495,7 +2491,7 @@ pub fn merge_branch(
         let head_ref = repo.head().map_err(|e| git_error(e, "EMPTY_REPO", "读取 HEAD 失败"))?;
         let head_name = head_ref
             .name()
-            .ok_or_else(|| CoreError::Other("无法获取分支 ref 名".into()))?
+            .map_err(|_| CoreError::Other("无法获取分支 ref 名".into()))?
             .to_string();
         repo.find_reference(&head_name)
             .map_err(|e| git_error(e, "REPO_CORRUPT", "读取分支 ref 失败"))?
@@ -3175,7 +3171,7 @@ pub fn log_graph(dir: &str, limit: usize, skip: usize) -> Result<String> {
         out.push(json!({
             "sha": commit.id().to_string(),
             "parents": parents,
-            "subject": commit.summary().unwrap_or(""),
+            "subject": commit.summary().ok().flatten().unwrap_or(""),
             "author": commit.author().name().unwrap_or("").to_string(),
             "date": commit_time_iso(commit.author().when()),
             "unpushed": unpushed.contains(&oid),
@@ -3245,7 +3241,7 @@ pub fn list_tags(dir: &str) -> Result<String> {
         .map_err(|e| CoreError::Other(format!("读取 tag 失败: {e}")))?;
 
     let mut out: Vec<serde_json::Value> = Vec::new();
-    for name in names.iter().flatten() {
+    for name in names.iter().flatten().flatten() {
         let Ok(reference) = repo.find_reference(&format!("refs/tags/{name}")) else {
             continue;
         };
@@ -3268,7 +3264,7 @@ pub fn list_tags(dir: &str) -> Result<String> {
                     "time": commit_time_iso(sig.when()),
                 })
             });
-            (oid.to_string(), peeled, tagger, tag.message().unwrap_or("").to_string())
+            (oid.to_string(), peeled, tagger, tag.message().ok().flatten().unwrap_or("").to_string())
         } else {
             // 轻量 tag：sha 就是提交；没有 tagger / 说明，留空
             let peeled = reference
@@ -3360,7 +3356,7 @@ pub fn log_file(dir: &str, path: &str, limit: usize, skip: usize) -> Result<Stri
         }
         out.push(json!({
             "sha": commit.id().to_string(),
-            "subject": commit.summary().unwrap_or(""),
+            "subject": commit.summary().ok().flatten().unwrap_or(""),
             "author": commit.author().name().unwrap_or("").to_string(),
             "date": commit_time_iso(commit.author().when()),
         }));
@@ -3723,7 +3719,7 @@ mod tests {
 
     /// 钉住判定矩阵：只有 `(主机名 ✓, 链 ✓)` 才 `Accept`；其余三格都是 `Passthrough`。
     ///
-    /// ⚠ 这条**不是**「拒绝」的钉子：`Passthrough` 在 libgit2 1.7.2 下等于放行（§5.2）。
+    /// ⚠ 这条**不是**「拒绝」的钉子：`Passthrough` 在 libgit2 1.7.2 与 1.9.8 下等于放行（§5.2）。
     /// 本单的收敛范围是「复核 GitHub 链（bundle 自 b26d684 起已含 E36）+ 把独立文件接成显式回退
     /// + 把缺口写清楚」，不是全局 reject（那会打断未收录中间证书的所有站点）。
     #[test]
@@ -3737,7 +3733,7 @@ mod tests {
             assert_eq!(
                 certificate_decision(hostname_ok, chain_ok),
                 CertDecision::Passthrough,
-                "主机名={hostname_ok}、链={chain_ok} 时交还 libgit2（1.7.2 下=放行，见 §5.2）"
+                "主机名={hostname_ok}、链={chain_ok} 时交还 libgit2（1.7.2 / 1.9.8 下=放行，见 §5.2）"
             );
         }
     }
@@ -4481,16 +4477,17 @@ mod tests {
     }
 
     /// 超时真的设进了 libgit2：设完读回来的就是那两个值。
-    /// 选项号是手写的（libgit2-sys 0.16 没导出这四个常量），写错的话这里读回来是 0。
+    /// （1.7.2 时代选项号是手写的，写错的话这里读回来是 0；现在走 git2-rs 的封装，值仍由这条钉住。）
     #[test]
     fn network_timeouts_round_trip() {
         init_network_timeouts();
-        let (mut read, mut connect) = (0 as std::ffi::c_int, 0 as std::ffi::c_int);
         // SAFETY: 两个 getter 各取一个 `int *`，与 libgit2 对这两个选项的约定一致
-        unsafe {
-            libgit2_sys::git_libgit2_opts(OPT_GET_SERVER_TIMEOUT, &mut read);
-            libgit2_sys::git_libgit2_opts(OPT_GET_SERVER_CONNECT_TIMEOUT, &mut connect);
-        }
+        let (read, connect) = unsafe {
+            (
+                git2::opts::get_server_timeout_in_milliseconds().unwrap(),
+                git2::opts::get_server_connect_timeout_in_milliseconds().unwrap(),
+            )
+        };
         assert_eq!(read, SERVER_READ_TIMEOUT_MS);
         assert_eq!(connect, SERVER_CONNECT_TIMEOUT_MS);
     }
@@ -4508,7 +4505,7 @@ mod tests {
 
     /// 检出阶段读取消标记：没取消时照常把文件写出来；标记置位时**一个文件都不写**。
     ///
-    /// 这里钉的是 libgit2 1.7.2 的实测行为：两路检出里 `notify` 返回 `false` 之后
+    /// 这里钉的是 libgit2 的实测行为（1.7.2 起，1.9.8 仍是）：两路检出里 `notify` 返回 `false` 之后
     /// `git_checkout_head` 仍然返回成功（错误被吞掉），只是文件不再写 —— 所以
     /// `clone_repo` 不能只看 `clone()` 的返回值，成功返回后还要再复查一次取消标记。
     #[test]
@@ -4542,22 +4539,20 @@ mod tests {
         let (dir, repo) = prepare("checkout-cancel-stopped");
         request_cancel();
         repo.checkout_head(Some(&mut checkout_with_cancel()))
-            .expect("libgit2 1.7.2 不把 notify 的中断当错误传出来");
+            .expect("libgit2（1.9.8 实测）不把 notify 的中断当错误传出来");
         CANCEL_REQUESTED.store(false, Ordering::SeqCst);
         assert!(!dir.join("a.txt").exists(), "取消之后不该再写文件");
     }
 
     // ───────────────────── 阶段 4：加深克隆 ─────────────────────
     //
-    // 说清这一组**测不到**什么：libgit2 的 local transport 不支持 depth
-    // （`transports/local.c` 的 `local_shallow_roots` 直接返回空、下载时也不看 depth），
-    // 所以「从本地路径浅 clone 出 `.git/shallow`」这条路在单测里造不出来 ——
-    // 真的浅克隆只会出现在 HTTP / git://（GitHub、git daemon）上。这里因此**手工写下浅边界**，
-    // 钉的是加深之后那条界面依赖的性质：**边界消失、全史可走**。
-    //
-    // 「真浅 clone」那条路在 `core/tests/git_shallow_repair.rs`：它起一个只监听 127.0.0.1 的
-    // `git daemon`，让 `clone_repo` 的 `depth(1)` 真的生效，从而复现真机事故
-    // （`object not found - no match for id`）并验自愈。
+    // 这一组在单测里只剩「没有 origin」那条：**加深本身在 local transport 上做不了** ——
+    // libgit2 1.9 起 `transports/local.c` 对任何 `depth > 0` 直接报
+    // `shallow fetch is not supported by the local transport`（1.7.2 是静默忽略、连全史一起搬，
+    // 所以当时这里还有两条「本地克隆 + 手工写下 `.git/shallow` 再加深」的用例）。升到 1.9.8 后
+    // 它们跑不了，覆盖整体挪到 `core/tests/git_shallow_repair.rs`：那里起一个只监听 127.0.0.1 的
+    // `git daemon`，让 `clone_repo` 的 `depth(1)` 真的生效，钉「边界消失、全史可走、已全量再加深无害」，
+    // 并复现真机事故（`object not found - no match for id`）与自愈。
 
     /// 没有 origin 的仓库：加深这件事本身不成立，要如实报错而不是 panic。
     #[test]
@@ -4567,58 +4562,6 @@ mod tests {
         let err = fetch_deepen(dir.to_str().unwrap(), 0, None).unwrap_err();
         let text = error_text(&err);
         assert!(text.contains("找不到 origin"), "实际：{text}");
-    }
-
-    /// 全量加深：远端的历史都到本地，浅边界（`.git/shallow`）消失。
-    #[test]
-    fn fetch_deepen_全量之后浅边界消失且历史完整() {
-        let _guard = cancel_test_guard();
-        // 远端：3 个提交（用本地路径当远端 —— 与其它 clone 测试同一手法）
-        let (origin_dir, origin) = temp_repo("deepen-origin");
-        let first = commit_file(&origin, "a.txt", "one\n", "第一个提交", "Alice");
-        let second = commit_file(&origin, "a.txt", "two\n", "第二个提交", "Bob");
-        let tip = commit_file(&origin, "a.txt", "three\n", "第三个提交", "Carol");
-
-        // 克隆（local transport 会连全史一起搬过来）
-        let into = std::env::temp_dir().join(format!("bb-git-deepen-clone-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&into);
-        clone_repo(origin_dir.to_str().unwrap(), into.to_str().unwrap(), None, None).unwrap();
-
-        // 手工造出浅边界：`.git/shallow` 里写上 tip —— 这正是 `depth(1)` clone 的样子
-        let shallow = into.join(".git").join("shallow");
-        std::fs::write(&shallow, format!("{tip}\n")).unwrap();
-        assert!(shallow.exists());
-
-        fetch_deepen(into.to_str().unwrap(), 0, None).unwrap();
-
-        // ① 浅边界没了（界面据此把提交图切回本地来源：留着就一直走 REST）
-        assert!(!shallow.exists(), "加深之后 .git/shallow 必须被删掉");
-        // ② 历史完整：加深不改写提交，前两个提交一个不少
-        let json = log_graph(into.to_str().unwrap(), 10, 0).unwrap();
-        let arr: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
-        assert_eq!(arr.len(), 3, "加深后应能走完整史：{json}");
-        assert_eq!(arr[0]["sha"], tip.to_string());
-        assert_eq!(arr[1]["sha"], second.to_string());
-        assert_eq!(arr[2]["sha"], first.to_string());
-    }
-
-    /// 加深是**幂等**的：已经全量的仓库再加深一次不该报错、也不该多出东西。
-    #[test]
-    fn fetch_deepen_已全量时再跑一次也无害() {
-        let _guard = cancel_test_guard();
-        let (origin_dir, origin) = temp_repo("deepen-idempotent-origin");
-        commit_file(&origin, "a.txt", "one\n", "只有一次", "Alice");
-        let into = std::env::temp_dir().join(format!("bb-git-deepen-idem-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&into);
-        clone_repo(origin_dir.to_str().unwrap(), into.to_str().unwrap(), None, None).unwrap();
-
-        fetch_deepen(into.to_str().unwrap(), 0, None).unwrap();
-        fetch_deepen(into.to_str().unwrap(), 0, None).unwrap();
-
-        assert!(!into.join(".git").join("shallow").exists());
-        let json = log_graph(into.to_str().unwrap(), 10, 0).unwrap();
-        let arr: Vec<serde_json::Value> = serde_json::from_str(&json).unwrap();
-        assert_eq!(arr.len(), 1);
     }
 
     /// 缺了祖先对象、又没有任何浅边界声明的仓库：`repair_shallow_boundary` 要把**缺父的那条
@@ -4693,6 +4636,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let repo = git2::Repository::init(&dir).unwrap();
         (dir, repo)
+    }
+
+    /// 测试用：从本地路径做**完整**克隆。
+    ///
+    /// `clone_repo` 写死 `depth(1)`，而 libgit2 1.9 起的 local transport 对任何 `depth > 0` 直接报
+    /// `shallow fetch is not supported by the local transport`（1.7.2 是静默忽略、连全史一起搬）。
+    /// 生产路径只克隆 `https://github.com/…`（智能 HTTP，支持浅克隆），不走 local transport；
+    /// 这条退路只给单测造完整副本用。
+    fn clone_full_for_test(origin: &std::path::Path, into: &std::path::Path) {
+        git2::build::RepoBuilder::new()
+            .clone(origin.to_str().unwrap(), into)
+            .unwrap();
     }
 
     /// 写文件 + 暂存 + 提交，返回新提交的 id（parent = 当前 HEAD，没有就提交根提交）。
@@ -5075,7 +5030,7 @@ mod tests {
         assert_eq!(head.parent_id(1).unwrap(), theirs);
         assert_eq!(out["head_sha"], head.id().to_string());
         assert_eq!(
-            head.summary().unwrap(),
+            head.summary().unwrap().unwrap(),
             format!("Merge branch 'feature' into {main_branch}")
         );
         // 两边的文件都在，而且合并状态已清干净
@@ -5226,7 +5181,7 @@ mod tests {
         let head = repo.head().unwrap().peel_to_commit().unwrap();
         assert_eq!(head.id().to_string(), sha);
         assert_eq!(head.parent_count(), 2);
-        assert_eq!(head.summary().unwrap(), "Merge branch 'feature' 的冲突已解决");
+        assert_eq!(head.summary().unwrap().unwrap(), "Merge branch 'feature' 的冲突已解决");
         // 解决后的内容进了提交（不是带冲突标记的那一份）
         let tree = head.tree().unwrap();
         let entry = tree.get_name("a.txt").unwrap();
@@ -5250,7 +5205,7 @@ mod tests {
         // libgit2 写下的 MERGE_MSG 是 `Merge branch 'feature'`（不带 into <branch>，
         // 与 git 自己的行为一致）——这里钉的是「空信息时用的是它」，不是那句具体的措辞
         assert!(
-            head.summary().unwrap().contains("Merge branch 'feature'"),
+            head.summary().unwrap().unwrap().contains("Merge branch 'feature'"),
             "实际：{:?}",
             head.summary()
         );
@@ -5343,7 +5298,7 @@ mod tests {
 
         let into = std::env::temp_dir().join(format!("bb-git-merge-remote-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&into);
-        clone_repo(origin_dir.to_str().unwrap(), into.to_str().unwrap(), None, None).unwrap();
+        clone_full_for_test(&origin_dir, &into);
         let repo = git2::Repository::open(&into).unwrap();
         // 前置：本地没有这个分支。clone 会把 `refs/remotes/origin/*` 一起搬过来，
         // 所以还要把那条远端跟踪引用删掉 —— 否则这条测试根本走不到「引擎自己拉一次」
@@ -5468,7 +5423,7 @@ mod tests {
 
         let into = std::env::temp_dir().join(format!("bb-git-push-to-fork-clone-{tag}"));
         let _ = std::fs::remove_dir_all(&into);
-        clone_repo(origin_dir.to_str().unwrap(), into.to_str().unwrap(), None, None).unwrap();
+        clone_full_for_test(&origin_dir, &into);
         let local = git2::Repository::open(&into).unwrap();
         let unpushed = commit_file(&local, "b.txt", "bee\n", "本地改动", "Bob");
         drop(local);
@@ -5493,12 +5448,12 @@ mod tests {
 
         let repo = git2::Repository::open(&into).unwrap();
         assert_eq!(
-            repo.find_remote("origin").unwrap().url(),
+            repo.find_remote("origin").unwrap().url().ok(),
             Some(fork_dir.to_str().unwrap()),
             "origin 必须指向复刻"
         );
         assert_eq!(
-            repo.find_remote("upstream").unwrap().url(),
+            repo.find_remote("upstream").unwrap().url().ok(),
             Some(origin_dir.to_str().unwrap()),
             "原远端必须留作 upstream（不删）"
         );
@@ -5534,13 +5489,13 @@ mod tests {
 
         let repo = git2::Repository::open(&into).unwrap();
         assert_eq!(
-            repo.find_remote("origin").unwrap().url(),
+            repo.find_remote("origin").unwrap().url().ok(),
             Some(origin_dir.to_str().unwrap()),
             "失败后 origin 必须回到原远端（不留半截）；错误：{}",
             error_text(&err)
         );
         assert_eq!(
-            repo.find_remote("upstream").unwrap().url(),
+            repo.find_remote("upstream").unwrap().url().ok(),
             Some(origin_dir.to_str().unwrap()),
             "upstream 保留"
         );
@@ -5590,12 +5545,12 @@ mod tests {
 
         let repo = git2::Repository::open(&into).unwrap();
         assert_eq!(
-            repo.find_remote("upstream").unwrap().url(),
+            repo.find_remote("upstream").unwrap().url().ok(),
             Some(elsewhere),
             "upstream 已存在且指向别处：绝不动它"
         );
         assert_eq!(
-            repo.find_remote("origin").unwrap().url(),
+            repo.find_remote("origin").unwrap().url().ok(),
             Some(fork_dir.to_str().unwrap()),
             "origin 仍然指向复刻（推送照做）"
         );
@@ -5624,7 +5579,7 @@ mod tests {
 
         let repo = git2::Repository::open(&into).unwrap();
         assert_eq!(
-            repo.find_remote("origin").unwrap().url(),
+            repo.find_remote("origin").unwrap().url().ok(),
             Some(fork_dir.to_str().unwrap()),
             "推送已成功：origin 不回滚"
         );
@@ -5687,12 +5642,12 @@ mod tests {
 
         let repo = git2::Repository::open(&into).unwrap();
         assert_eq!(
-            repo.find_remote("upstream").unwrap().url(),
+            repo.find_remote("upstream").unwrap().url().ok(),
             Some(origin_dir.to_str().unwrap()),
             "upstream 必须仍是原远端"
         );
         assert_eq!(
-            repo.find_remote("origin").unwrap().url(),
+            repo.find_remote("origin").unwrap().url().ok(),
             Some(fork_dir.to_str().unwrap())
         );
     }
