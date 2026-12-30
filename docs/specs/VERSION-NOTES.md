@@ -247,6 +247,29 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `SilentCatchRatchetTest` 的扫描范围加 `terminal`；`ModuleDependencyPinTest` 随 §0.3 表。
    - 验收：真机冒烟（versionCode 846，本机内核的 Beta 包）—— 首屏提示符可见、`echo hello` 回显与输出正常、`exit` 后顶栏显示
      退出码且返回后 shell 被回收、长按选中文字、旋转前后内容完整。批次 2 起（前台服务 / 多会话 / 能力桥 / 随包工具 / 特权模式）未开工。
+③ **终端额外按键行：软键盘没有的键、点终端呼出软键盘、横屏可拖动的按键面板（实验性）**（2026-12-31，versionCode 847）：
+   `versionCode` 846 → 847。
+   为什么：软键盘只有字符 —— 停不掉命令（Ctrl-C）、用不了补全（Tab）、调不出历史（↑）、退不出程序（Ctrl-D），是终端「可玩性」最大的短板。
+   改了什么：
+   - `:terminal` 新增 `ExtraKeys.kt`（纯数据：16 枚键与排布）、`StickyModifiers.kt`（纯 Kotlin：点一下只对下一次按键生效、长按锁定；
+     修饰位按 libvterm，Ctrl = 4、Alt = 2）、`TerminalKeyRow.kt`（按键行、可拖动面板、发键）；`TerminalActivity.kt` 接入按键行与点按呼出键盘。
+   - 发键主路径：在视图树里按类名找到 termlib 的隐形输入视图（`ImeInputView`），投一个合成的 `KeyEvent`，走 termlib 自己的键盘处理 ——
+     选区激活时方向键移选区、发完键视口滚回底部、粘滞修饰位由它带上并发完清掉。功能键是 `ACTION_DOWN` + keyCode；
+     字符键（`-` `/` `|` `~`）是 `ACTION_MULTIPLE` + characters（`|` 与 `~` 的 KEYCODE 是隐藏常量、不在公开 SDK 里）。
+     不靠焦点找那个视图：横屏（悬浮键盘）时它没有 Android 焦点，按焦点找会退到兜底（真机首板）。兜底是直接 `dispatchKey` / `dispatchCharacter`。
+   - 手势：功能键 / 字符键按下就发，按住 400 ms 后每 50 ms 重复；修饰键点按、长按 400 ms；手势被系统或父级取消不算点按；整行从系统手势区排除。
+   - 点终端呼出软键盘：termlib 点按终端只把焦点还回输入视图、不叫键盘，键盘被收起后点终端叫不回来（用户真机反馈）；
+     页面接 `onTerminalTap` 显式 `showSoftInput`。
+   - 横屏：这台机的软键盘默认悬浮在右侧、能随手拖和缩，公开 API 拿不到它的边界，固定位置总会被盖住
+     （真机首板：铺满时右半边被盖、方向键点不到）。所以键盘悬浮时按键行是可拖动的面板（两行八键 + 六点把手，占宽 57%，默认左下角，
+     位置按比例落盘）；键盘停靠时一行十六键贴底。
+   - 终端区加 `clipToBounds`：横屏把键盘停靠后终端区被压成 0 高，模拟器仍往下画，文字漏到按键行和键盘底下。
+   - 文案：把手的无障碍说明 1 条 × 10 种语言。
+   - 钉子：`ExtraKeysTest`（7 条）、`StickyModifiersTest`（8 条）；全量单测 2066 条 0 失败；i18n 门禁通过。
+   - 验收（真机，versionCode 847 的 Beta 包 0648）：Ctrl 点一下 + 软键盘 `c` 打断 `sleep 100`；软键盘敲 `ech` + Tab 补全成 `echo`；↑ ↑ ↓ 调历史；
+     14 枚键的原始字节与预期逐字节一致（32 字节：Esc=`033`、Tab=`\t`、Home=`ESC[H`、↑=`ESC[A`、End=`ESC[F`、PgUp=`ESC[5~`、`-` `/` `|` `~`、
+     ←=`ESC[D`、↓=`ESC[B`、→=`ESC[C`、PgDn=`ESC[6~`）；Alt 点一下 + `h` → `ESC h`；按住 ← 一秒发 11 次；长按 Ctrl 锁定后 `c` → `^C`、`d` → `^D`，
+     shell 退出后按键行变灰；收起键盘后点终端能呼回键盘；横屏悬浮面板默认在左下角、拖动后按键照常；键盘停靠后是一行十六键。
 
 ### 2.3.5
 
@@ -7016,7 +7039,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：846 → 424）
+## 三、`versionCode` 流水（当前：847 → 424）
+
+- **847**：**终端额外按键行（实验性）** —— `:terminal` 新增 `ExtraKeys` / `StickyModifiers` / `TerminalKeyRow`：16 枚软键盘没有的键（Esc / Tab / Ctrl / Alt / 方向 / Home / End / PgUp / PgDn / `-` `/` `|` `~`），修饰键点一下只对下一次按键生效、长按锁定，功能键按住 400 ms 起每 50 ms 重复；发键走 termlib 自己的键盘处理（合成 `KeyEvent` 投给隐形输入视图，按类名找、不靠焦点）；点终端显式呼出软键盘；横屏软键盘悬浮时按键行是可拖动的面板、停靠时一行十六键；终端区加外框裁剪。**只 +1**：不动 `versionName`。见 §二 2.3.7 ③。
 
 - **846**：**终端命令行模拟地基（实验性，只有 Beta 类包带）** —— `core/src/pty/`（PTY + fork/execve 子进程 + 唤醒管道，并进现有 `libbranchbase_core.so`）、新增 `:terminal` 模块（`PtyNative` / `TerminalSession` / `TerminalActivity`，模拟器用 `org.connectbot:termlib:0.1.0`）、Compose BOM 2026.01.01 → 2026.05.01、四个 Beta 类通道带模块且 `TERMINAL_ENABLED = true`（正式版须 `-Pbranchbase.terminal=true`）、首页顶栏命令行图标入口按类名启动；不申请任何权限。**只 +1**：不动 `versionName`。见 §二 2.3.7 ②。
 - **844**：**消息页：移除标题旁的蓝色未读徽标** —— `NotifScaffold` 不再给 `PageHeaderScaffold` 传 `titleAccessory`，标题旁那枚 18dp / 11sp 的蓝色徽标不再绘制；未读数的计算与上报不动，底栏铃铛角标、右上角「已读」与「筛选」图标的角标不变；`NotificationHeaderWiringTest` 里钉「标题徽标必须存在」的那条改成钉「标题旁不许再挂徽标」。**只 +1**：不动 `versionName`。见 §二 2.3.6 ③。

@@ -1,11 +1,11 @@
 # 终端命令行模拟（实验性）
 
-> 状态：地基批进行中（2026-12-31）。本文件是设计与进度的唯一真源。
+> 状态：批次 2 进行中（2026-12-31）。本文件是设计与进度的唯一真源。
 >
 > 真源 / 引用者：`terminal/`（模块）、`core/src/pty/`（原生）、
 > `app/src/main/java/com/branchbase/ui/home/HomeScreen.kt` 的 `openTerminal`（入口）、
 > `app/build.gradle.kts` 的 `terminalInRelease`（通道开关）、
-> `app/src/test/java/com/branchbase/terminal/PtyNativeSignatureTest.kt`（JNI 签名钉子）。
+> `app/src/test/java/com/branchbase/terminal/`（四份钉子：JNI 签名 / 提示符补画 / 按键行排布与键码 / 粘滞修饰键）。
 
 ## 1. 定位
 
@@ -56,7 +56,8 @@
 | 0 | 调研 + 真机探针 | 完成 |
 | 1a | Compose BOM 2026.01.01 → 2026.05.01（1.10.2 → 1.11.2）：termlib 0.1.0 的 POM 里 import 的正是这个 BOM；升 Kotlin 2.5 要把 Room 从 KSP 换 KAPT（KSP 没有 2.4 / 2.5 版本），不在本批 | 门禁已过 |
 | 1 | 地基：`:terminal` 模块 + termlib + Rust PTY + 单会话 + 页面 + 首页入口（不含前台服务、不带工具） | 进行中 |
-| 2 | 前台服务（切后台继续跑）/ 多会话 / 额外按键行 / 字体与主题 / 任务页集成 | 未开工 |
+| 2a | 额外按键行（Esc / Tab / Ctrl / Alt / 方向 / Home / End / PgUp / PgDn / `-` `/` `|` `~`） | 完成（versionCode 847） |
+| 2 | 前台服务（切后台继续跑）/ 多会话 / 字体与主题 / 任务页集成 | 未开工 |
 | 3 | App 能力桥首批命令 + `--json` | 未开工 |
 | 4 | 随包工具 + `pkg` 手动安装（linker64 + preload） | 未开工 |
 | 5 | 特权模式 | 未开工 |
@@ -110,15 +111,61 @@
 地基批**不申请任何权限**。批次 2 的前台服务再按需申请 `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE` /
 `POST_NOTIFICATIONS`（会话在页面关闭后继续活）。
 
+### 5.6 额外按键行
+
+软键盘只有字符：停不掉命令（Ctrl-C）、用不了补全（Tab）、调不出历史（↑）、退不出程序（Ctrl-D）。按键行补这些。
+
+- **键与排布**（`ExtraKeys.kt`，纯数据）：两行各八键 —— `Esc Tab Ctrl Alt Home ↑ End PgUp` / `- / | ~ ← ↓ → PgDn`；
+  方向键在两行里排成倒 T（`↑` 在 `↓` 正上方，`←` `→` 夹着 `↓`）。三种排布：
+  - 竖屏：两行八键贴底铺满；
+  - 横屏、软键盘停靠（有输入法边距）：纵向只剩一条缝，一行十六键贴底铺满；
+  - 横屏、软键盘悬浮（输入法边距为 0）：**可拖动的面板** —— 两行八键、左侧一个六点把手、占宽度的 57%，默认在左下角。
+    为什么不做成固定位置：这台机的悬浮键盘默认在右侧，铺满会被它盖住右半边（真机首板）；而且悬浮键盘能随手拖、随手缩，
+    公开 API 只给「停靠时占了多高」、拿不到它的边界，任何固定位置都可能被盖住。所以按键行也做成能拖的：拖到哪儿算哪儿，
+    位置按「可用范围里的比例」记进模块私有的 `terminal` SharedPreferences（换屏幕尺寸、开关输入法都还落在界内）。
+    终端区下面留出面板默认位置的高度，终端内容不被盖住；面板拖到别处时盖住的是终端内容。
+- **粘滞修饰键**（`StickyModifiers.kt`，纯 Kotlin）：点一下 = 只对下一次按键生效（发完自动清）；长按 = 锁定；再点一下关掉。
+  修饰位按 libvterm（Ctrl = 4、Alt = 2）。经 `StickyModifierManager` 接到 termlib 的 `Terminal(modifierManager = …)`，
+  所以软键盘与外接键盘的每一次按键都读它。termlib 在首次组合时把 `modifierManager` 存进它的键盘处理、之后不再换，所以传进去的必须是稳定的实例。
+- **发键路径**（`TerminalKeyRow.kt` 的 `ExtraKeySender`）：
+  - 主路径：在视图树里找到 termlib 的隐形输入视图（`ImeInputView`，按类名认），给它投一个合成的 `KeyEvent` ——
+    与外接键盘走同一条路。功能键是 `ACTION_DOWN` + keyCode；字符键是 `ACTION_MULTIPLE` + characters
+    （`|` 与 `~` 的 KEYCODE 是隐藏常量、不在公开 SDK 里，编译期就找不到，所以四个字符键统一走「一批字符」）。
+    这样选区激活时方向键移选区、发完键视口滚回底部、粘滞修饰位由 termlib 带上并发完清掉，都不用自己重做。
+    **不靠焦点找它**：横屏（悬浮键盘）时那个视图没有 Android 焦点（输入法仍由它服务，软键盘照样能敲），
+    按「谁有焦点」去找会扑空、退到兜底（真机首板）。
+  - 兜底：视图树里找不到它（termlib 换了类名）或事件没人接时，直接 `dispatchKey` / `dispatchCharacter`。
+- **手势**：功能键 / 字符键按下就发，按住 400 ms 后每 50 ms 重复一次；修饰键点按、长按 400 ms。
+  手势被系统或父级取消不算点按。整行从系统手势区排除（最左 / 最右两枚键贴着屏幕边缘，从它们上面起手横滑会被当成「返回」）。
+  键不抢焦点（没有 `focusable`），点它不会收起软键盘。shell 退出后整行变灰、不响应。
+- **颜色**：中性色用深色色板的固定值（终端页恒为深色底），强调色取主题的 `primary`（锁定）/ `primaryContainer`（生效一次）。
+- **点终端呼出软键盘**（`showSoftKeyboard`）：termlib 点按终端时只把焦点还回隐形输入视图、不叫键盘 ——
+  键盘被用户收起过之后（返回手势、键盘上的收起键），焦点变化不会让它自己弹回来（真机：点光标位置呼不起键盘）。
+  页面接 `onTerminalTap` 显式 `showSoftInput(SHOW_FORCED)`（与 termlib 自己启动时同款）。
+- **终端区裁剪**：终端区被压到 0 高时（横屏把软键盘停靠后，这台机的键盘占了八成高度）模拟器仍会往下画，
+  文字漏到按键行和键盘底下；终端区加 `clipToBounds`（放在 24dp 留白之外，选区手柄照常可见）。
+
 ## 6. 门禁与验收
 
 - Rust：`cargo test --offline --lib pty`（5 条：PTY 与退出码 / 环境变量 / exec 失败 / fd 不泄漏 / poll 与唤醒管道）。
 - Kotlin：`:app:testStandardDebugUnitTest`（含 `PtyNativeSignatureTest` 4 条、`PromptEraseRestorerTest` 18 条、
-  `ModuleDependencyPinTest`、`SilentCatchRatchetTest`）；`:app:compileStandardDebugKotlin`；`assembleStandardDebug`。
+  `ExtraKeysTest` 7 条、`StickyModifiersTest` 8 条、`ModuleDependencyPinTest`、`SilentCatchRatchetTest`）；
+  `:app:compileStandardDebugKotlin`；`assembleStandardDebug`。
 - i18n：`tools/i18n/check-i18n.py`（模块自带十种语言，与 `:app` 的语言目录一一对应）。
 - 真机冒烟（versionCode 846，`2.3.7-20261231-0446`，本机内核）：首页顶栏命令行图标 → 点开全屏终端 → 首屏提示符可见 →
   `echo hello` 回显与输出正常 → `exit` 后顶栏显示退出码、返回后 shell 被回收 → 长按选中文字（蓝色高亮 +「复制」浮钮）→
   旋转前后内容完整。
+
+- 真机冒烟（versionCode 847，本机内核的 Beta 包 0648）：按键行 —— Ctrl 点一下 + 软键盘 `c` 打断 `sleep 100`；软键盘敲 `ech` + Tab 补全成 `echo`；
+  ↑ ↑ ↓ 调历史；14 枚键的原始字节与预期逐字节一致（32 字节）；Alt 点一下 + `h` → `ESC h`；按住 ← 一秒发 11 次；
+  长按 Ctrl 锁定后 `c` → `^C`、`d` → `^D`，shell 退出后按键行变灰；收起键盘后点终端能呼回键盘；
+  横屏悬浮面板默认在左下角、拖动后按键照常；键盘停靠后是一行十六键。
+- 真机冒烟（versionCode 847，最终包 `2.3.7-20261231-0701`，只比 0648 多一行终端区 `clipToBounds`）：
+  竖屏 —— Ctrl 点一下 + `c` 打断 `sleep 100`（`^C`、退出码 130）；`ech` + Tab 补全成 `echo`；14 枚键的原始字节与预期逐字节一致（32 字节）；
+  长按 Ctrl 锁定（键帽变蓝）后 `c` → `^C`、`d` → `^D`，shell 退出后按键行变灰；收起键盘后点终端能呼回键盘。
+  横屏 —— 收起键盘后把悬浮面板拖到上方、再拖回左下角，位置落盘；拖动后点 ↑ 召回上一条命令；
+  键盘停靠后是一行十六键，顶栏与按键行上没有终端文字漏出。
+  ↑ ↑ ↓ 调历史、Alt + `h`、按住 ← 重复、拖动后点字符键这四项只在 0648 上验过，最终包未重跑。
 
 ## 7. 已知边界
 
@@ -130,4 +177,14 @@
 - 旋转（列数变化）后 mksh 会重画提示符，可能短暂出现两行提示符；再敲一条命令即恢复。补画器不介入这种情况。
 - 选区界面（两个白色手柄 + 两枚白色浮钮）是 termlib 0.1.0 写死的样式，改不了配色；文案已用同名资源覆盖成十种语言；
   手柄落在第 0 列时会被屏幕左缘裁掉一半。彻底改样式要 fork termlib 或等工具链能升到更新的版本（待裁决）。
+- 按键行的兜底路径不认选区：选区激活时方向键直接发给 shell（主路径会移选区）。字符键走的是 termlib 的文本输入路径，
+  选区激活时不会先清掉选区（功能键会）。
+- 竖屏把软键盘切成悬浮时，按键行仍贴底铺满、不是面板（面板只做在横屏）；被悬浮键盘盖住的话只能挪键盘或把它停靠回去。
+- 横屏把软键盘停靠后，这台机的键盘占了八成高度，终端区被压成 0 高（只剩顶栏和一行按键行）；把键盘缩矮或改回悬浮才有终端可看。
+- 悬浮面板拖到终端内容上方时会盖住终端内容；终端区下面留的仍是默认位置的高度（面板拖走后那里空着）。
+- 按键行没有做「软键盘收起就隐藏」：竖屏收起键盘后两行仍贴底。
+- 终端在持续高速输出（如 `yes`）时转屏或收放软键盘，屏幕可能变空白、或每行只画出前几个字符，重开页面恢复。读 termlib 0.1.0 源码定位到：
+  读线程往原生终端写输出，主线程在尺寸变化时直接调原生 `resize`，两边没有锁。0648 没测过这个场景，未做对照；正常敲命令不会触发。
+  2026-12-31 用户裁决：不在 847 里动，另立一批查。
+- 悬浮键盘切到停靠后，应用不一定收到输入法边距（`WindowInsets.ime` 仍为 0），面板会被停靠的键盘盖住；只见过一次，未复现，不确定是不是这台机输入法的行为。
 - 未核验：shell 域（uid 2000）能否执行应用 `nativeLibraryDir` 里的二进制；`app_process` 补上 `ANDROID_DATA` 后能否作为 JVM 工具入口。

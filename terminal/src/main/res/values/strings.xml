@@ -22,4 +22,5 @@
     <string name="terminal_selection_mode_word">模式：单词</string>
     <string name="terminal_selection_mode_line">模式：行</string>
     <string name="terminal_selection_more_options_description">更多选项</string>
+    <string name="terminal_key_row_handle">拖动按键行</string>
 </resources>

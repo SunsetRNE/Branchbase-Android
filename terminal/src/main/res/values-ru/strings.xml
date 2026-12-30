@@ -17,4 +17,5 @@
     <string name="terminal_selection_mode_word">Режим: слово</string>
     <string name="terminal_selection_mode_line">Режим: строка</string>
     <string name="terminal_selection_more_options_description">Дополнительные параметры</string>
+    <string name="terminal_key_row_handle">Переместить ряд клавиш</string>
 </resources>

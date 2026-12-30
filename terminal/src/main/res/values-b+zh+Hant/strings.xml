@@ -17,4 +17,5 @@
     <string name="terminal_selection_mode_word">模式：單字</string>
     <string name="terminal_selection_mode_line">模式：行</string>
     <string name="terminal_selection_more_options_description">更多選項</string>
+    <string name="terminal_key_row_handle">拖動按鍵列</string>
 </resources>

@@ -17,4 +17,5 @@
     <string name="terminal_selection_mode_word">モード：単語</string>
     <string name="terminal_selection_mode_line">モード：行</string>
     <string name="terminal_selection_more_options_description">その他のオプション</string>
+    <string name="terminal_key_row_handle">キー行を移動</string>
 </resources>

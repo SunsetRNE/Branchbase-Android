@@ -18,4 +18,5 @@
     <string name="terminal_selection_mode_word">Mode: Word</string>
     <string name="terminal_selection_mode_line">Mode: Line</string>
     <string name="terminal_selection_more_options_description">More options</string>
+    <string name="terminal_key_row_handle">Move the key row</string>
 </resources>
