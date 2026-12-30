@@ -87,12 +87,10 @@ class NotificationHeaderWiringTest {
     }
 
     @Test
-    fun `标题徽标走圆形原语_旧胶囊写法不许回来`() {
-        assertTrue("标题未读徽标必须走 RoundCountBadge（1~2 位正圆 / 99+ 胶囊）", topBar.contains("RoundCountBadge("))
-        assertFalse(
-            "标题徽标又写回了「CircleShape + 横向 padding」的胶囊（单数字也会被撑成椭圆）",
-            topBar.contains("padding(horizontal = 7.dp, vertical = 1.dp)"),
-        )
+    fun `标题旁不挂未读徽标`() {
+        // 2026-12-31 用户裁决：标题旁的蓝色未读徽标移除，未读数只留在底栏铃铛角标与「已读」图标角标上。
+        assertFalse("标题旁又挂回了附件槽（titleAccessory）", topBar.contains("titleAccessory"))
+        assertFalse("标题旁又画回了计数徽标", topBar.contains("RoundCountBadge("))
     }
 
     // ── ② 三枚动作：纯图标 + 角标 + 长按提示 ─────────────────────────────────

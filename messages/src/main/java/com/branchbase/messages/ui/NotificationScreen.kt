@@ -130,7 +130,6 @@ import com.branchbase.theme.TintRole
 import com.branchbase.theme.color
 import com.branchbase.theme.textColor
 import com.branchbase.uikit.PageHeaderScaffold
-import com.branchbase.uikit.RoundCountBadge
 import com.branchbase.uikit.TintTag
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
@@ -1824,14 +1823,13 @@ fun NotificationScreen(
 // ───────────────────────────────── 顶部栏 ─────────────────────────────────
 
 /**
- * 消息页顶部：**只有一行** —— 左边「消息」标题 + 未读徽标，右边筛选 / 刷新 / 已读三枚图标。
+ * 消息页顶部：**只有一行** —— 左边只有「消息」标题，右边筛选 / 刷新 / 已读三枚图标。
  *
  * 标题行下面原先还有一行三张等宽的动作卡（[NotifActionRow]，34dp 高），整行让给了列表：
- * 三枚动作压成纯图标并进标题行右侧，与标题、未读徽标同一条基线。
+ * 三枚动作压成纯图标并进标题行右侧，与标题同一条基线。
  *
- * 未读徽标是**圆形**的（1~2 位正圆、`99+` 退化成胶囊，见 `RoundCountBadge`），0 时不显示；
- * 三枚图标各自的计数在右上角角标上（筛选 = 当前筛选下的结果条数、已读 = 未读数），点击做动作、
- * 长按出提示气泡。
+ * 标题旁原先还有一枚蓝色未读徽标，2026-12-31 按用户要求移除：未读数只留在底栏铃铛角标与
+ * 「已读」图标的角标上（筛选 = 当前筛选下的结果条数、已读 = 未读数），点击做动作、长按出提示气泡。
  */
 @Composable
 private fun NotifScaffold(
@@ -1853,23 +1851,10 @@ private fun NotifScaffold(
     onDeleteTask: (String) -> Unit,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    // 统一顶栏：标题卡（未读徽标跟标题同卡）+ 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
+    // 统一顶栏：标题卡 + 扩展常驻槽（中间槽）+ 三枚图标动作钉在右缘。
     // 动作条自己不再取外边距 —— 顶栏的左右 12dp 由 [PageHeaderScaffold] 一处给。
     PageHeaderScaffold(
         title = notifText(NotifTextKey.NAV_MESSAGES),
-        titleAccessory = {
-            // 未读徽标：0 时不显示
-            if (unread > 0) {
-                Spacer(Modifier.width(8.dp))
-                RoundCountBadge(
-                    count = unread,
-                    containerColor = Primer.Blue500,
-                    contentColor = Color.White,
-                    size = 18.dp,
-                    fontSize = 11.sp,
-                )
-            }
-        },
         center = {
             NotifListRail(
                 appliedList = appliedList,
