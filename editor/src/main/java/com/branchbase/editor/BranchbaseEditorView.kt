@@ -5,7 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -99,25 +101,64 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         private var downX = 0f
         private var downY = 0f
         private var verticalLock = false
+        /** 起手落在哪张可滑的表里（换行档，839）；不在表里、或那张表不宽于页宽，就是 null。 */
+        private var panTable: TableScroll? = null
+        /** 这一段手势已经归表格了（横向为主）：后面的移动由 [onTouchEvent] 吃掉。 */
+        private var panning = false
+        private var lastX = 0f
 
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.x
                     downY = ev.y
-                    // 自动换行档没有横向可滚：整段手势都归输入框
-                    verticalLock = wrap
+                    lastX = ev.x
+                    panning = false
+                    // 自动换行档没有横向可滚：整段手势都归输入框 —— 起手落在可滑的表里时，横向的那一半留给那张表
+                    panTable = if (wrap) tableScrollAt(ev.x, ev.y) else null
+                    verticalLock = wrap && panTable == null
                 }
-                MotionEvent.ACTION_MOVE -> if (!verticalLock) {
+                MotionEvent.ACTION_MOVE -> if (!verticalLock && !panning) {
                     val dx = abs(ev.x - downX)
                     val dy = abs(ev.y - downY)
-                    // 第一次挪过触摸容差：纵向不小于横向就归输入框（相等也算纵向）
-                    if (max(dx, dy) > touchSlop && dy >= dx) verticalLock = true
+                    if (max(dx, dy) > touchSlop) {
+                        // 第一次挪过触摸容差：纵向不小于横向就归输入框（相等也算纵向）；
+                        // 横向为主、且起手在表里，就归那张表；否则（非换行档）归横向滚动容器自己
+                        when {
+                            dy >= dx -> verticalLock = true
+                            panTable != null -> {
+                                panning = true
+                                lastX = ev.x
+                            }
+                        }
+                    }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> verticalLock = false
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    verticalLock = false
+                    panning = false
+                    panTable = null
+                }
             }
+            if (panning) return true
             if (verticalLock && ev.actionMasked == MotionEvent.ACTION_MOVE) return false
             return super.onInterceptTouchEvent(ev)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            val table = panTable
+            if (!panning || table == null) return super.onTouchEvent(ev)
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.x - lastX).roundToInt()
+                    lastX = ev.x
+                    if (dx != 0) panTableBy(table, dx)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    panning = false
+                    panTable = null
+                }
+            }
+            return true
         }
     }
 
@@ -154,6 +195,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private val tableBlocks = HashMap<Int, EditorLiveTableBlock?>()
     /** 这一趟里的总行数（表格要，算一次）；-1 = 还没算。 */
     private var tableLineCount = -1
+    /** 还在视野里的表各自的横向偏移（839）：按行范围认表（上面插了行、行号挪了也认得出来）。 */
+    private val tableScrolls = ArrayList<TableScrollEntry>()
     private var indentGuides = false
     private var wrap = false
     private var wordWrap: Boolean? = null
@@ -782,6 +825,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     fun setTextFromCaller(text: String) {
         // 整段换过之后是新的一段正文：旧正文上的语法颜色先摘掉（监听里那次变化会把会话从第 0 行起重算）
         clearHighlightSpans()
+        // 旧正文里的表：横向偏移与排版都不带过来（839）
+        tableScrolls.clear()
+        tableLayouts.clear()
         // 新的一段正文：光标回到开头，「用户挪过光标」重新算（821）—— 头一行先按渲染态显示，不露 `#` 这样的标记
         caretReveals = false
         // 新的一段正文：上一段的位置历史不带过来（831）
@@ -1395,6 +1441,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         // 表格块与总行数每趟重算（838）：两趟之间 token 可能变了
         tableBlocks.clear()
         tableLineCount = -1
+        // 滚出这一段的表，横向偏移不带回来（839）；排好的表里留着它的偏移对象的也一并作废
+        if (tableScrolls.removeAll { it.lastLine < nearFirst || it.firstLine > nearLast }) tableLayouts.clear()
         try {
             val iterator = highlightGroups.entries.iterator()
             while (iterator.hasNext()) {
@@ -1490,8 +1538,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /**
      * 第 [line] 行是表格行时，返回它在的那张表的排版与这一行的格子；不是表格行返回 null。
      *
-     * 列宽按整张表算：每列量「最宽的整格」与「最宽的一个词」两档，交给 [fitTableColumns] 分（819），
-     * 格子里放不下就折行；对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token 与可用宽度没变就直接给缓存。
+     * 列宽按整张表算：每列量「最宽的整格」，比页宽还宽的那一列在页宽处折行（839，[tableColumnWidths]）；
+     * 对齐取分隔行里的 `:`。同一张表的各行轮流来要，认得 token、页宽与换行档没变就直接给缓存。
      *
      * 分隔行不占高度（825：挂一枚把行高压到 0 的 [CollapsedLineSpan]），表头的下边框由它落在表头的下沿上；
      * 表头那一行露出源码时它也跟着露出来（露出源码的那一行不压高度）。
@@ -1532,25 +1580,23 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
 
     private fun tableBlockLayout(block: EditorLiveTableBlock): EditorLiveTableBlockLayout {
         val paint = editText.paint
-        val available = tableAvailableWidth()
-        val key = TableCacheKey(block.tokens, paint.textSize, available, palette)
+        val page = tablePageWidth()
+        val key = TableCacheKey(block.tokens, paint.textSize, page, palette, wrap)
         tableLayouts[key]?.let { return it }
         val padH = (paint.textSize * TABLE_CELL_PAD_H).roundToInt()
         val padV = (paint.textSize * TABLE_CELL_PAD_V).roundToInt()
         val columns = block.rows.maxOf { it.cells.size }
         val bold = TextPaint(paint).apply { isFakeBoldText = true }
-        // 每列两档宽度（819）：最宽的整格、最宽的一个词。表头是粗体，单独用粗体量
+        // 每列按「最宽的整格」给（839）：不往页宽里挤，只有比页宽还宽的那一列在页宽处折行。表头是粗体，单独用粗体量
         val widest = IntArray(columns)
-        val narrowest = IntArray(columns)
         for (row in block.rows) {
             if (row.role == EditorLiveTableRole.DELIMITER) continue
             val cellPaint = if (row.role == EditorLiveTableRole.HEADER) bold else paint
             row.cells.forEachIndexed { i, cell ->
                 widest[i] = max(widest[i], cellPaint.measureText(cell.text).roundToInt() + padH * 2)
-                narrowest[i] = max(narrowest[i], narrowestWordWidth(cellPaint, cell.text) + padH * 2)
             }
         }
-        val widths = fitTableColumns(narrowest, widest, available)
+        val widths = tableColumnWidths(widest, page)
         val aligns = ArrayList<EditorLiveTableAlign>(columns)
         val delimiter = block.rows.firstOrNull { it.role == EditorLiveTableRole.DELIMITER }
         for (i in 0 until columns) {
@@ -1563,7 +1609,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             val continuation = row.role == EditorLiveTableRole.DELIMITER && delimiterIndex > 0
             val layouts = arrayOfNulls<StaticLayout>(row.cells.size)
             var height = 0
-            if (continuation) return@map EditorLiveTableRowLayout(row, widths, layouts, 0, header, true, padH, padV)
+            if (continuation) return@map EditorLiveTableRowLayout(row, layouts, 0, header, true)
             row.cells.forEachIndexed { i, cell ->
                 val source = cell.text.ifEmpty { " " }
                 val cellPaint = TextPaint(paint).apply {
@@ -1583,10 +1629,16 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 layouts[i] = layout
                 height = max(height, layout.height)
             }
-            EditorLiveTableRowLayout(row, widths, layouts, height + padV * 2, header, continuation, padH, padV)
+            EditorLiveTableRowLayout(row, layouts, height + padV * 2, header, continuation)
         }
-        val out = EditorLiveTableBlockLayout(widths, aligns, rows, padH, padV)
+        val total = widths.sum()
+        // 换行档：这一行只占页宽，多出来的部分靠表格自己的横向偏移看；非换行档占整张表的宽度，整页横滚、表格跟着走
+        val viewport = if (wrap) min(total, page) else total
+        val scroll = tableScrollFor(block.firstLine, block.firstLine + block.rows.size - 1, max(0, total - viewport))
+        val out = EditorLiveTableBlockLayout(widths, aligns, rows, padH, padV, viewport, scroll)
         rows.forEach { it.block = out }
+        val lastRow = rows.indexOfLast { it.height > 0 }
+        rows.forEachIndexed { i, row -> row.last = i == lastRow }
         tableLayouts[key] = out
         trimTableLayouts()
         return out
@@ -1599,20 +1651,6 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         for (group in highlightGroups.values) group.tableLayout?.let { used.add(it) }
         val stale = tableLayouts.entries.firstOrNull { it.value !in used } ?: return
         tableLayouts.remove(stale.key)
-    }
-
-    /**
-     * 一格文字里最宽的「不可断的一段」（versionCode 819）：按空格断；
-     * 带中日韩字符的段每个字都能断，只算一个字宽。
-     */
-    private fun narrowestWordWidth(paint: TextPaint, text: String): Int {
-        var width = 0f
-        for (word in text.split(' ')) {
-            if (word.isEmpty()) continue
-            val w = if (word.any { it.code >= 0x2E80 }) paint.measureText("国") else paint.measureText(word)
-            width = max(width, w)
-        }
-        return width.roundToInt()
     }
 
     /**
@@ -1634,15 +1672,54 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         return (lead + bold.measureText(text, markerStart, end)).roundToInt()
     }
 
-    /** 表格能用的宽度：输入框扣掉左右内边距；还没布局时按屏幕宽度估。 */
-    private fun tableAvailableWidth(): Int {
-        val width = editText.width - editText.paddingLeft - editText.paddingRight
+    /**
+     * 页宽：输入框扣掉左右内边距（839）。换行档里这就是表格能用的全部宽度，整张表比它宽就横向滑；
+     * 非换行档里输入框自己的宽度是内容宽度，这里只用来给单列封顶。还没布局时按屏幕宽度估。
+     */
+    private fun tablePageWidth(): Int {
+        // 换行档取输入框自己的宽度（它就是视口宽，814 起一直这么算）；非换行档输入框是内容宽度，取横向滚动容器的
+        val width = (if (wrap) editText.width else horizontalScroller.width) - editText.paddingLeft - editText.paddingRight
         if (width > 0) return width
         return (resources.displayMetrics.widthPixels - 2 * TEXT_EDGE_DP.dp).toInt().coerceAtLeast(1)
     }
 
+    /** 这张表的横向偏移状态（839）：按行范围认表，上面插了行、行号挪了也认得出来；[max] 跟着表宽走。 */
+    private fun tableScrollFor(firstLine: Int, lastLine: Int, max: Int): TableScroll {
+        val entry = tableScrolls.firstOrNull { firstLine <= it.lastLine && it.firstLine <= lastLine }
+            ?: TableScrollEntry(firstLine, lastLine, TableScroll()).also { tableScrolls.add(it) }
+        entry.firstLine = firstLine
+        entry.lastLine = lastLine
+        entry.scroll.max = max
+        entry.scroll.offset = entry.scroll.offset.coerceIn(0, max)
+        return entry.scroll
+    }
+
+    /** 手指落在哪张可滑的表里（换行档，839）：按输入框的排版找到那一排，再看那一排是不是某张表的行。 */
+    private fun tableScrollAt(x: Float, y: Float): TableScroll? {
+        val layout = editText.layout ?: return null
+        if (layout.lineCount == 0) return null
+        val session = highlightSession ?: return null
+        // 横向滚动容器里的坐标 → 输入框内容坐标
+        val contentX = x - editText.left + horizontalScroller.scrollX - editText.totalPaddingLeft
+        val contentY = y - editText.top - editText.totalPaddingTop + editText.scrollY
+        if (contentX < 0 || contentY < 0 || contentY >= layout.height) return null
+        val offset = layout.getLineStart(layout.getLineForVertical(contentY.toInt()))
+        val block = highlightGroups[session.lineAt(offset)]?.tableLayout ?: return null
+        if (contentX > block.viewport) return null
+        return block.scroll.takeIf { it.max > 0 }
+    }
+
+    /** 表格横向滑 [dx] 像素（839）：手指往右拖为正，内容跟着手指走。 */
+    private fun panTableBy(table: TableScroll, dx: Int) {
+        val next = (table.offset - dx).coerceIn(0, table.max)
+        if (next == table.offset) return
+        table.offset = next
+        editText.invalidate()
+        invalidate()
+    }
+
     /**
-     * 一行表格 → span：每格一枚（连同两侧竖线一起盖住）。
+     * 一行表格 → span：整行一枚（839；之前每格一枚）。
      *
      * [openBottom]：表头那一格不画下边框 —— 它下面那行分隔行接着它往下画，两行合成一格。
      * 分隔行上面没有表头时整行收起。
@@ -1664,73 +1741,83 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             return
         }
-        source.cells.forEachIndexed { i, cell ->
-            val span: Any = if (row.continuation) {
-                TableDelimiterSpan(row.widths[i], palette.wrapArrow, palette.symbolBar)
-            } else {
-                TableCellSpan(row, i, openBottom, palette.wrapArrow, palette.symbolBar)
-            }
-            spans.add(span)
-            text.setSpan(spans.last(), cell.spanStart, cell.spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        spans.add(TableRowSpan(row, openBottom, palette.wrapArrow, palette.symbolBar, palette.background))
+        text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
     /**
-     * 一行表格的排版：这一行的格子、整张表的列宽与格子内边距、各格的一份文字排版、行高、
+     * 一行表格的排版：这一行的源码、各格的一份文字排版、行高、
      * 是不是表头、是不是「接着表头往下画」的分隔行。
      */
     private class EditorLiveTableRowLayout(
         val row: EditorLiveTableRow,
-        val widths: IntArray,
         val layouts: Array<StaticLayout?>,
         val height: Int,
         val header: Boolean,
         val continuation: Boolean,
-        val padH: Int,
-        val padV: Int,
     ) {
         /** 这一行按哪一张表的排版画的（838）：列宽、横向偏移都在那上面。 */
         lateinit var block: EditorLiveTableBlockLayout
+
+        /** 这张表里最后一行有高度的行（839）：表格底下的横条画在它里面。 */
+        var last: Boolean = false
     }
 
-    /** 一张表的排版：列宽、各列对齐、每一行的排版、格子内边距。 */
+    /** 一张表的排版：列宽、各列对齐、每一行的排版、格子内边距、这一行占多宽（839）、表格自己的横向偏移（839）。 */
     private class EditorLiveTableBlockLayout(
         val widths: IntArray,
         val aligns: List<EditorLiveTableAlign>,
         val rows: List<EditorLiveTableRowLayout>,
         val padH: Int,
         val padV: Int,
+        val viewport: Int,
+        val scroll: TableScroll,
     )
+
+    /** 一张表的横向偏移（839）：换行档里表格比页宽时左右滑；[max] 为 0 = 不必滑。 */
+    private class TableScroll(var offset: Int = 0, var max: Int = 0)
+
+    /** 视野里的一张表与它的横向偏移（839）。 */
+    private class TableScrollEntry(var firstLine: Int, var lastLine: Int, val scroll: TableScroll)
 
     private data class TableCacheKey(
         val tokens: List<List<EditorToken>>,
         val textSize: Float,
-        val available: Int,
+        val page: Int,
         val palette: EditorPalette,
+        val wrap: Boolean,
     )
 
     /**
-     * 表格的一个格子（versionCode 814）：占一列的宽度，行高跟着这一行最高的格子走；
-     * 边框贴着这一行的上下沿（行距多出来的那截也算进去，行与行之间不留缝），
+     * 表格的一行（versionCode 839；814 起按格子挂，839 起整行一枚）。
+     *
+     * 占 [EditorLiveTableBlockLayout.viewport] 宽：换行档里就是页宽，格子的位置按「表格坐标 − 表格自己的横向偏移」画、
+     * 裁到页宽；非换行档里是整张表的宽度，整页横滚、表格跟着走。
+     * 行高跟着这一行最高的格子走；边框贴着这一行的上下沿（行距多出来的那截也算进去，行与行之间不留缝），
      * 表头再铺一层底色，格内文字另排一份、垂直居中。
-     * [openBottom] 为真时不画下边框 —— 下面那行分隔行接着往下画（[TableDelimiterSpan]）。
+     * [openBottom] 为真时不画下边框 —— 下面那行分隔行接着往下画（分隔行自己只画落在表头下沿的那条线）。
      */
-    private class TableCellSpan(
+    private class TableRowSpan(
         private val row: EditorLiveTableRowLayout,
-        private val index: Int,
         private val openBottom: Boolean,
         borderColor: Int,
         headerColor: Int,
+        private val backgroundColor: Int,
     ) : ReplacementSpan() {
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             style = Paint.Style.STROKE
         }
         private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = headerColor }
+        // 横条的底轨：边框色压到三成不透明度（自己按位算，Color.setAlphaComponent 在本机的 SDK 里取不到）
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (borderColor and 0x00FFFFFF) or (0x50 shl 24) }
+        private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = borderColor }
+        private val fade = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var fadeRight: LinearGradient? = null
+        private var fadeLeft: LinearGradient? = null
 
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
-            val width = row.widths[index]
-            if (fm != null) {
+            if (fm != null && row.height > 0) {
                 // 行高 = 这一行最高的格子：基线压在格子底边上，上面留出整格的高度
                 val height = row.height
                 fm.ascent = min(fm.ascent, -height)
@@ -1738,7 +1825,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 fm.descent = max(fm.descent, 0)
                 fm.bottom = max(fm.bottom, 0)
             }
-            return width
+            return row.block.viewport
         }
 
         override fun draw(
@@ -1752,25 +1839,79 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             bottom: Int,
             paint: Paint,
         ) {
-            val width = row.widths[index]
+            val block = row.block
             val left = x
-            val right = x + width
+            val right = x + block.viewport
             val lineTop = top.toFloat()
             val lineBottom = bottom.toFloat()
-            if (row.header) canvas.drawRect(left, lineTop, right, lineBottom, header)
+            val offset = block.scroll.offset
             border.strokeWidth = paint.textSize * TABLE_BORDER
             val inset = border.strokeWidth / 2f
-            canvas.drawLine(left + inset, lineTop + inset, right - inset, lineTop + inset, border)
-            if (!openBottom) canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)
-            canvas.drawLine(left + inset, lineTop, left + inset, lineBottom, border)
-            canvas.drawLine(right - inset, lineTop, right - inset, lineBottom, border)
-            val layout = row.layouts[index] ?: return
             canvas.save()
-            // 文字裁在格子里（819）：列太窄、一个词比格子还宽时不许溢到邻列
-            canvas.clipRect(left, lineTop, right, lineBottom)
-            canvas.translate(left + row.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f)
-            layout.draw(canvas)
+            // 整行裁在页宽里（换行档）：表格比页宽时，格子按横向偏移露出来。零高度的分隔行不裁 —— 它只画表头下沿那条线
+            if (row.height > 0) canvas.clipRect(left, lineTop, right, lineBottom)
+            canvas.translate(left - offset, 0f)
+            var cellLeft = 0f
+            for (i in row.layouts.indices) {
+                val width = block.widths[i]
+                val cellRight = cellLeft + width
+                // 整个格子都在可见范围之外：不画
+                if (cellRight >= offset && cellLeft <= offset + block.viewport) {
+                    if (row.header || row.continuation) canvas.drawRect(cellLeft, lineTop, cellRight, lineBottom, header)
+                    if (row.height > 0) canvas.drawLine(cellLeft + inset, lineTop + inset, cellRight - inset, lineTop + inset, border)
+                    if (!openBottom) canvas.drawLine(cellLeft + inset, lineBottom - inset, cellRight - inset, lineBottom - inset, border)
+                    canvas.drawLine(cellLeft + inset, lineTop, cellLeft + inset, lineBottom, border)
+                    canvas.drawLine(cellRight - inset, lineTop, cellRight - inset, lineBottom, border)
+                    val layout = row.layouts[i]
+                    if (layout != null) {
+                        canvas.save()
+                        // 文字裁在格子里（819）：一列在页宽处折行时，不许溢到邻列
+                        canvas.clipRect(cellLeft, lineTop, cellRight, lineBottom)
+                        canvas.translate(cellLeft + block.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f)
+                        layout.draw(canvas)
+                        canvas.restore()
+                    }
+                }
+                cellLeft = cellRight
+            }
             canvas.restore()
+            drawScrollHints(canvas, paint, block, left, right, lineTop, lineBottom)
+        }
+
+        /** 表格比页宽时（839）：没到头的那一侧渐隐；最后一行底下画一条横条显示位置。 */
+        private fun drawScrollHints(
+            canvas: Canvas,
+            paint: Paint,
+            block: EditorLiveTableBlockLayout,
+            left: Float,
+            right: Float,
+            lineTop: Float,
+            lineBottom: Float,
+        ) {
+            val scroll = block.scroll
+            if (scroll.max <= 0 || row.height <= 0) return
+            val fadeWidth = paint.textSize * TABLE_FADE_EM
+            if (scroll.offset < scroll.max) {
+                val shader = fadeRight
+                    ?: LinearGradient(right - fadeWidth, 0f, right, 0f, Color.TRANSPARENT, backgroundColor, Shader.TileMode.CLAMP)
+                        .also { fadeRight = it }
+                fade.shader = shader
+                canvas.drawRect(right - fadeWidth, lineTop, right, lineBottom, fade)
+            }
+            if (scroll.offset > 0) {
+                val shader = fadeLeft
+                    ?: LinearGradient(left, 0f, left + fadeWidth, 0f, backgroundColor, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                        .also { fadeLeft = it }
+                fade.shader = shader
+                canvas.drawRect(left, lineTop, left + fadeWidth, lineBottom, fade)
+            }
+            if (!row.last) return
+            val barHeight = max(2f, paint.textSize * TABLE_BAR_EM)
+            val barBottom = lineBottom - border.strokeWidth - paint.textSize * 0.05f
+            val barTop = barBottom - barHeight
+            canvas.drawRect(left, barTop, right, barBottom, track)
+            val (thumbLeft, thumbWidth) = tableScrollThumb(scroll.offset, scroll.max, block.viewport, paint.textSize * 2f)
+            canvas.drawRect(left + thumbLeft, barTop, left + thumbLeft + thumbWidth, barBottom, thumb)
         }
     }
 
@@ -1789,49 +1930,6 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             fm.top = v
             fm.descent = v
             fm.bottom = v
-        }
-    }
-
-    /**
-     * 分隔行里的一格（versionCode 814）：接着上面表头那一格往下画 —— 铺表头的底色，
-     * 只画左右两条竖线和这一行的下边框（表头的下边框就落在这里）。分隔行本身不显示文字。
-     *
-     * 825 起这一行自己的高度是 0，底色与竖线都画不出东西来，只剩落在表头下沿的那条下边框。
-     */
-    private class TableDelimiterSpan(
-        private val width: Int,
-        borderColor: Int,
-        headerColor: Int,
-    ) : ReplacementSpan() {
-        private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = borderColor
-            style = Paint.Style.STROKE
-        }
-        private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = headerColor }
-
-        override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = width
-
-        override fun draw(
-            canvas: Canvas,
-            text: CharSequence,
-            start: Int,
-            end: Int,
-            x: Float,
-            top: Int,
-            y: Int,
-            bottom: Int,
-            paint: Paint,
-        ) {
-            val left = x
-            val right = x + width
-            val lineTop = top.toFloat()
-            val lineBottom = bottom.toFloat()
-            canvas.drawRect(left, lineTop, right, lineBottom, header)
-            border.strokeWidth = paint.textSize * TABLE_BORDER
-            val inset = border.strokeWidth / 2f
-            canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)
-            canvas.drawLine(left + inset, lineTop, left + inset, lineBottom, border)
-            canvas.drawLine(right - inset, lineTop, right - inset, lineBottom, border)
         }
     }
 
@@ -2974,6 +3072,12 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val TABLE_CELL_PAD_H = 0.4f
         const val TABLE_CELL_PAD_V = 0.28f
         const val TABLE_BORDER = 0.06f
+
+        /** 表格比页宽时，没到头的那一侧渐隐多宽（按字号的比例，839）。 */
+        const val TABLE_FADE_EM = 1.1f
+
+        /** 表格底下那条横条的粗细（按字号的比例，839）。 */
+        const val TABLE_BAR_EM = 0.1f
 
         /** 排好的表最多留几张（838）；超过时只清没人用的。 */
         const val TABLE_LAYOUT_CACHE = 6

@@ -24,19 +24,23 @@ class EditorWrapScrollTest {
     }
 
     @Test
-    fun `换行档整段手势都归输入框`() {
+    fun `换行档整段手势都归输入框（起手落在可滑的表里时，横向的那一半归那张表）`() {
         val text = source("BranchbaseEditorView.kt")
         assertTrue(
             "按下时没有按换行档锁定",
-            Regex("""MotionEvent\.ACTION_DOWN -> \{[\s\S]{0,300}?verticalLock = wrap""").containsMatchIn(text),
+            Regex("""MotionEvent\.ACTION_DOWN -> \{[\s\S]{0,500}?verticalLock = wrap && panTable == null""").containsMatchIn(text),
         )
+        // 839：只有起手落在「比页宽宽的表」里时才留出横向那一半
+        assertTrue(text.contains("panTable = if (wrap) tableScrollAt(ev.x, ev.y) else null"))
     }
 
     @Test
     fun `不换行档按先往哪边挪定方向`() {
         val text = source("BranchbaseEditorView.kt")
         // 第一次挪过触摸容差时：纵向不小于横向就整段归输入框
-        assertTrue(text.contains("if (max(dx, dy) > touchSlop && dy >= dx) verticalLock = true"))
+        assertTrue(text.contains("if (max(dx, dy) > touchSlop) {") && text.contains("dy >= dx -> verticalLock = true"))
+        // 横向为主：起手在可滑的表里就归那张表（839），否则归横向滚动容器自己
+        assertTrue(text.contains("panTable != null -> {") && text.contains("if (panning) return true"))
         // 锁定之后框架每次移动来问都答「不拦」
         assertTrue(text.contains("if (verticalLock && ev.actionMasked == MotionEvent.ACTION_MOVE) return false"))
     }

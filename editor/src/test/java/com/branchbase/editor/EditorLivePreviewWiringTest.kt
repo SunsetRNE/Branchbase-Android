@@ -125,12 +125,12 @@ class EditorLivePreviewWiringTest {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
         assertTrue("表格行不走按段取样式那条路", apply.contains("val tableRow = if (live && !revealed) tableRowLayout(session, text, line, tokens)"))
-        assertTrue("格子挂成 span", apply.contains("addTableSpans(text, tableRow, tableOpen, spans)"))
+        assertTrue("整行挂成 span", apply.contains("addTableSpans(text, tableRow, tableOpen, spans)"))
         assertTrue("光标所在的那一行仍露出源码", apply.contains("val tableRow = if (live && !revealed) tableRowLayout("))
         assertTrue(
-            "格子自己画边框与文字",
-            view.contains("private class TableCellSpan(") &&
-                view.contains("canvas.translate(left + row.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f") &&
+            "整行一枚 span，自己画边框与文字（839）",
+            view.contains("private class TableRowSpan(") &&
+                view.contains("canvas.translate(cellLeft + block.padH, lineTop + (lineBottom - lineTop - layout.height) / 2f") &&
                 view.contains("layout.draw(canvas)"),
         )
         assertTrue(
@@ -138,19 +138,19 @@ class EditorLivePreviewWiringTest {
             view.contains("val lineTop = top.toFloat()") && view.contains("val lineBottom = bottom.toFloat()"),
         )
         assertTrue(
-            "列宽按整张表算：每列量「最宽的整格」与「最宽的一个词」两档，交给 fitTableColumns 分（819）",
+            "列宽按整张表算：每列量「最宽的整格」，比页宽还宽的那一列在页宽处折行（839）",
             view.contains("widest[i] = max(widest[i], cellPaint.measureText(cell.text).roundToInt() + padH * 2)") &&
-                view.contains("narrowest[i] = max(narrowest[i], narrowestWordWidth(cellPaint, cell.text) + padH * 2)") &&
-                view.contains("val widths = fitTableColumns(narrowest, widest, available)"),
+                view.contains("val widths = tableColumnWidths(widest, page)"),
         )
         assertTrue(
-            "格子里的文字裁在格子里，不许溢到邻列（819）",
-            view.contains("canvas.clipRect(left, lineTop, right, lineBottom)"),
+            "格子里的文字裁在格子里，不许溢到邻列（819）；整行裁在页宽里（839）",
+            view.contains("canvas.clipRect(cellLeft, lineTop, cellRight, lineBottom)") &&
+                view.contains("if (row.height > 0) canvas.clipRect(left, lineTop, right, lineBottom)"),
         )
         assertTrue(
-            "分隔行接着表头往下画：只画左右竖线与下边框，不画上边框",
-            view.contains("private class TableDelimiterSpan(") &&
-                view.contains("canvas.drawLine(left + inset, lineBottom - inset, right - inset, lineBottom - inset, border)"),
+            "分隔行接着表头往下画：零高度，不画上边框，只画落在表头下沿的那条下边框（839 起与普通行同一枚 span）",
+            view.contains("if (row.height > 0) canvas.drawLine(cellLeft + inset, lineTop + inset, cellRight - inset, lineTop + inset, border)") &&
+                view.contains("if (!openBottom) canvas.drawLine(cellLeft + inset, lineBottom - inset, cellRight - inset, lineBottom - inset, border)"),
         )
         assertTrue(
             "表头露出源码时，分隔行也露出源码；没有表头时整行收起",
@@ -260,6 +260,59 @@ class EditorLivePreviewWiringTest {
                 view.contains("val stale = tableLayouts.entries.firstOrNull { it.value !in used } ?: return"),
         )
         assertFalse("单张缓存的写法已经不在", view.contains("tableCacheKey"))
+    }
+
+    @Test
+    fun `表格拆出来单独渲染：列宽按内容、溢出页宽可左右滑动（839）`() {
+        // 2026-12-30 用户裁决：表格不靠自动换行压进页宽，列宽按内容给，整张表可以溢出页宽、左右滑动看全。
+        val view = source("BranchbaseEditorView.kt")
+        val block = view.substringAfter("private fun tableBlockLayout(").substringBefore("private fun trimTableLayouts(")
+        assertTrue("每列按最宽的整格给，不往页宽里挤", block.contains("val widths = tableColumnWidths(widest, page)"))
+        assertTrue(
+            "换行档里这一行只占页宽；非换行档占整张表的宽度",
+            block.contains("val viewport = if (wrap) min(total, page) else total"),
+        )
+        assertTrue(
+            "每张表有自己的横向偏移",
+            block.contains("val scroll = tableScrollFor(block.firstLine, block.firstLine + block.rows.size - 1, max(0, total - viewport))") &&
+                view.contains("private fun tableScrollFor(firstLine: Int, lastLine: Int, max: Int): TableScroll {"),
+        )
+        assertTrue(
+            "整行一枚 span：占页宽、按表格自己的偏移平移、裁到页宽",
+            view.contains("private class TableRowSpan(") &&
+                view.contains("return row.block.viewport") &&
+                view.contains("canvas.translate(left - offset, 0f)") &&
+                view.contains("if (row.height > 0) canvas.clipRect(left, lineTop, right, lineBottom)"),
+        )
+        assertTrue(
+            "整行挂成一枚 span",
+            view.contains("spans.add(TableRowSpan(row, openBottom, palette.wrapArrow, palette.symbolBar, palette.background))") &&
+                view.contains("text.setSpan(spans.last(), source.start, source.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)"),
+        )
+        assertTrue(
+            "没到头的那一侧渐隐，最后一行底下画横条",
+            view.contains("private fun drawScrollHints(") &&
+                view.contains("if (scroll.offset < scroll.max) {") &&
+                view.contains("if (scroll.offset > 0) {") &&
+                view.contains("if (!row.last) return") &&
+                view.contains("tableScrollThumb(scroll.offset, scroll.max, block.viewport, paint.textSize * 2f)"),
+        )
+        assertTrue(
+            "手势：换行档里起手落在可滑的表里、横向为主就归那张表",
+            view.contains("panTable = if (wrap) tableScrollAt(ev.x, ev.y) else null") &&
+                view.contains("panTable != null -> {") &&
+                view.contains("if (panning) return true") &&
+                view.contains("if (dx != 0) panTableBy(table, dx)") &&
+                view.contains("private fun tableScrollAt(x: Float, y: Float): TableScroll? {"),
+        )
+        assertTrue(
+            "滚出视野的表不带回偏移；整段换正文时清空",
+            view.contains("if (tableScrolls.removeAll { it.lastLine < nearFirst || it.firstLine > nearLast }) tableLayouts.clear()") &&
+                view.contains("tableScrolls.clear()"),
+        )
+        listOf("TableCellSpan", "TableDelimiterSpan", "fitTableColumns", "narrowestWordWidth", "tableAvailableWidth").forEach {
+            assertFalse("旧写法已经不在：$it", view.contains(it))
+        }
     }
 
     @Test
