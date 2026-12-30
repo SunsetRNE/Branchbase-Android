@@ -144,9 +144,16 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     private var lastLineNumbers: Boolean? = null
     /** 正文字体（809）：纯文本 / 实时预览排版用；null = 系统默认。 */
     private var bodyTypeface: Typeface? = null
-    /** 上一次排的那张表（814）：同一张表的各行轮流来要排版，认得没变就直接给。 */
-    private var tableCacheKey: TableCacheKey? = null
-    private var tableCache: EditorLiveTableBlockLayout? = null
+    /**
+     * 排过的表（814；838 起多记几张）：同一张表的各行轮流来要排版，认得没变就直接给。
+     * 之前只记一张，几张表挨着时每要一次都重排一遍；现在是一张小缓存，只清没人用的那几张
+     * （还挂在行上的表被清掉的话，各行会拿到新对象、整张表重挂一遍）。
+     */
+    private val tableLayouts = LinkedHashMap<TableCacheKey, EditorLiveTableBlockLayout>()
+    /** 这一趟里算过的表格块：行号 → 它在的那张表（null = 那一行不是表格行）。每趟开头清空。 */
+    private val tableBlocks = HashMap<Int, EditorLiveTableBlock?>()
+    /** 这一趟里的总行数（表格要，算一次）；-1 = 还没算。 */
+    private var tableLineCount = -1
     private var indentGuides = false
     private var wrap = false
     private var wordWrap: Boolean? = null
@@ -376,6 +383,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
     /**
      * 一行已挂的 span：[tokens] / [theme] 没变、[live] 与 [revealed] 也没变时不用重挂。
      * [decoration] 是实时预览给这一行画的底纹（没有就是 null）。
+     * [tableLayout] / [tableOpen]：这一行是表格行时，它按哪一张表的排版画的、表头那一格有没有留出下边框
+     * （838）。列宽按整张表算，别的行变了、可用宽度变了都要整张表一起重画，所以不能只看自己那行的 token。
      */
     private class HighlightGroup(
         val tokens: List<EditorToken>,
@@ -384,6 +393,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val revealed: Boolean,
         val spans: List<Any>,
         val decoration: EditorLiveDecoration?,
+        val tableLayout: EditorLiveTableBlockLayout?,
+        val tableOpen: Boolean,
     )
 
     /**
@@ -1381,6 +1392,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val topBefore = editText.layout?.let { anchorTop(it, anchor) }
         // 这一趟有没有挂 / 摘过会改行高的样式（828）：有的话收尾时要把文字的绘制缓存作废，不然文字块还画在旧位置
         var heightTouched = false
+        // 表格块与总行数每趟重算（838）：两趟之间 token 可能变了
+        tableBlocks.clear()
+        tableLineCount = -1
         try {
             val iterator = highlightGroups.entries.iterator()
             while (iterator.hasNext()) {
@@ -1401,9 +1415,15 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             for (line in max(ready.first, nearFirst)..min(ready.last, nearLast)) {
                 val tokens = window.tokensOf(line) ?: continue
                 val revealed = live && line in revealFirst..revealLast
+                // 表格行（814）：整行按格子挂 span，画成真表格；光标所在的行仍按源码显示。
+                // 这一行的排版跟整张表有关（别的行的 token、可用宽度），所以跳过之前先把它算出来比一比（838）：
+                // 只看自己那行的 token 的话，同一张表各行先后画好、列宽重算了，前面的行不跟着重画，竖线就上下对不齐。
+                val tableRow = if (live && !revealed) tableRowLayout(session, text, line, tokens) { live && it in revealFirst..revealLast } else null
+                val tableOpen = tableRow != null && tableRow.header && !isRevealed(line + 1)
                 val current = highlightGroups[line]
                 if (current != null && current.tokens === tokens && current.theme === session.theme &&
-                    current.live == live && current.revealed == revealed
+                    current.live == live && current.revealed == revealed &&
+                    current.tableLayout === tableRow?.block && current.tableOpen == tableOpen
                 ) {
                     continue
                 }
@@ -1414,10 +1434,8 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                 val spans = ArrayList<Any>()
                 val base = window.startOf(line)
                 val decoration = if (live) {
-                    // 表格行（814）：整行按格子挂 span，画成真表格；光标所在的行仍按源码显示
-                    val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens) { live && it in revealFirst..revealLast }
                     if (tableRow != null) {
-                        addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)
+                        addTableSpans(text, tableRow, tableOpen, spans)
                     } else {
                         for (range in EditorLivePreview.ranges(text, base, tokens, revealed, session.theme)) {
                             if (range.end > length) continue
@@ -1449,7 +1467,7 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
                     text.setSpan(indent, base, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 if (!heightTouched && spans.any { it.affectsLineHeight() }) heightTouched = true
-                highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration)
+                highlightGroups[line] = HighlightGroup(tokens, session.theme, live, revealed, spans, decoration, tableRow?.block, tableOpen)
             }
         } finally {
             if (heightTouched) invalidateTextRenderCache()
@@ -1486,24 +1504,37 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         isRevealed: (Int) -> Boolean,
     ): EditorLiveTableRowLayout? {
         if (!EditorLivePreview.isTableLine(tokens)) return null
-        val block = EditorLivePreview.tableBlock(
-            text,
-            line,
-            { session.tokensOf(it) },
-            { session.startOf(it) },
-            EditorLines.lineCount(text),
-        ) ?: return null
+        val block = tableBlockAt(session, text, line) ?: return null
         val layout = tableBlockLayout(block)
         val row = layout.rows.getOrNull(line - block.firstLine) ?: return null
         if (row.continuation && isRevealed(line - 1)) return null
         return row
     }
 
+    /** 第 [line] 行在的那张表：这一趟里每张表只算一次（[tableBlocks]），各行拿到同一个对象。 */
+    private fun tableBlockAt(session: EditorHighlightSession, text: CharSequence, line: Int): EditorLiveTableBlock? {
+        if (tableBlocks.containsKey(line)) return tableBlocks[line]
+        if (tableLineCount < 0) tableLineCount = EditorLines.lineCount(text)
+        val block = EditorLivePreview.tableBlock(
+            text,
+            line,
+            { session.tokensOf(it) },
+            { session.startOf(it) },
+            tableLineCount,
+        )
+        if (block == null) {
+            tableBlocks[line] = null
+            return null
+        }
+        for (l in block.firstLine until block.firstLine + block.rows.size) tableBlocks[l] = block
+        return block
+    }
+
     private fun tableBlockLayout(block: EditorLiveTableBlock): EditorLiveTableBlockLayout {
         val paint = editText.paint
         val available = tableAvailableWidth()
         val key = TableCacheKey(block.tokens, paint.textSize, available, palette)
-        tableCacheKey?.let { if (it == key) return tableCache!! }
+        tableLayouts[key]?.let { return it }
         val padH = (paint.textSize * TABLE_CELL_PAD_H).roundToInt()
         val padV = (paint.textSize * TABLE_CELL_PAD_V).roundToInt()
         val columns = block.rows.maxOf { it.cells.size }
@@ -1555,9 +1586,19 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
             EditorLiveTableRowLayout(row, widths, layouts, height + padV * 2, header, continuation, padH, padV)
         }
         val out = EditorLiveTableBlockLayout(widths, aligns, rows, padH, padV)
-        tableCacheKey = key
-        tableCache = out
+        rows.forEach { it.block = out }
+        tableLayouts[key] = out
+        trimTableLayouts()
         return out
+    }
+
+    /** 缓存超过上限时清掉最老的一张没人用的；还挂在行上的表留着（清掉的话各行会拿到新对象、整张表重挂一遍）。 */
+    private fun trimTableLayouts() {
+        if (tableLayouts.size <= TABLE_LAYOUT_CACHE) return
+        val used = HashSet<EditorLiveTableBlockLayout>(highlightGroups.size)
+        for (group in highlightGroups.values) group.tableLayout?.let { used.add(it) }
+        val stale = tableLayouts.entries.firstOrNull { it.value !in used } ?: return
+        tableLayouts.remove(stale.key)
     }
 
     /**
@@ -1647,7 +1688,10 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         val continuation: Boolean,
         val padH: Int,
         val padV: Int,
-    )
+    ) {
+        /** 这一行按哪一张表的排版画的（838）：列宽、横向偏移都在那上面。 */
+        lateinit var block: EditorLiveTableBlockLayout
+    }
 
     /** 一张表的排版：列宽、各列对齐、每一行的排版、格子内边距。 */
     private class EditorLiveTableBlockLayout(
@@ -2930,6 +2974,9 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         const val TABLE_CELL_PAD_H = 0.4f
         const val TABLE_CELL_PAD_V = 0.28f
         const val TABLE_BORDER = 0.06f
+
+        /** 排好的表最多留几张（838）；超过时只清没人用的。 */
+        const val TABLE_LAYOUT_CACHE = 6
 
         /** 图片占位小牌（813）：高度、左右内边距、图标边长、图标与文字的间距、圆角、圆心高过基线多少，都是字号的倍数。 */
         const val CHIP_HEIGHT = 1.3f

@@ -124,9 +124,9 @@ class EditorLivePreviewWiringTest {
     fun `表格行画成真表格（814）`() {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
-        assertTrue("表格行不走按段取样式那条路", apply.contains("val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens)"))
-        assertTrue("格子挂成 span", apply.contains("addTableSpans(text, tableRow, tableRow.header && !isRevealed(line + 1), spans)"))
-        assertTrue("光标所在的那一行仍露出源码", apply.contains("val tableRow = if (revealed) null else"))
+        assertTrue("表格行不走按段取样式那条路", apply.contains("val tableRow = if (live && !revealed) tableRowLayout(session, text, line, tokens)"))
+        assertTrue("格子挂成 span", apply.contains("addTableSpans(text, tableRow, tableOpen, spans)"))
+        assertTrue("光标所在的那一行仍露出源码", apply.contains("val tableRow = if (live && !revealed) tableRowLayout("))
         assertTrue(
             "格子自己画边框与文字",
             view.contains("private class TableCellSpan(") &&
@@ -222,8 +222,44 @@ class EditorLivePreviewWiringTest {
         assertTrue(
             "光标落在表头或分隔行那一行时照旧露出源码，不压高度",
             view.contains("if (row.continuation && isRevealed(line - 1)) return null") &&
-                view.contains("val tableRow = if (revealed) null else tableRowLayout(session, text, line, tokens)"),
+                view.contains("val tableRow = if (live && !revealed) tableRowLayout(session, text, line, tokens)"),
         )
+    }
+
+    @Test
+    fun `同一张表的各行用同一份列宽：列宽变了整张表一起重画（838）`() {
+        // 2026-12-30 真机截图：表头与 vendored 行是一代列宽、依赖行是另一代，竖线上下对不齐。
+        // 根因是「这一行自己的 token 没变就不重挂」，而列宽按整张表算 —— 各行先后画好，列宽重算了，前面的行不跟着重画。
+        val view = source("BranchbaseEditorView.kt")
+        val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")
+        assertTrue(
+            "跳过之前先算这一行的表格排版",
+            apply.contains("val tableRow = if (live && !revealed) tableRowLayout(session, text, line, tokens)") &&
+                apply.indexOf("tableRowLayout(session, text, line, tokens)") < apply.indexOf("val current = highlightGroups[line]"),
+        )
+        assertTrue(
+            "自己那行的 token 没变、但整张表的排版变了也要重挂",
+            apply.contains("current.tableLayout === tableRow?.block && current.tableOpen == tableOpen"),
+        )
+        assertTrue(
+            "挂的时候记下用的是哪张表的排版",
+            apply.contains("HighlightGroup(tokens, session.theme, live, revealed, spans, decoration, tableRow?.block, tableOpen)"),
+        )
+        assertTrue(
+            "分组里留着表格排版与表头下边框的开关",
+            view.contains("val tableLayout: EditorLiveTableBlockLayout?,") && view.contains("val tableOpen: Boolean,"),
+        )
+        assertTrue(
+            "每张表的各行拿到同一个排版对象",
+            view.contains("rows.forEach { it.block = out }") && view.contains("lateinit var block: EditorLiveTableBlockLayout"),
+        )
+        assertTrue("表格块每趟重算", view.contains("tableBlocks.clear()") && view.contains("tableLineCount = -1"))
+        assertTrue(
+            "排好的表多记几张，只清没人用的",
+            view.contains("private val tableLayouts = LinkedHashMap<TableCacheKey, EditorLiveTableBlockLayout>()") &&
+                view.contains("val stale = tableLayouts.entries.firstOrNull { it.value !in used } ?: return"),
+        )
+        assertFalse("单张缓存的写法已经不在", view.contains("tableCacheKey"))
     }
 
     @Test
