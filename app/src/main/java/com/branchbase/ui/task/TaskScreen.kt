@@ -1,5 +1,8 @@
 package com.branchbase.ui.task
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,7 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
@@ -59,6 +72,7 @@ import com.branchbase.theme.TintRole
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -147,6 +161,28 @@ fun TaskScreen(onBack: () -> Unit) {
                     }
                 }
 
+                // 标签栏的动效状态放在两个分支之上：列表态与空态各放了一份标签栏，切分支时
+                // 实例会被销毁重建，状态留在这里才不会被清掉（否则每次切换都直接落位）
+                val tabs = remember { FolderTabsState() }
+                LaunchedEffect(filter, tabs.bounds) {
+                    val i = TaskFilter.entries.indexOf(filter)
+                    val (l, r) = tabs.bounds[i]
+                    if (r <= 0f) return@LaunchedEffect // 还没量出来
+                    val from = tabs.shown
+                    tabs.shown = i
+                    if (from == -1 || from == i) {
+                        // 首次量出、计数变了：不是用户切换，直接落位
+                        tabs.left.snapTo(l)
+                        tabs.right.snapTo(r)
+                        tabs.ready = true
+                    } else {
+                        // 向右切：右块 240ms 先到、左块 420ms 跟上；向左切互换
+                        val movingRight = i > from
+                        launch { tabs.left.animateTo(l, tween(if (movingRight) 420 else 240, easing = FastOutSlowInEasing)) }
+                        launch { tabs.right.animateTo(r, tween(if (movingRight) 240 else 420, easing = FastOutSlowInEasing)) }
+                    }
+                }
+
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -164,12 +200,12 @@ fun TaskScreen(onBack: () -> Unit) {
                         },
                     ) { pv ->
                         Column(Modifier.fillMaxSize()) {
-                            // 筛选胶囊与反馈文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去；
+                            // 筛选标签栏与反馈文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去；
                             // 底部操作条保持固定，列表从它上沿开始
                             if (shown.isEmpty()) {
-                                // 空态没有列表可滚：胶囊行留在顶栏下面，筛空了才切得回去
+                                // 空态没有列表可滚：标签栏留在顶栏下面，筛空了才切得回去
                                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = pv.calculateTopPadding())) {
-                                    TaskFilterChips(filter = filter, tasks = tasks, onSelect = { filter = it })
+                                    TaskFolderTabs(filter = filter, tasks = tasks, tabs = tabs, onSelect = { filter = it })
                                     feedback?.let {
                                         Text(it, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                                     }
@@ -187,7 +223,7 @@ fun TaskScreen(onBack: () -> Unit) {
                                 }
                             } else {
                                 BranchbaseLazyColumn(Modifier.weight(1f), contentPadding = pv) {
-                                    item { TaskFilterChips(filter = filter, tasks = tasks, onSelect = { filter = it }) }
+                                    item { TaskFolderTabs(filter = filter, tasks = tasks, tabs = tabs, onSelect = { filter = it }) }
                                     feedback?.let {
                                         item { Text(it, fontSize = 12.sp, color = Primer.Green500, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
                                     }
@@ -396,35 +432,124 @@ fun TaskScreen(onBack: () -> Unit) {
     }
 }
 
-/** 筛选胶囊行：并入列表首位（2026-12-17 裁决）；空态时也留着 —— 筛空了得能切回去。 */
+/**
+ * 文件夹式标签栏（任务筛选）：选中项与下方内容区同色连成一体。
+ *
+ * - 选中项顶部圆角、两侧直、底部不封口；左右两块背景各只磨圆内侧那个下角。
+ * - 文字钉在原地：字重恒定，切换时只改两块背景的宽度。
+ *   向右切：右块 240ms 先到、左块 420ms 跟上；向左切互换。
+ * - 两块宽度按选中项量出来的实际边界算（px，保留小数参与动画，落位时才取整）。
+ * - 原有功能保留：四档筛选、计数、横向滚动。
+ * - 动效状态在 [tabs] 里，由调用方放在列表态 / 空态两个分支之上（见 [FolderTabsState]）。
+ *
+ * 并入列表首位（2026-12-17 裁决）；空态时也留着 —— 筛空了得能切回去。
+ */
 @Composable
-private fun TaskFilterChips(filter: TaskFilter, tasks: List<TaskRecord>, onSelect: (TaskFilter) -> Unit) {
+private fun TaskFolderTabs(filter: TaskFilter, tasks: List<TaskRecord>, tabs: FolderTabsState, onSelect: (TaskFilter) -> Unit) {
+    val entries = TaskFilter.entries
+    val selected = entries.indexOf(filter)
+    val stripColor = Primer.Gray150
+    val tabColor = Primer.BackgroundPrimary
+    val corner = 10.dp
+    val stripHeight = 38.dp
+
+    // 背景块画在这一行自己的坐标里（跟着内容一起横滚），不参与排版：文字位置只由文字决定
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .height(stripHeight)
+            .drawBehind {
+                if (!tabs.ready) return@drawBehind
+                // 动画按小数 px 算；落位取整到整像素 —— 相邻两块都停在半像素上时，
+                // 两条抗锯齿直边叠在一起会漏一条发丝缝
+                val l = tabs.left.value.roundToInt().toFloat()
+                val r = tabs.right.value.roundToInt().toFloat()
+                val w = size.width
+                val h = size.height
+                val rad = corner.toPx()
+                // 选中项底下垫一块条色：只在它的两个上角露出来
+                drawRect(stripColor, Offset(l, 0f), Size(r - l, h))
+                // 选中项：内容区颜色，顶部圆角、两侧直、底部不封口
+                drawPath(
+                    Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                rect = Rect(l, 0f, r, h),
+                                topLeft = CornerRadius(rad, rad),
+                                topRight = CornerRadius(rad, rad),
+                                bottomLeft = CornerRadius.Zero,
+                                bottomRight = CornerRadius.Zero,
+                            ),
+                        )
+                    },
+                    tabColor,
+                )
+                // 左背景：只磨圆右下角
+                drawPath(
+                    Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, l, h), bottomRight = CornerRadius(rad, rad))) },
+                    stripColor,
+                )
+                // 右背景：只磨圆左下角
+                drawPath(
+                    Path().apply { addRoundRect(RoundRect(Rect(r, 0f, w, h), bottomLeft = CornerRadius(rad, rad))) },
+                    stripColor,
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TaskFilter.entries.forEach { f ->
+        Spacer(Modifier.width(16.dp))
+        entries.forEachIndexed { i, f ->
             val n = when (f) {
                 TaskFilter.ALL -> tasks.size
                 TaskFilter.RUNNING -> tasks.count { it.status == TaskStatus.RUNNING }
                 TaskFilter.SUCCESS -> tasks.count { it.status == TaskStatus.SUCCESS }
                 TaskFilter.FAILED -> tasks.count { it.status == TaskStatus.FAILED }
             }
-            val on = filter == f
-            Text(
-                "${stringResource(f.labelRes)} $n",
-                fontSize = 12.5.sp,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (on) Color.White else Primer.TextSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (on) Primer.Blue500 else Primer.Gray100)
-                    .border(1.dp, if (on) Primer.Blue500 else Primer.Border, RoundedCornerShape(16.dp))
+            Box(
+                Modifier
+                    .height(stripHeight)
+                    .onGloballyPositioned { c ->
+                        val l = c.positionInParent().x
+                        val r = l + c.size.width
+                        if (tabs.bounds[i] != (l to r)) tabs.bounds = tabs.bounds.toMutableList().also { it[i] = l to r }
+                    }
                     .clickable { onSelect(f) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            )
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${stringResource(f.labelRes)} $n",
+                    fontSize = 12.5.sp,
+                    // 字重恒定：选中变粗会让字宽变，文字就跟着挪了
+                    fontWeight = FontWeight.Medium,
+                    color = if (i == selected) Primer.TextPrimary else Primer.TextSecondary,
+                )
+            }
         }
+        Spacer(Modifier.width(16.dp))
     }
+}
+
+/**
+ * 标签栏的动效状态。
+ *
+ * 列表态与空态两个分支各放了一份标签栏，切分支时实例会被销毁重建；状态放在两个分支之上，
+ * 才不会被清掉 —— 状态跟着实例走的话，每次切换都直接落位、看不到动效。
+ */
+private class FolderTabsState {
+    /** 各标签的左右边界（条内坐标，px） */
+    var bounds by mutableStateOf(List(TaskFilter.entries.size) { 0f to 0f })
+
+    /** 背景块当前落在哪个标签上（-1 = 还没落过） */
+    var shown by mutableIntStateOf(-1)
+
+    /** 量出边界并落位之后才画背景块 */
+    var ready by mutableStateOf(false)
+
+    /** 选中项的左右边界：只有用户切换才做动画 */
+    val left = Animatable(0f)
+    val right = Animatable(0f)
 }
 
 @Composable
