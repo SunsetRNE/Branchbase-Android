@@ -316,6 +316,20 @@ class EditorLivePreviewWiringTest {
     }
 
     @Test
+    fun `表格滑动：偏移变了就作废文字绘制缓存（840）`() {
+        // 2026-12-30 真机（839 的包）：换行档里溢出的表格滑不动。偏移只改 span 画在哪、不改排版，
+        // 框架按块缓存文字的绘制指令（828），单叫 invalidate() 不会重画这些块，画面停在旧的偏移上。
+        val view = source("BranchbaseEditorView.kt")
+        val pan = view.substringAfter("private fun panTableBy(table: TableScroll, dx: Int) {").substringBefore("private class TableRowSpan(")
+        assertTrue("偏移真的变了才动", pan.contains("if (next == table.offset) return") && pan.contains("table.offset = next"))
+        assertTrue(
+            "先作废文字绘制缓存，再重画",
+            pan.contains("invalidateTextRenderCache()") && pan.contains("editText.invalidate()") && pan.contains("invalidate()"),
+        )
+        assertTrue("入口是 setShadowLayer(0, 0, 0, 0)", view.contains("editText.setShadowLayer(0f, 0f, 0f, 0)"))
+    }
+
+    @Test
     fun `打开文件时不露出光标所在的行，用户挪过光标之后才露（821）`() {
         val view = source("BranchbaseEditorView.kt")
         val apply = view.substringAfter("private fun applyHighlightWindow(").substringBefore("private fun clearHighlightSpans")

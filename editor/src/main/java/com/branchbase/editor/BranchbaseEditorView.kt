@@ -1709,11 +1709,17 @@ internal class BranchbaseEditorView(context: Context) : ViewGroup(context) {
         return block.scroll.takeIf { it.max > 0 }
     }
 
-    /** 表格横向滑 [dx] 像素（839）：手指往右拖为正，内容跟着手指走。 */
+    /**
+     * 表格横向滑 [dx] 像素（839）：手指往右拖为正，内容跟着手指走。
+     *
+     * 偏移只改 span 画在哪、不改排版：框架按块缓存文字的绘制指令（828），单叫 `invalidate()` 不会重画这些块，
+     * 画面就停在旧的偏移上（840：真机上滑不动）。所以每改一次偏移先作废文字绘制缓存。
+     */
     private fun panTableBy(table: TableScroll, dx: Int) {
         val next = (table.offset - dx).coerceIn(0, table.max)
         if (next == table.offset) return
         table.offset = next
+        invalidateTextRenderCache()
         editText.invalidate()
         invalidate()
     }
