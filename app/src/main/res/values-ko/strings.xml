@@ -2481,4 +2481,5 @@
     <string name="editor_symbol_bar_key_paired">짝</string>
     <string name="editor_symbol_bar_key_paired_hint">짝: 선택이 없으면 한 쌍을 삽입하고 커서를 사이에 두고, 선택이 있으면 선택한 부분을 감쌉니다</string>
     <string name="editor_symbol_bar_reset_confirm">기호 막대를 기본 제공 "기본" 페이지로 되돌릴까요?</string>
+    <string name="label_terminal">터미널</string>
 </resources>

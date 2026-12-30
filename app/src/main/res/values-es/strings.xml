@@ -2537,4 +2537,5 @@
     <string name="editor_symbol_bar_key_paired">En par</string>
     <string name="editor_symbol_bar_key_paired_hint">En par: sin selección, inserta un par y deja el cursor en medio; con selección, envuelve el texto seleccionado</string>
     <string name="editor_symbol_bar_reset_confirm">¿Restablecer la barra de símbolos a la página «Predeterminado» de fábrica?</string>
+    <string name="label_terminal">Terminal</string>
 </resources>

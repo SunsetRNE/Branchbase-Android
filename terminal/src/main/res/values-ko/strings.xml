@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    한국어 (ko) —— 기계 번역 초안, 원어민 검수 필요.
+    원본: 간체 중국어(values/); 자리 표시자는 원본과 같은 번호·같은 형식, 항목 집합도 원본과 동일.
+-->
+<resources>
+    <string name="terminal_title">터미널</string>
+    <string name="terminal_close">닫기</string>
+    <string name="terminal_exited">종료됨(종료 코드 %1$d)</string>
+    <string name="terminal_signaled">신호 %1$d(으)로 종료됨</string>
+    <string name="terminal_start_failed">시작하지 못했습니다: %1$s</string>
+    <string name="terminal_selection_copy">복사</string>
+    <string name="terminal_selection_select_all">모두 선택</string>
+    <string name="terminal_selection_paste">붙여넣기</string>
+    <string name="terminal_selection_share">공유</string>
+    <string name="terminal_selection_mode_character">모드: 문자</string>
+    <string name="terminal_selection_mode_word">모드: 단어</string>
+    <string name="terminal_selection_mode_line">모드: 줄</string>
+    <string name="terminal_selection_more_options_description">더 많은 옵션</string>
+</resources>

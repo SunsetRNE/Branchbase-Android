@@ -138,3 +138,13 @@ include(":fonts")
 // 移除步骤：删本目录 + 本行 include + :app 的依赖 + 壳装配 `MessageShell.kt`、`ui/notification/NotificationScreenShell.kt`
 // 与 `NotifTextShell.kt`（没有清单、权限、Room 迁移要清理 —— 缓存实现始终在壳）。
 include(":messages")
+
+// 终端命令行模拟独立模块（实验性，**只有 Beta 类通道的包带**）：
+// 模拟器与视图用 ConnectBot 的 `org.connectbot:termlib`（libvterm 内核），伪终端与子进程在 Rust 内核的
+// `core/src/pty/`（编进主应用已有的 `libbranchbase_core.so`，不新增第二个 .so）。
+// 对外只有一个全屏页面 `com.branchbase.terminal.TerminalActivity`（`exported=false`），:app 按**类名**启动它
+// （编译期不依赖本模块，所以正式版不带本模块时入口代码照样编得过）。
+// 依赖方向单向：`:app → :terminal → :ui-kit → :theme-api`。
+// 移除步骤：删本目录 + 本行 include + :app 的依赖与 `TERMINAL_ENABLED` + 首页顶栏那一处入口
+// + `core/src/pty/`（与 `core/src/lib.rs` 的 `pub mod pty;`）。
+include(":terminal")

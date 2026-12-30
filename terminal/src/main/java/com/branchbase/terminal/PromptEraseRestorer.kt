@@ -1,0 +1,184 @@
+package com.branchbase.terminal
+
+/**
+ * 补画被 shell 擦掉的提示符那一行。
+ *
+ * ## 为什么需要它
+ *
+ * Android 的 `/system/bin/sh`（mksh）在**列数变化**（我们改窗口尺寸 → SIGWINCH）时会把提示符那一行
+ * 擦掉（`\r` + 一串空格 + 同样多的退格），却**不重画**，要等下一次按键才整行重画；只变行数时什么都不做。
+ * 真机实测（本机 Python 伪终端实验）：首屏布局把 80 列改成 55 列后，shell 只吐了 109 字节的擦除序列，
+ * 于是终端页首屏空着、光标在左上角，敲第一条命令才第一次看到提示符；每次旋转屏幕都一样。
+ *
+ * ## 两种序列（真机日志）
+ *
+ * - **纯擦除**：`\r` + N 个空格 + N 个退格。整行被擦空、光标回到行首 —— 这时把擦除前那一行补画回来。
+ * - **先重画再擦**：`\r` + 行尾 + N 个空格 + N 个退格（提示符已在屏幕上、或有输入内容时 mksh 发的是这种）。
+ *   退格只退掉那 N 个空格，重画的那截留在屏幕上、光标停在它末尾 —— 这时**不补画**，
+ *   只把行跟踪记成那一截（否则下一次擦除时「擦除前那一行」会是这段序列本身，放不进列数）。
+ *
+ * ## 三条保守规则（宁可漏补，不可错补）
+ *
+ * 1. **只在刚改过列数的窗口里认**（[match] 为真，由 `TerminalSession` 给）：
+ *    mksh 的 Ctrl-U 之类编辑动作发出的也是「回车 + 空格 + 退格」，但那是要把输入清掉，补画就错了；
+ * 2. 擦除之后 [CONFIRM_MS] 毫秒内又有输出就作废 —— 那是进度条之类的正常擦除，后面紧跟着新内容；
+ *    由调用方（读线程）用 `poll` 的超时来确认，见 `TerminalSession.readLoop`；
+ * 3. 只补画「整行放得进当前列数、擦除用的空格数也不超过列数」的行（两者都不会折行）。
+ *    放不下就不补，维持原样：下一次按键时 shell 自己会重画。
+ *
+ * 纯 Kotlin、无 Android 依赖，只在读线程里用，不做同步。
+ */
+class PromptEraseRestorer {
+
+    /** 擦除之前那一行的原始字节（遇到回车 / 换行时定格）。 */
+    private var previousLine = EMPTY
+    private var previousOverflow = false
+
+    /** 自上一个回车 / 换行以来收到的字节。 */
+    private var line = EMPTY
+    private var lineLength = 0
+    private var lineOverflow = false
+
+    /** 正在跟踪一段擦除序列（上一个字节是回车，或退格还没数完）。 */
+    private var tracking = false
+
+    /** 行尾连续空格的个数（中间夹过别的字节就重数）。 */
+    private var runSpaces = 0
+
+    /** 第一个退格到来时定下的擦除宽度（它前面那一串空格的长度）。 */
+    private var eraseSpaces = 0
+
+    /** 第一个退格到来时行内容的长度（含那一串空格；退格之后光标就停在这里减去退格数的位置）。 */
+    private var eraseContentEnd = 0
+
+    /** 已经数到的退格数。 */
+    private var backspaces = 0
+
+    /**
+     * 喂一段刚从 PTY 读到的输出。行内容始终要跟踪（[previousLine] 得是最新的），认不认擦除序列由 [match] 决定。
+     *
+     * @param match 是否处在「刚改过列数」的窗口里。
+     * @param columns 模拟器当前的列数。
+     * @return 需要补画的字节（确认窗口内没有新输出时由调用方喂给模拟器）；这一段里没有补画内容时为 `null`。
+     */
+    fun feed(data: ByteArray, length: Int, columns: Int, match: Boolean): ByteArray? {
+        var restore: ByteArray? = null
+        for (index in 0 until length) {
+            val byte = data[index].toInt() and 0xff
+            if (byte == CR || byte == LF) {
+                // 上一段「先重画再擦」还没数完退格就断了：先收尾，行内容才是重画的那截。
+                if (backspaces > 0) finishErase(columns)
+                previousLine = line.copyOf(lineLength)
+                previousOverflow = lineOverflow
+                line = EMPTY
+                lineLength = 0
+                lineOverflow = false
+                tracking = match && byte == CR
+                runSpaces = 0
+                eraseSpaces = 0
+                eraseContentEnd = 0
+                backspaces = 0
+                continue
+            }
+            append(byte)
+            if (!tracking) continue
+            if (byte == BACKSPACE) {
+                when {
+                    backspaces == 0 && runSpaces == 0 -> tracking = false
+                    backspaces == 0 -> {
+                        eraseSpaces = runSpaces
+                        // 这个退格本身已经追加进 [line] 了，内容长度要减掉它。
+                        eraseContentEnd = lineLength - 1
+                        backspaces = 1
+                    }
+                    backspaces < eraseSpaces -> backspaces++
+                    // 退格比空格还多：不是擦除。
+                    else -> tracking = false
+                }
+                if (tracking && backspaces == eraseSpaces) {
+                    restore = finishErase(columns)
+                }
+                continue
+            }
+            if (backspaces > 0) {
+                // 退格还没数完就来了别的字节：这段擦除到此为止（行尾留下的是重画的那截），后面不再跟踪。
+                finishErase(columns)
+                continue
+            }
+            if (byte == SPACE) runSpaces++ else runSpaces = 0
+        }
+        return restore
+    }
+
+    /**
+     * 这一段读完之后还有没数完的退格（先重画再擦、而这一段正好断在退格中间）：等输出静下来再收尾。
+     * 纯擦除在最后一个退格处就收尾了，不会走到这里。
+     */
+    val awaitingQuiet: Boolean
+        get() = tracking && backspaces > 0
+
+    /** 输出静下来之后调用：把没数完的退格收尾。返回需要补画的字节（通常没有，只是把行跟踪记成重画的那截）。 */
+    fun settle(columns: Int): ByteArray? = if (awaitingQuiet) finishErase(columns) else null
+
+    /**
+     * 补画真的写进模拟器之后调用：屏幕上那一行现在是 [restored] 这些字节，行跟踪要跟上。
+     *
+     * 不跟的话，下一次擦除时「擦除前那一行」记的是上一段擦除序列本身（一百多个空格加退格），
+     * 会被判成「放不进当前列数」而不再补画。
+     */
+    fun onRestored(restored: ByteArray) {
+        line = restored.copyOf()
+        lineLength = restored.size
+        lineOverflow = restored.size > MAX_LINE_BYTES
+        tracking = false
+        runSpaces = 0
+        eraseSpaces = 0
+        eraseContentEnd = 0
+        backspaces = 0
+    }
+
+    /** 退格数够了（或被打断）：算出光标停在哪、那一行现在是什么。纯擦除返回要补画的字节。 */
+    private fun finishErase(columns: Int): ByteArray? {
+        val prefixLength = eraseContentEnd - backspaces
+        val width = eraseSpaces
+        tracking = false
+        runSpaces = 0
+        eraseSpaces = 0
+        eraseContentEnd = 0
+        backspaces = 0
+        if (prefixLength > 0) {
+            // 先重画再擦：留在屏幕上的是重画的那截（光标停在它末尾）。
+            lineLength = prefixLength
+            lineOverflow = prefixLength > MAX_LINE_BYTES
+            return null
+        }
+        return if (width >= MIN_ERASE_WIDTH && canRestore(columns, width)) previousLine else null
+    }
+
+    private fun canRestore(columns: Int, eraseWidth: Int): Boolean =
+        previousLine.isNotEmpty() && !previousOverflow && previousLine.size <= columns && eraseWidth <= columns
+
+    private fun append(byte: Int) {
+        if (lineOverflow) return
+        if (lineLength == line.size) {
+            line = line.copyOf(if (line.isEmpty()) INITIAL_CAPACITY else line.size * 2)
+        }
+        line[lineLength++] = byte.toByte()
+        if (lineLength > MAX_LINE_BYTES) lineOverflow = true
+    }
+
+    companion object {
+        /** 擦除之后静默这么久才算「擦完在等输入」（毫秒）。 */
+        const val CONFIRM_MS = 40
+
+        /** 擦除至少这么宽（空格数）：编辑时回显的「退格 空格 退格」只有一个空格，不算。 */
+        private const val MIN_ERASE_WIDTH = 2
+        private const val CR = '\r'.code
+        private const val LF = '\n'.code
+        private const val SPACE = ' '.code
+        private const val BACKSPACE = 0x08
+        private const val MAX_LINE_BYTES = 4096
+        private const val INITIAL_CAPACITY = 64
+        private val EMPTY = ByteArray(0)
+    }
+}

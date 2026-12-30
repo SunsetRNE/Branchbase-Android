@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    繁體中文 (zh-Hant) —— 機器翻譯初稿，需母語者校對。
+    源語言：簡體中文（values/）；佔位符與源語言同序號同類型，條目集合與源語言一致。
+-->
+<resources>
+    <string name="terminal_title">終端</string>
+    <string name="terminal_close">關閉</string>
+    <string name="terminal_exited">已結束（結束代碼 %1$d）</string>
+    <string name="terminal_signaled">已被訊號 %1$d 終止</string>
+    <string name="terminal_start_failed">啟動失敗：%1$s</string>
+    <string name="terminal_selection_copy">複製</string>
+    <string name="terminal_selection_select_all">全選</string>
+    <string name="terminal_selection_paste">貼上</string>
+    <string name="terminal_selection_share">分享</string>
+    <string name="terminal_selection_mode_character">模式：字元</string>
+    <string name="terminal_selection_mode_word">模式：單字</string>
+    <string name="terminal_selection_mode_line">模式：行</string>
+    <string name="terminal_selection_more_options_description">更多選項</string>
+</resources>

@@ -2621,4 +2621,5 @@
     <string name="editor_symbol_bar_key_paired">زوجي</string>
     <string name="editor_symbol_bar_key_paired_hint">زوجي: بدون تحديد يُدرج زوجًا ويضع المؤشر بينهما؛ ومع تحديد يُحيط النص المحدد</string>
     <string name="editor_symbol_bar_reset_confirm">هل تريد إعادة شريط الرموز إلى صفحة «الافتراضي» المصنعية؟</string>
+    <string name="label_terminal">الطرفية</string>
 </resources>

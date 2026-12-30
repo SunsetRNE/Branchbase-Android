@@ -81,10 +81,12 @@ Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块
 | `:app` | `:core-json` | `optNonNullString` / 认码 / URL 编码的单一真源 |
 | `:app` | `:messages` | 消息页面与端口实现（网络 / 缓存 / 凭据 / 偏好由壳注入） |
 | `:app` | `:translate-onnx` | 仅 `onnx` flavor（`onnxImplementation`），标准版不带 |
+| `:app` | `:terminal` | 首页顶栏的终端入口（仅 Beta 类通道；正式版须 `-Pbranchbase.terminal=true`） |
 | `:translate` | `:ui-kit` | 侧边工作栏的翻译宿主段内容用底座容器 |
 | `:translate` | `:theme-api` | 主题令牌 |
 | `:translate-onnx` | `:translate` | 复用翻译模块的接口与约定 |
 | `:imageviewer` | `:ui-kit` | 顶栏用全 App 统一的浮层小卡 |
+| `:terminal` | `:ui-kit` | 顶栏用全 App 统一的浮层小卡与深色主题包装 |
 | `:ui-kit` | `:theme-api` | 底座用主题令牌 |
 | `:feature-browse` | `:core-json` | `optNonNullString` / 认码 / URL 编码 |
 | `:feature-browse` | `:theme-api` | 主题令牌 |

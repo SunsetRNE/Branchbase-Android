@@ -1,0 +1,302 @@
+package com.branchbase.terminal
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.connectbot.terminal.TerminalDimensions
+import org.connectbot.terminal.TerminalEmulator
+import org.connectbot.terminal.TerminalEmulatorFactory
+
+/**
+ * 一个终端会话：PTY 上的 shell + 模拟器 + 两条后台线程（读 / 写）。
+ *
+ * ## 线程模型
+ *
+ * - **读线程**：`poll(PTY 主端, 唤醒管道)` → 可读才 `read` → 喂给模拟器。读到 EOF（shell 退出）
+ *   后 `waitpid` 取退出码，最后由**它自己**关掉主端 fd；
+ * - **写线程**：键盘 / 粘贴的字节排队写进 PTY（粘贴一大段时主线程不能被写阻塞）；
+ * - **主线程**：模拟器的回调（按键、尺寸变化、OSC 52 剪贴板）都挂在主 Looper 上。
+ *
+ * ## 三条收尾纪律（错了会串会话）
+ *
+ * 1. **关页不能靠「关 fd」**：另一个线程 `close(fd)` 唤不醒阻塞在 `read(fd)` 上的线程。
+ *    所以 [finish] 杀进程组后往唤醒管道写一个字节，读线程从 `poll` 醒来自己收尾
+ *    （见 `core/src/pty/mod.rs` 的 `poll_readable`）。
+ * 2. **主端 fd 只由读线程关**，写与改尺寸都在 [masterLock] 里先看 [masterOpen]：
+ *    否则排队中的按键可能在 fd 号被新会话复用后写进**别人的**终端。
+ * 3. **回收之后不再按 pid 发信号**：子进程被 `waitpid` 回收后 pid 号可能被复用，
+ *    [finish] 只在 [reaped] 为假时杀进程组。
+ */
+class TerminalSession private constructor(
+    val emulator: TerminalEmulator,
+    private val masterFd: Int,
+    private val pid: Int,
+    private val wakeReadFd: Int,
+    private val wakeWriteFd: Int,
+    private val appContext: Context,
+) {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val writer = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "terminal-writer").apply { isDaemon = true }
+    }
+
+    /** 读写主端 fd 与关闭它互斥：写可能阻塞，所以只在收尾（进程组已被杀）时才会与关闭撞上。 */
+    private val masterLock = Any()
+    private var masterOpen = true
+
+    @Volatile
+    private var finished = false
+
+    @Volatile
+    private var reaped = false
+
+    /** 读线程已经开始收尾（shell 自己退出的那条路）：`finish()` 不用再叫醒它。 */
+    @Volatile
+    private var readerDone = false
+
+    /** 模拟器当前的列数（主线程写、读线程读）：补画提示符时判断那一行放不放得下。 */
+    @Volatile
+    private var columns = INITIAL_COLS
+
+    /**
+     * 「刚改过列数」的窗口截止时刻（`System.nanoTime()`）：只有在这个窗口里读到的输出才去认
+     * shell 的擦除序列（见 [PromptEraseRestorer]）。
+     */
+    @Volatile
+    private var eraseWindowUntil = Long.MIN_VALUE
+
+    private val _exitCode = MutableStateFlow<Int?>(null)
+
+    /** shell 已结束时是退出码（被信号杀死为负的信号号），还在跑时是 `null`。 */
+    val exitCode: StateFlow<Int?> = _exitCode.asStateFlow()
+
+    init {
+        Thread(::readLoop, "terminal-reader").apply { isDaemon = true }.start()
+    }
+
+    /** 结束会话：杀掉 shell 所在的进程组，再叫醒读线程收尾。任意线程可调，重复调用无副作用。 */
+    fun finish() {
+        if (finished) return
+        finished = true
+        if (!reaped) {
+            PtyNative.nativeKill(pid, SIGKILL)
+        }
+        writer.shutdownNow()
+        // 唤醒管道的写端只由这里关。读线程已经在收尾时不用再叫（读端已关，写了只会 EPIPE）。
+        if (!readerDone) {
+            val n = PtyNative.nativeWrite(wakeWriteFd, WAKE_BYTES, 0, WAKE_BYTES.size)
+            // 写不进去只剩一种情况：读线程刚把读端关掉（正常退出后用户才离开页面），它已在退出路上。
+            if (n < 0) Log.d(TAG, "唤醒管道写不进去：errno=${-n}（读线程已在收尾）")
+        }
+        runCatching { PtyNative.nativeClose(wakeWriteFd) }
+            .onFailure { Log.w(TAG, "关闭唤醒管道写端失败", it) }
+    }
+
+    private fun write(bytes: ByteArray) {
+        if (finished || bytes.isEmpty()) return
+        // 模拟器给的数组可能复用，排队前先拷贝一份。
+        val data = bytes.copyOf()
+        try {
+            writer.execute {
+                var offset = 0
+                while (offset < data.size && !finished) {
+                    val n = synchronized(masterLock) {
+                        if (masterOpen) {
+                            PtyNative.nativeWrite(masterFd, data, offset, data.size - offset)
+                        } else {
+                            -1
+                        }
+                    }
+                    if (n <= 0) break
+                    offset += n
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // finish() 刚把写线程关掉、排队中的按键才到：会话已结束，没有地方可写，直接丢弃。
+        }
+    }
+
+    private fun resize(dimensions: TerminalDimensions) {
+        // termlib 0.1.0 的 TerminalDimensions 只有行与列（没有像素宽高），单元格像素按 0 传。
+        synchronized(masterLock) {
+            if (masterOpen) {
+                PtyNative.nativeSetWindowSize(masterFd, dimensions.rows, dimensions.columns, 0, 0)
+            }
+        }
+    }
+
+    /**
+     * 界面量好了尺寸（模拟器的 `onResize`，主线程）：把尺寸告诉 PTY。
+     *
+     * 列数变了就开一段补画窗口 —— shell 收到 SIGWINCH 后会把提示符那一行擦掉而不重画
+     * （见 [PromptEraseRestorer]）；只变行数时 shell 什么都不做，不用开。
+     */
+    private fun onResize(dimensions: TerminalDimensions) {
+        val columnsChanged = dimensions.columns != columns
+        columns = dimensions.columns
+        if (columnsChanged) {
+            eraseWindowUntil = System.nanoTime() + ERASE_WINDOW_NANOS
+        }
+        resize(dimensions)
+    }
+
+    private fun copyToClipboard(text: String) {
+        val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
+    }
+
+    private fun readLoop() {
+        val buffer = ByteArray(READ_BUFFER_BYTES)
+        val restorer = PromptEraseRestorer()
+        // -1 = 一直等；有待确认的补画时改成只等 CONFIRM_MS 毫秒。
+        var timeout = -1
+        var pendingRestore: ByteArray? = null
+        try {
+            while (!finished) {
+                val ready = PtyNative.nativePoll(masterFd, wakeReadFd, timeout)
+                if (ready == WAKE) break
+                if (ready == TIMEOUT) {
+                    // 确认窗口内没有新输出：shell 擦完在等输入，把那一行补画回屏幕（只给模拟器，不回写 PTY）。
+                    // 「先重画再擦」正好断在退格中间时也在这里收尾（只更新行跟踪，不补画）。
+                    pendingRestore = pendingRestore ?: restorer.settle(columns)
+                    pendingRestore?.let { restored ->
+                        emulator.writeInput(restored, 0, restored.size)
+                        // 屏幕上那一行现在是补画的字节：行跟踪要跟上，否则下一次旋转后补不回来（真机录屏）。
+                        restorer.onRestored(restored)
+                        Log.d(TAG, "补画被 shell 擦掉的一行 ${restored.size} 字节")
+                    }
+                    pendingRestore = null
+                    timeout = -1
+                    continue
+                }
+                if (ready != READABLE) {
+                    if (ready < 0) Log.w(TAG, "poll 出错：errno=${-ready}")
+                    break
+                }
+                val n = PtyNative.nativeRead(masterFd, buffer, 0, buffer.size)
+                if (n <= 0) break
+                emulator.writeInput(buffer, 0, n)
+                // 确认窗口里又来了输出：上一段擦除作废（restorer 只在再次认出完整序列时才返回）。
+                pendingRestore = restorer.feed(buffer, n, columns, match = System.nanoTime() < eraseWindowUntil)
+                timeout = if (pendingRestore != null || restorer.awaitingQuiet) PromptEraseRestorer.CONFIRM_MS else -1
+            }
+            // 无论怎么出循环都回收子进程（不回收会留僵尸）；shell 自己退出时，缓冲里的输出
+            // 这时已经全部读完并上屏，退出码也在这里取。
+            val code = PtyNative.nativeWaitFor(pid)
+            reaped = true
+            if (!finished) {
+                mainHandler.post { _exitCode.value = code }
+            }
+        } catch (e: Throwable) {
+            // 原生层抛异常（fd 已被别处关掉等）：会话就此结束并留一条日志，不能让线程带着异常崩掉进程。
+            Log.e(TAG, "读线程异常结束", e)
+        } finally {
+            synchronized(masterLock) {
+                masterOpen = false
+                runCatching { PtyNative.nativeClose(masterFd) }
+                    .onFailure { Log.w(TAG, "关闭 PTY 主端失败", it) }
+            }
+            readerDone = true
+            runCatching { PtyNative.nativeClose(wakeReadFd) }
+                .onFailure { Log.w(TAG, "关闭唤醒管道读端失败", it) }
+        }
+    }
+
+    companion object {
+        private const val TAG = "Terminal"
+        private const val READ_BUFFER_BYTES = 8 * 1024
+        private const val SIGKILL = 9
+        private const val READABLE = 1
+        private const val WAKE = 2
+        private const val TIMEOUT = 0
+
+        /** 改完列数后这么久内读到的输出才去认擦除序列（shell 回 SIGWINCH 只要几毫秒）。 */
+        private const val ERASE_WINDOW_NANOS = 500L * 1_000_000
+        private val WAKE_BYTES = byteArrayOf(1)
+
+        private const val SHELL = "/system/bin/sh"
+        private const val INITIAL_ROWS = 24
+        private const val INITIAL_COLS = 80
+
+        /**
+         * 在应用私有目录起一个交互式 shell。**必须在主线程调用**（模拟器的回调挂在主 Looper 上）。
+         *
+         * 失败（开不了 `/dev/ptmx`、exec 不了 shell）会抛异常，唤醒管道已收掉。
+         */
+        fun start(context: Context): TerminalSession {
+            val app = context.applicationContext
+            val home = File(app.filesDir, "home").apply { mkdirs() }
+            val tmp = File(app.cacheDir, "tmp").apply { mkdirs() }
+
+            var session: TerminalSession? = null
+            val emulator = TerminalEmulatorFactory.create(
+                looper = Looper.getMainLooper(),
+                initialRows = INITIAL_ROWS,
+                initialCols = INITIAL_COLS,
+                onKeyboardInput = { bytes -> session?.write(bytes) },
+                onResize = { dimensions -> session?.onResize(dimensions) },
+                onClipboardCopy = { text -> session?.copyToClipboard(text) },
+            )
+
+            // 唤醒管道也由原生层建（`pipe2` + `O_CLOEXEC`）：公开 SDK 里拿不到 `FileDescriptor` 的原始 fd 号，
+            // 而读线程的 `poll` 要用。`wake[0]` = 读端、`wake[1]` = 写端；写端只由 `finish()` 关。
+            val wake = IntArray(2)
+            PtyNative.nativeCreateWakePipe(wake)
+            val pidOut = IntArray(1)
+            val masterFd = try {
+                PtyNative.nativeCreateSubprocess(
+                    cmd = SHELL,
+                    cwd = home.path,
+                    args = arrayOf("sh"),
+                    envVars = environment(home, tmp).toTypedArray(),
+                    pidOut = pidOut,
+                    rows = INITIAL_ROWS,
+                    cols = INITIAL_COLS,
+                    cellWidth = 0,
+                    cellHeight = 0,
+                )
+            } catch (e: Throwable) {
+                runCatching { PtyNative.nativeClose(wake[0]) }
+                    .onFailure { Log.w(TAG, "启动失败后关闭唤醒管道读端失败", it) }
+                runCatching { PtyNative.nativeClose(wake[1]) }
+                    .onFailure { Log.w(TAG, "启动失败后关闭唤醒管道写端失败", it) }
+                throw e
+            }
+            return TerminalSession(emulator, masterFd, pidOut[0], wake[0], wake[1], app)
+                .also {
+                    session = it
+                    Log.d(TAG, "会话启动 pid=${pidOut[0]} masterFd=$masterFd")
+                }
+        }
+
+        /**
+         * 子进程的环境变量 —— **只有**这几条（不继承 App 进程的）。
+         *
+         * `TERM` 必须给：Android 的 `/system/etc/mkshrc` 在它缺失时会补成 `vt102`。
+         * `ANDROID_*` 给系统工具（`app_process` 之类）认路用。
+         */
+        private fun environment(home: File, tmp: File): List<String> = listOf(
+            "HOME=${home.path}",
+            "PWD=${home.path}",
+            "PATH=/system/bin:/system/xbin",
+            "TERM=xterm-256color",
+            "COLORTERM=truecolor",
+            "LANG=en_US.UTF-8",
+            "TMPDIR=${tmp.path}",
+            "ANDROID_ROOT=/system",
+            "ANDROID_DATA=/data",
+            "ANDROID_STORAGE=/storage",
+            "EXTERNAL_STORAGE=/storage/emulated/0",
+        )
+    }
+}

@@ -16,7 +16,13 @@ lifecycleRuntimeKtx = "2.6.1"
 # 只在 1.9.x 上验证过：1.10+ 会把 lifecycle/core 一起抬上去，与本工程 2.6.1 的 lifecycle 差两代，
 # 不是这一刀要付的代价。升级前先确认 activity-compose 的 POM 依赖仍在可接受范围内。
 activityCompose = "1.9.3"
-composeBom = "2026.01.01"
+composeBom = "2026.05.01"
+# 终端模拟器（:terminal 唯一的三方依赖）：ConnectBot 的 termlib，libvterm 内核，Apache-2.0。
+# 停在 0.1.0 是因为它的 POM 里 import 的正是本工程的 Compose BOM（2026.05.01 = 1.11.2，Kotlin 2.3.21）；
+# 0.2.1 起 POM 里 import 的是 2026.09.00 的 BOM（Compose 1.12.1），Gradle 取高版本会把本工程抬到 1.12.1 ——
+# 它要 AGP ≥ 9.1.0 + compileSdk 37（本工程 9.0.0 / 36），实测 `checkStandardDebugUnitTestAarMetadata` 直接失败。
+# 0.6.0 要 Kotlin 2.5.0 + Compose 1.13.1，而 KSP 还没有 Kotlin 2.4/2.5 的版本（Room 得从 KSP 换 KAPT），另排一批。
+termlib = "0.1.0"
 coil = "2.7.0"
 room = "2.8.4"
 ksp = "2.3.10"
@@ -74,6 +80,8 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # ONNX Runtime：只被 :translate-onnx 引用 —— 换库或删除时只动那一个模块（MIT，登记在 THIRD-PARTY-NOTICES.md）
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyantBackdrop" }
+# 终端模拟器：只被 :terminal 引用（Apache-2.0，登记在 THIRD-PARTY-NOTICES.md §2.3）
+termlib = { group = "org.connectbot", name = "termlib", version.ref = "termlib" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        本批不申请任何权限：会话随页面结束而结束，没有常驻服务。
+        「切后台继续跑 / 多会话」那批再按需申请前台服务（specialUse）与通知权限。
+    -->
+
+    <application>
+        <!--
+            终端页：全屏盖在首页之上。exported=false，只给本应用按类名启动。
+            configChanges 自己吃掉旋转与键盘变化：页面不重建，会话（shell）不跟着重启，
+            尺寸变化由模拟器回调通知 PTY。
+        -->
+        <activity
+            android:name=".TerminalActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+    </application>
+</manifest>

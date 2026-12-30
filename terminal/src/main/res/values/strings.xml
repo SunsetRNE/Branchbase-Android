@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    :terminal 的**独占**字符串（终端页）。
+
+    模块不依赖 `:app`（壳按类名启动本页），所以文案只能自己带：`values` = 简体中文，与 `:app` 的默认语言一致；
+    其余语言与 `:app` 的语言目录一一对应（库模块不跑 `generateLocaleConfig`，加语言时两边要一起加）。
+    译文为机器翻译初稿，需母语者校对。
+-->
+<resources>
+    <string name="terminal_title">终端</string>
+    <string name="terminal_close">关闭</string>
+    <string name="terminal_exited">已退出（退出码 %1$d）</string>
+    <string name="terminal_signaled">已被信号 %1$d 终止</string>
+    <string name="terminal_start_failed">启动失败：%1$s</string>
+    <!-- 下面八条是**故意**与 termlib（org.connectbot:termlib）同名的覆盖：它的选区浮钮与菜单文案只有英文，
+         依赖模块里的同名资源在合并时优先于库。改这八条的名字或删掉，终端页会退回英文。 -->
+    <string name="terminal_selection_copy">复制</string>
+    <string name="terminal_selection_select_all">全选</string>
+    <string name="terminal_selection_paste">粘贴</string>
+    <string name="terminal_selection_share">分享</string>
+    <string name="terminal_selection_mode_character">模式：字符</string>
+    <string name="terminal_selection_mode_word">模式：单词</string>
+    <string name="terminal_selection_mode_line">模式：行</string>
+    <string name="terminal_selection_more_options_description">更多选项</string>
+</resources>

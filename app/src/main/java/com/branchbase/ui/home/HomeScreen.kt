@@ -1,5 +1,7 @@
 package com.branchbase.ui.home
 
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -77,12 +79,14 @@ import com.branchbase.core.AccountStore
 import com.branchbase.core.RustBridge
 import com.branchbase.core.optNonNullString
 import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.BuildConfig
 import com.branchbase.uikit.FloatCardShape
 import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageResumeEffect
@@ -667,6 +671,18 @@ private fun HomeScaffold(
             HomeCompactSearchCard(progress = searchProgress, onClick = onSearchClick)
         },
         actions = {
+            // 终端命令行模拟（实验性）：只有 Beta 类通道的包带（`TERMINAL_ENABLED` 与 `:terminal` 依赖同进同出），
+            // 正式版不画这枚图标 —— 能力缺席不留痕。
+            if (BuildConfig.TERMINAL_ENABLED) {
+                val context = LocalContext.current
+                Icon(
+                    BranchbaseIcons.Filled.Terminal,
+                    contentDescription = stringResource(R.string.label_terminal),
+                    tint = Primer.IconSecondary,
+                    modifier = Modifier.size(24.dp).iconTap { openTerminal(context) },
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             // 头像（32dp 圆）—— 统一组件：本地缓存优先 + 按尺寸取图 + 首字母占位
             Avatar(
                 url = avatarUrl,
@@ -679,6 +695,20 @@ private fun HomeScaffold(
         },
         content = content,
     )
+}
+
+/**
+ * 打开终端页（`:terminal` 模块的 `TerminalActivity`），全屏盖在首页之上。
+ *
+ * 按**类名**启动：壳在编译期不依赖 `:terminal`，所以正式版不带这个模块时这段代码照样编得过；
+ * 真缺了只会抛 `ActivityNotFoundException`（入口本身由 `TERMINAL_ENABLED` 挡住，正常不会出现），记一条日志。
+ */
+private fun openTerminal(context: Context) {
+    runCatching {
+        context.startActivity(Intent().setClassName(context, "com.branchbase.terminal.TerminalActivity"))
+    }.onFailure {
+        Logger.warn(LogCategory.UI_RENDER, "终端", "终端页启动失败：${it.javaClass.simpleName} ${it.message}")
+    }
 }
 
 /**

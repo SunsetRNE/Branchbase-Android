@@ -22,6 +22,15 @@ if (versionPropsFile.exists()) {
 val engineeringVersion = versionProps.getProperty("versionName") ?: "1.0.0"
 val engineeringVersionCode = (versionProps.getProperty("versionCode") ?: "1").toIntOrNull() ?: 1
 
+// 终端命令行模拟（实验性）：Beta 类通道（debug / dev / trial / perfBeta）默认带 `:terminal`；
+// 正式版要带须显式传 `-Pbranchbase.terminal=true`。与文件末尾 dependencies 块里的依赖声明一起看：
+// 开关为真才有 `releaseImplementation(project(":terminal"))`，`TERMINAL_ENABLED` 也只在这时为真，
+// 入口图标与模块永远同进同出。
+val terminalInRelease = providers.gradleProperty("branchbase.terminal").orNull.toBoolean()
+
+// 带 `:terminal` 的通道（Beta 类四个）；正式版只在 `terminalInRelease` 为真时带上。
+val terminalBuildTypes = listOf("debug", "dev", "trial", "perfBeta")
+
 // 构建时间（年月日-时分，固定 Asia/Shanghai 时区，避免本地与 CI 时区差异）
 // 优先读取 tools/build/assemble.sh 注入的环境变量，保证跨阶段版本参数一致
 fun buildTimestamp(): String =
@@ -191,6 +200,8 @@ android {
             // Beta 版：标准版本号尾部附加 "-Beta"
             versionNameSuffix = "-Beta"
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "true")
+            // 终端命令行模拟：Beta 带（dev / trial 经 initWith 继承）
+            buildConfigField("boolean", "TERMINAL_ENABLED", "true")
         }
         release {
             if (releaseKeystoreFile != null) {
@@ -210,6 +221,8 @@ android {
                 "proguard-rules.pro"
             )
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "false")
+            // 终端命令行模拟：正式版默认不带（见文件顶部的 terminalInRelease）
+            buildConfigField("boolean", "TERMINAL_ENABLED", terminalInRelease.toString())
         }
         /**
          * 性能测试版：**release 的性能特征 + beta 的签名**。
@@ -278,6 +291,9 @@ android {
             isShrinkResources = true
             // 性能测试版属于 Beta 通道：慢帧日志默认开启（见 buildTypes 顶部的说明）
             buildConfigField("boolean", "FRAME_WATCH_DEFAULT", "true")
+            // ⚠️ 同上：initWith(release) 会把 release 的 TERMINAL_ENABLED（默认 false）带过来，
+            // 性能包属于 Beta 类通道，这里覆盖回 true（依赖声明在文件末尾）
+            buildConfigField("boolean", "TERMINAL_ENABLED", "true")
             // 独立包名：性能包与 Beta 包并排安装，才能在同一台机器上做「改前 / 改后」对比
             applicationIdSuffix = ".perf"
             manifestPlaceholders["channelLabel"] = " perf"
@@ -359,6 +375,13 @@ androidComponents {
             val base = android.defaultConfig.applicationId
             val btSuffix = android.buildTypes.getByName(bt).applicationIdSuffix ?: ""
             variant.applicationId.set("$base.$edition$btSuffix")
+        }
+        // 带 `:terminal` 的变体：termlib 的 AAR 自带四个 ABI 的 `libjni_cb_term.so`，本工程只出 arm64-v8a
+        // （`apkAbi`），其余三个 ABI（x86 / x86_64 / armeabi-v7a，共约 8.6 MB）按变体排掉。
+        // 库模块的 `ndk.abiFilters` 管不到 AAR 依赖里的 jni（实测无效），所以在壳里排。
+        // 只动带 `:terminal` 的通道：正式版的打包与本批之前逐字相同。
+        if (variant.buildType in terminalBuildTypes || (variant.buildType == "release" && terminalInRelease)) {
+            variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
         }
         variant.outputs.forEach { output ->
             // 渠道段：各个变体要在 dist/ 里能分辨 —— release 不带后缀，其余带自己的渠道名
@@ -522,6 +545,12 @@ dependencies {
     // 消息能力的逻辑层常驻模块（M2 骨架：规格 §2 的六个注入端口 + MessageSources 空实现）：
     // :app 只提供端口实现（网络 / 写操作 / 缓存 / 会话 / 偏好 / 环境），见 messages/MessageShell.kt。
     implementation(project(":messages"))
+
+    // 终端命令行模拟（实验性）：只有 Beta 类通道带；正式版要带须显式传 `-Pbranchbase.terminal=true`
+    // （开关与 `TERMINAL_ENABLED` 的定义在文件顶部）。壳不 import 它的任何类型 —— 按类名启动
+    // `com.branchbase.terminal.TerminalActivity`，入口图标只在 `TERMINAL_ENABLED` 为真时画。
+    terminalBuildTypes.forEach { "${it}Implementation"(project(":terminal")) }
+    if (terminalInRelease) "releaseImplementation"(project(":terminal"))
 
     // 端侧翻译引擎（ONNX Runtime + opus-mt）：**只进 `onnx` flavor**（规格 §3.1 第 2 条），
     // 标准版不带这个模块，也不带它的任何入口；壳不 import 它的类型，由 `app/src/onnx/` 源集注册后端。

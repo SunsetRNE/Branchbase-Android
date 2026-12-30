@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Français (fr) —— brouillon de traduction automatique, à faire relire par un locuteur natif.
+    Langue source : chinois simplifié (values/) ; les espaces réservés gardent le même numéro et le même type, et l'ensemble des entrées correspond à la source.
+-->
+<resources>
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_close">Fermer</string>
+    <string name="terminal_exited">Terminé (code %1$d)</string>
+    <string name="terminal_signaled">Terminé par le signal %1$d</string>
+    <string name="terminal_start_failed">Échec du démarrage : %1$s</string>
+    <string name="terminal_selection_copy">Copier</string>
+    <string name="terminal_selection_select_all">Tout sélectionner</string>
+    <string name="terminal_selection_paste">Coller</string>
+    <string name="terminal_selection_share">Partager</string>
+    <string name="terminal_selection_mode_character">Mode : caractère</string>
+    <string name="terminal_selection_mode_word">Mode : mot</string>
+    <string name="terminal_selection_mode_line">Mode : ligne</string>
+    <string name="terminal_selection_more_options_description">Plus d\'options</string>
+</resources>

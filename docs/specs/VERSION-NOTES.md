@@ -208,6 +208,46 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      `检出阶段_读取消标记` 原样通过（1.9.8 仍是「文件不写、返回成功」）。
    - 未做：真机验收（要装带新内核的包）；libgit2 2.0 另排。
 
+② **终端命令行模拟地基：`:terminal` 模块 + Rust PTY + 首页入口（实验性，只有 Beta 类包带）**（2026-12-31，versionCode 846，用户裁决「独立页面」「注册在主页 Top 页栏，点击则全屏覆盖」「暂时只有 Beta 类包持有，正式包需要改编译链参数才能带有」「图标用常见的命令行组合图标」「后续相应能力会收进开发者模式」「剩余决策按推荐走」）：
+   `versionCode` 845 → 846。
+   为什么：用户要的是「系统终端命令行模拟」的整体可玩性，为后续各类行为与操作铺垫。真机探针（targetSdk 35）确认
+   PTY 与 `/system/bin/sh` 在应用 uid 下可用，而 `am` / `pm` / `cmd` / `settings` / `dumpsys` 等系统命令全部失效 ——
+   可玩性主要来自后面的「App 能力桥」与可选的特权模式，所以先把地基（会话生命周期 / 收尾纪律 / 扩展接缝）打厚。
+   改了什么：
+   - `core/src/pty/`（新增）：`/dev/ptmx` + fork + setsid + execve 的子进程。fork 与 exec 之间只做异步信号安全的系统调用，
+     先重置全部信号处置与屏蔽字（ART 进程里撞上 seccomp 会卡在崩溃转储里，探针实测）、关掉 3 以上的 fd；
+     `poll_readable` 同时等 PTY 主端与一根唤醒管道（另一个线程 `close` 唤不醒阻塞在 `read` 上的线程）。并进现有
+     `libbranchbase_core.so`，不新增第二个 `.so`，发布链路不动。
+   - `core/Cargo.toml`：加直接依赖 `libc`（`Cargo.lock` 只多一条依赖边，包总数 197 不变）。
+   - `:terminal`（新增模块）：`PtyNative`（9 个 JNI 导出）、`TerminalSession`（读 / 写两条线程 + 三条收尾纪律：
+     关页靠唤醒管道、主端 fd 只由读线程关、回收后不再按 pid 发信号）、`TerminalActivity`（全屏页，顶栏用统一的浮层小卡）；
+     模拟器与视图用 `org.connectbot:termlib:0.1.0`（Apache-2.0，libvterm 内核）。不申请任何权限。
+   - `app/build.gradle.kts`：`debug` / `dev` / `trial` / `perfBeta` 四个通道依赖 `:terminal` 且 `TERMINAL_ENABLED = true`；
+     正式版默认不带，传 `-Pbranchbase.terminal=true` 才带（入口图标与模块同进同出）。
+   - `HomeScreen.kt`：顶栏在头像左边加一枚命令行图标（24dp），只在 `TERMINAL_ENABLED` 时画；按类名启动
+     `TerminalActivity`，壳在编译期不依赖 `:terminal`。
+   - `gradle/libs.versions.toml`：Compose BOM 2026.01.01 → 2026.05.01（1.10.2 → 1.11.2）；
+     新增 `termlib = 0.1.0` —— 它的 POM 里 import 的正是这个 BOM；0.2.1 起 import 的是 2026.09.00 的 BOM（Compose 1.12.1，
+     要 AGP ≥ 9.1.0 + compileSdk 37），实测 AAR 元数据检查直接失败。升 Kotlin 2.5 要把 Room 从 KSP 换 KAPT（KSP 没有 2.4 / 2.5 版本），不在本批。
+   - 文案：壳加 `label_terminal`；模块自带 5 条，另用**同名资源**覆盖 termlib 选区界面的 8 条英文文案（复制 / 全选 / 粘贴 /
+     分享 / 三种选择模式 / 更多选项），10 个语言文件同步（i18n 门禁通过）。
+   - 真机首板发现并修掉的两处：
+     ① **首屏空白、光标在左上角**。根因不在模拟器：mksh 在列数变化（改窗口尺寸 → SIGWINCH）时把提示符那一行擦掉
+     （`\r` + 空格 + 同样多的退格）却不重画，要等下一次按键才重画；只变行数时什么都不做（键盘弹出只让行数 52 → 23，提示符一直在）。
+     新增 `PromptEraseRestorer`（纯 Kotlin）：读线程认出这段纯擦除序列后，把擦除前那一行再喂给模拟器一次（不回写 PTY）；
+     只在改过列数后的 500 ms 窗口里认、擦除后 40 ms 内无新输出才补、整行放得进当前列数才补。
+     用户录屏又抓到一处回归：竖屏 → 横屏 → 再转回竖屏后提示符消失。根因是转横屏时 mksh 发的是「先重画行尾再擦」，
+     行跟踪把那一整段当成了「擦除前那一行」，转回竖屏时纯擦除被判成「放不进当前列数」；现在这种序列只把行跟踪记成重画的那截。
+     已修并加回归用例（`PromptEraseRestorerTest` 18 条）。
+     ② **长按选区渲染异常**。选区手柄压在顶栏小卡上（终端上方留 24dp 解决）、浮钮是英文（同名资源覆盖解决）；
+     白色手柄与白色浮钮是 termlib 0.1.0 写死的样式，改配色要 fork 或等工具链升级 —— 待裁决。
+   - 文档：`docs/specs/terminal-design.md`（新增）；`modules-design.md` §0.3 加两条边；`docs/README.md` §五、
+     `THIRD-PARTY-NOTICES.md` §2.3（termlib + BOM 版本）、`agent-constraints.md` §四（棘轮扫 14 个模块）同步。
+   - 钉子：`cargo test --offline --lib pty` 5 条全过；新增 `PtyNativeSignatureTest`（4 条）、`PromptEraseRestorerTest`（18 条）；
+     `SilentCatchRatchetTest` 的扫描范围加 `terminal`；`ModuleDependencyPinTest` 随 §0.3 表。
+   - 验收：真机冒烟（versionCode 846，本机内核的 Beta 包）—— 首屏提示符可见、`echo hello` 回显与输出正常、`exit` 后顶栏显示
+     退出码且返回后 shell 被回收、长按选中文字、旋转前后内容完整。批次 2 起（前台服务 / 多会话 / 能力桥 / 随包工具 / 特权模式）未开工。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -6976,8 +7016,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：845 → 424）
+## 三、`versionCode` 流水（当前：846 → 424）
 
+- **846**：**终端命令行模拟地基（实验性，只有 Beta 类包带）** —— `core/src/pty/`（PTY + fork/execve 子进程 + 唤醒管道，并进现有 `libbranchbase_core.so`）、新增 `:terminal` 模块（`PtyNative` / `TerminalSession` / `TerminalActivity`，模拟器用 `org.connectbot:termlib:0.1.0`）、Compose BOM 2026.01.01 → 2026.05.01、四个 Beta 类通道带模块且 `TERMINAL_ENABLED = true`（正式版须 `-Pbranchbase.terminal=true`）、首页顶栏命令行图标入口按类名启动；不申请任何权限。**只 +1**：不动 `versionName`。见 §二 2.3.7 ②。
 - **844**：**消息页：移除标题旁的蓝色未读徽标** —— `NotifScaffold` 不再给 `PageHeaderScaffold` 传 `titleAccessory`，标题旁那枚 18dp / 11sp 的蓝色徽标不再绘制；未读数的计算与上报不动，底栏铃铛角标、右上角「已读」与「筛选」图标的角标不变；`NotificationHeaderWiringTest` 里钉「标题徽标必须存在」的那条改成钉「标题旁不许再挂徽标」。**只 +1**：不动 `versionName`。见 §二 2.3.6 ③。
 - **845**：**内核：libgit2 1.7.2 → 1.9.8，还掉 2026 年的五个 CVE** —— `git2` 0.18 → 0.21、删掉直接依赖 `libgit2-sys`（超时改用 `git2::opts` 封装，手写选项号随之删除）、一批字符串访问器按 0.21 的新签名逐处对齐；浅边界 size bug 上游已修（把引擎的绕行关掉集成测试仍全绿）；local transport 1.9 起拒 `depth > 0`，两条 `fetch_deepen` 单测挪进 `core/tests/git_shallow_repair.rs`；证书「验不通就放行」的缺口未变。`versionName` 2.3.6 → **2.3.7**（用户给的测试版本）。见 §二 2.3.7 ①。
 - **843**：**任务页：条数与清理动作收进顶栏汉堡浮窗，新增「清除未完成」** —— 顶栏右端的「N 条记录」换成汉堡入口卡 `TaskMenuEntry`，浮窗 `TaskMenuPanel` 里是条数 + 清理已完成 / 清除未完成 / 全部清除；列表页的底部操作条撤掉（`BottomBtn` 详情页还在用）；二次确认从 `clearAllMode` 布尔二选一改成 `TaskClearMode` 三选一；`TaskDao.clearUnfinished` / `TaskStore.clearUnfinished` 只删 `status = 'RUNNING'` 的记录（保留已结束）。**只 +1**：不动 `versionName`。见 §二 2.3.6 ②。

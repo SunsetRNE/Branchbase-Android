@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    العربية (ar) —— مسودة ترجمة آلية، تحتاج إلى مراجعة من متحدث أصلي.
+    اللغة المصدر: الصينية المبسطة (values/)؛ العناصر النائبة تحمل الرقم والنوع نفسيهما، ومجموعة الإدخالات مطابقة للمصدر.
+-->
+<resources>
+    <string name="terminal_title">الطرفية</string>
+    <string name="terminal_close">إغلاق</string>
+    <string name="terminal_exited">انتهت (رمز الخروج %1$d)</string>
+    <string name="terminal_signaled">أُنهيت بالإشارة %1$d</string>
+    <string name="terminal_start_failed">فشل التشغيل: %1$s</string>
+    <string name="terminal_selection_copy">نسخ</string>
+    <string name="terminal_selection_select_all">تحديد الكل</string>
+    <string name="terminal_selection_paste">لصق</string>
+    <string name="terminal_selection_share">مشاركة</string>
+    <string name="terminal_selection_mode_character">الوضع: حرف</string>
+    <string name="terminal_selection_mode_word">الوضع: كلمة</string>
+    <string name="terminal_selection_mode_line">الوضع: سطر</string>
+    <string name="terminal_selection_more_options_description">خيارات أخرى</string>
+</resources>

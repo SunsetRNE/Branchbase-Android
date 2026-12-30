@@ -11,6 +11,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # JNI 桥接
 jni = "0.21"
+# 伪终端与子进程（终端页）：fork / setsid / ioctl / execve / waitpid 等系统调用
+libc = "0.2"
 
 # 序列化
 serde = { version = "1", features = ["derive"] }

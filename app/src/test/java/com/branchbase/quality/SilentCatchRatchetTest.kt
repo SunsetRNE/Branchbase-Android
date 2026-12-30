@@ -37,7 +37,7 @@ class SilentCatchRatchetTest {
 
         val MODULES = listOf(
             "app", "core-json", "downloader", "editor", "feature-browse", "fonts", "imageviewer",
-            "joblogs", "messages", "theme-api", "translate", "translate-onnx", "ui-kit",
+            "joblogs", "messages", "terminal", "theme-api", "translate", "translate-onnx", "ui-kit",
         )
         val BASELINE = File("src/test/resources/silent-catch-baseline.tsv")
         val DOC = File("../docs/specs/agent-constraints.md")

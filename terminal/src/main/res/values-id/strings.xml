@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Bahasa Indonesia (id) —— draf terjemahan mesin, perlu ditinjau oleh Penutur asli.
+    Bahasa sumber: Mandarin sederhana (values/); placeholder memakai nomor dan tipe yang sama, dan himpunan entri sama dengan sumber.
+-->
+<resources>
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_close">Tutup</string>
+    <string name="terminal_exited">Keluar (kode %1$d)</string>
+    <string name="terminal_signaled">Dihentikan oleh sinyal %1$d</string>
+    <string name="terminal_start_failed">Gagal memulai: %1$s</string>
+    <string name="terminal_selection_copy">Salin</string>
+    <string name="terminal_selection_select_all">Pilih semua</string>
+    <string name="terminal_selection_paste">Tempel</string>
+    <string name="terminal_selection_share">Bagikan</string>
+    <string name="terminal_selection_mode_character">Mode: Karakter</string>
+    <string name="terminal_selection_mode_word">Mode: Kata</string>
+    <string name="terminal_selection_mode_line">Mode: Baris</string>
+    <string name="terminal_selection_more_options_description">Opsi lainnya</string>
+</resources>

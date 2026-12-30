@@ -2481,4 +2481,5 @@
     <string name="editor_symbol_bar_key_paired">ペア</string>
     <string name="editor_symbol_bar_key_paired_hint">ペア：選択なしなら一対を挿入してカーソルをその間に置きます。選択ありなら選択部分を囲みます</string>
     <string name="editor_symbol_bar_reset_confirm">シンボルバーを出厂の「デフォルト」ページに戻しますか？</string>
+    <string name="label_terminal">ターミナル</string>
 </resources>
