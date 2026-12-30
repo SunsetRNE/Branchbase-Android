@@ -137,6 +137,10 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE account = :account AND status != 'RUNNING'")
     suspend fun clearFinished(account: String)
 
+    /** 清除当前账号运行中的记录（保留已结束）。 */
+    @Query("DELETE FROM tasks WHERE account = :account AND status = 'RUNNING'")
+    suspend fun clearUnfinished(account: String)
+
     /** 清除当前账号全部任务（含运行中）。 */
     @Query("DELETE FROM tasks WHERE account = :account")
     suspend fun clearAll(account: String)

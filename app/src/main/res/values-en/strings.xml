@@ -1428,6 +1428,7 @@
     <string name="action_clear_records">Clear</string>
     <string name="note_records_local_only">Task records are stored locally only and cannot be recovered once deleted.</string>
     <string name="action_clear_all_task_records">Clear all task records</string>
+    <string name="action_clear_unfinished_records">Clear unfinished records</string>
     <string name="label_details">Details</string>
     <plurals name="label_record_count">
         <item quantity="one">%1$s record</item>
@@ -1435,6 +1436,7 @@
     </plurals>
     <string name="state_no_task_records">No task records yet</string>
     <string name="action_clear_completed">Clear completed</string>
+    <string name="action_clear_unfinished">Clear unfinished</string>
     <string name="note_task_records_hint">Cloning repositories, committing files, creating PRs and similar actions leave a record here</string>
     <string name="label_storage_local">Room · tasks.db (local only)</string>
     <string name="toast_cleared_records">Cleared %1$s records</string>
@@ -1442,6 +1444,7 @@
     <string name="confirm_clear_all_body">This clears all %1$s finished records and %2$s running records (running tasks are interrupted and recorded).</string>
     <string name="label_started_at">Started %1$s</string>
     <string name="confirm_clear_finished_body">This clears %1$s finished records and keeps %2$s running tasks.</string>
+    <string name="confirm_clear_unfinished_body">This clears %1$s running records and keeps %2$s finished records (only the records are deleted; background tasks are not stopped).</string>
     <string name="label_task_details">Task details</string>
     <string name="action_delete_record">Delete record</string>
     <string name="label_service">Service: %1$s</string>

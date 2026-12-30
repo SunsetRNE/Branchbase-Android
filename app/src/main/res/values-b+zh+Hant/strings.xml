@@ -1387,12 +1387,14 @@
     <string name="action_clear_records">清理</string>
     <string name="note_records_local_only">任務記錄僅存本機，刪除後無法復原。</string>
     <string name="action_clear_all_task_records">清除全部任務記錄</string>
+    <string name="action_clear_unfinished_records">清除未完成記錄</string>
     <string name="label_details">詳細資料</string>
     <plurals name="label_record_count">
         <item quantity="other">%1$s 筆記錄</item>
     </plurals>
     <string name="state_no_task_records">暫無任務記錄</string>
     <string name="action_clear_completed">清理已完成</string>
+    <string name="action_clear_unfinished">清除未完成</string>
     <string name="note_task_records_hint">拉取儲存庫、提交檔案、建立 PR 等操作會在這裡留下記錄</string>
     <string name="label_storage_local">Room · tasks.db（僅本機）</string>
     <string name="toast_cleared_records">已清理 %1$s 筆記錄</string>
@@ -1400,6 +1402,7 @@
     <string name="confirm_clear_all_body">將清除全部 %1$s 筆已結束記錄與 %2$s 個執行中記錄（執行中的任務會被中斷並記錄）。</string>
     <string name="label_started_at">開始 %1$s</string>
     <string name="confirm_clear_finished_body">將清理 %1$s 筆已結束記錄，保留 %2$s 個執行中任務。</string>
+    <string name="confirm_clear_unfinished_body">將清除 %1$s 個執行中記錄，保留 %2$s 筆已結束記錄（只刪記錄，背景任務不會停止）。</string>
     <string name="label_task_details">任務詳情</string>
     <string name="action_delete_record">刪除記錄</string>
     <string name="label_service">服務：%1$s</string>

@@ -118,6 +118,20 @@ object TaskStore {
         }.getOrDefault(0)
     }
 
+    /**
+     * 清除当前账号运行中的记录（保留已结束）。返回清理条数。
+     *
+     * 只删记录：后台任务本身不受影响，任务结束时 [finish] 更新的是已不存在的行（no-op），记录不会回来。
+     */
+    suspend fun clearUnfinished(context: Context): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            val acc = account(context)
+            val before = dao(context).count(acc)
+            dao(context).clearUnfinished(acc)
+            before - dao(context).count(acc)
+        }.getOrDefault(0)
+    }
+
     /** 清除当前账号全部任务（含运行中）。返回清理条数。 */
     suspend fun clearAll(context: Context): Int = withContext(Dispatchers.IO) {
         runCatching {

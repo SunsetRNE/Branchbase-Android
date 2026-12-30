@@ -1,7 +1,10 @@
 package com.branchbase.ui.task
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,23 +52,36 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.R
+import com.branchbase.uikit.DrawerOptionRow
+import com.branchbase.uikit.FloatCardRowHeight
+import com.branchbase.uikit.FloatCardShape
+import com.branchbase.uikit.FloatingCardButton
 import com.branchbase.uikit.PageHeaderScaffold
 import com.branchbase.uikit.TintChip
 import com.branchbase.uikit.cardSurface
 import com.branchbase.uikit.icons.BranchbaseIcons
+import com.branchbase.uikit.theme.CardShadowLevel
+import com.branchbase.uikit.theme.bubbleEnter
+import com.branchbase.uikit.theme.bubbleExit
+import com.branchbase.uikit.theme.cardShadow
 import com.branchbase.ui.navigation.BranchbaseLazyColumn
 import com.branchbase.ui.navigation.PageLevel
 import com.branchbase.ui.navigation.PageSwitcher
@@ -80,7 +98,7 @@ import kotlinx.coroutines.launch
  * 任务中心：本地持久化任务记录。
  *
  * - 筛选（全部/运行中/已完成/失败）
- * - 单条删除、清理已完成、全部清除（二次确认，运行中任务保留于"清理已完成"）
+ * - 单条删除；顶栏汉堡入口的浮窗里是 清理已完成 / 清除未完成 / 全部清除（三项都要二次确认）
  * - 运行中任务每 2 秒刷新（短时更新），不确定进度显示滑动条
  * - 点击任务进入详情（类型/状态/起止/耗时/日志）
  */
@@ -91,8 +109,8 @@ fun TaskScreen(onBack: () -> Unit) {
     var tasks by remember { mutableStateOf<List<TaskRecord>>(emptyList()) }
     var filter by remember { mutableStateOf(TaskFilter.ALL) }
     var detail by remember { mutableStateOf<TaskRecord?>(null) }
-    var showClearDialog by remember { mutableStateOf(false) }
-    var clearAllMode by remember { mutableStateOf(false) }
+    /** 正在确认的清理方式（null = 确认弹窗没开）。 */
+    var clearMode by remember { mutableStateOf<TaskClearMode?>(null) }
     var confirmed by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -190,18 +208,18 @@ fun TaskScreen(onBack: () -> Unit) {
                         .statusBarsPadding()
                         .navigationBarsPadding(),
                 ) {
-                    // 头部：统一顶栏（返回小卡 + 标题小卡），右侧条数原样钉在右缘
+                    // 头部：统一顶栏（返回小卡 + 标题小卡），右侧是记录操作入口（汉堡卡 + 浮窗）
                     PageHeaderScaffold(
                         title = stringResource(R.string.nav_tasks),
                         onBack = onBack,
                         backLabel = stringResource(R.string.action_back),
                         actions = {
-                            Text(pluralStringResource(R.plurals.label_record_count, tasks.size, tasks.size), fontSize = 12.sp, color = Primer.TextTertiary)
+                            TaskMenuEntry(total = tasks.size, onPick = { mode -> clearMode = mode; confirmed = false })
                         },
                     ) { pv ->
                         Column(Modifier.fillMaxSize()) {
                             // 筛选标签栏与反馈文字并入列表首位（2026-12-17 裁决）：跟着列表一起从顶栏底下穿过去；
-                            // 底部操作条保持固定，列表从它上沿开始
+                            // 清理动作收进顶栏的汉堡浮窗（843），底部不再有固定的操作条，列表铺到页面底
                             if (shown.isEmpty()) {
                                 // 空态没有列表可滚：标签栏留在顶栏下面，筛空了才切得回去
                                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = pv.calculateTopPadding())) {
@@ -245,38 +263,24 @@ fun TaskScreen(onBack: () -> Unit) {
                                     }
                                 }
                             }
-
-                            // 底部操作条
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                BottomBtn(stringResource(R.string.action_clear_completed), Primer.TextSecondary, Modifier.weight(1f)) {
-                                    clearAllMode = false
-                                    confirmed = false
-                                    showClearDialog = true
-                                }
-                                BottomBtn(stringResource(R.string.action_clear_all), Primer.Red500, Modifier.weight(1f)) {
-                                    clearAllMode = true
-                                    confirmed = false
-                                    showClearDialog = true
-                                }
-                            }
                         }
                     }
                 }
 
-                if (showClearDialog) {
+                clearMode?.let { mode ->
                     val finished = tasks.count { it.status != TaskStatus.RUNNING }
                     val running = tasks.count { it.status == TaskStatus.RUNNING }
                     AlertDialog(
-                        onDismissRequest = { showClearDialog = false },
-                        title = { Text(if (clearAllMode) stringResource(R.string.action_clear_all_task_records) else stringResource(R.string.action_clear_finished_records)) },
+                        onDismissRequest = { clearMode = null },
+                        title = { Text(stringResource(mode.titleRes)) },
                         text = {
                             Column {
                                 Text(
-                                    if (clearAllMode) stringResource(R.string.confirm_clear_all_body, finished, running)
-                                    else stringResource(R.string.confirm_clear_finished_body, finished, running),
+                                    when (mode) {
+                                        TaskClearMode.FINISHED -> stringResource(R.string.confirm_clear_finished_body, finished, running)
+                                        TaskClearMode.UNFINISHED -> stringResource(R.string.confirm_clear_unfinished_body, running, finished)
+                                        TaskClearMode.ALL -> stringResource(R.string.confirm_clear_all_body, finished, running)
+                                    },
                                     fontSize = 13.sp,
                                     color = Primer.TextSecondary,
                                 )
@@ -305,15 +309,19 @@ fun TaskScreen(onBack: () -> Unit) {
                                 enabled = confirmed,
                                 onClick = {
                                     scope.launch {
-                                        val n = if (clearAllMode) TaskStore.clearAll(context) else TaskStore.clearFinished(context)
-                                        showClearDialog = false
+                                        val n = when (mode) {
+                                            TaskClearMode.FINISHED -> TaskStore.clearFinished(context)
+                                            TaskClearMode.UNFINISHED -> TaskStore.clearUnfinished(context)
+                                            TaskClearMode.ALL -> TaskStore.clearAll(context)
+                                        }
+                                        clearMode = null
                                         reload()
                                         feedback = context.getString(R.string.toast_cleared_records, n)
                                     }
                                 },
                             ) { Text(stringResource(R.string.action_clear_records), color = if (confirmed) Primer.Red500 else Primer.TextTertiary) }
                         },
-                        dismissButton = { TextButton(onClick = { showClearDialog = false }) { Text(stringResource(R.string.action_cancel)) } },
+                        dismissButton = { TextButton(onClick = { clearMode = null }) { Text(stringResource(R.string.action_cancel)) } },
                     )
                 }
                     }
@@ -428,6 +436,155 @@ fun TaskScreen(onBack: () -> Unit) {
                             )
                         }
             }
+        }
+    }
+}
+
+/** 浮窗里的三种清理方式（都要过二次确认）。 */
+private enum class TaskClearMode(@StringRes val titleRes: Int) {
+    /** 已结束：成功 / 失败 / 取消，保留运行中。 */
+    FINISHED(R.string.action_clear_finished_records),
+
+    /** 未完成：只删运行中的记录，保留已结束。 */
+    UNFINISHED(R.string.action_clear_unfinished_records),
+
+    /** 全部：连运行中的记录一起删。 */
+    ALL(R.string.action_clear_all_task_records),
+}
+
+/** 浮窗宽度：一行条数 + 三行短标签；按俄语 / 法语那几行的长度取 230dp。 */
+private val TaskMenuPanelWidth = 230.dp
+
+/** 浮层卡圆角（与 issue 筛选、发布页数量卡、语言筛选浮窗同档）。 */
+private val TaskMenuPanelShape = RoundedCornerShape(16.dp)
+
+/** 浮窗外圈留给阴影的边距（窗口比内容大一圈，阴影不被裁）。 */
+private val TaskMenuShadowRoom = 8.dp
+
+/** 入口卡（32dp）+ 与浮窗之间 4dp 的缝：浮窗顶边落在入口的下沿。 */
+private val TaskMenuAnchorHeight = 36.dp
+
+/**
+ * 任务页顶栏右端的**记录操作入口**：汉堡卡 + 浮窗（2026-12-30 用户裁决）。
+ *
+ * 原来这里是「N 条记录」四个字，页面底部另有一条固定的操作条（清理已完成 / 全部清除）。
+ * 裁决：条数与两项清理都收进浮窗，再加一项「清除未完成」（只删运行中的记录），底部操作条撤掉。
+ *
+ * 入口卡与返回小卡同形（[FloatCardRowHeight] 32dp / [FloatCardShape] 9dp / Subtle 阴影 / 18dp 图标）；
+ * 浮窗与 issue 页筛选、发布页数量卡、「仓库」Tab 语言筛选同一套 `Popup`：
+ * 贴入口下沿、右对齐、缩放原点取右上角，收起动画播完才卸载。
+ */
+@Composable
+private fun TaskMenuEntry(total: Int, onPick: (TaskClearMode) -> Unit) {
+    // 不落盘：进程重建后浮窗不该自己弹出来
+    var open by remember { mutableStateOf(false) }
+    // 显隐走 MutableTransitionState（与 issue / 发布页 / 语言筛选浮窗同一套）：收起动画播完才卸载，
+    // 卸载后不留一个透明窗口吃点击。
+    val popupState = remember { MutableTransitionState(false) }
+    val density = LocalDensity.current
+    Box {
+        FloatingCardButton(
+            onClick = { open = true; popupState.targetState = true },
+            modifier = Modifier.size(FloatCardRowHeight),
+            shape = FloatCardShape,
+            level = CardShadowLevel.Subtle,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Icon(
+                BranchbaseIcons.Filled.Menu,
+                contentDescription = stringResource(R.string.action_more),
+                tint = if (open) Primer.Blue500 else Primer.IconPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (popupState.currentState || popupState.targetState) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                // 横向 +8dp：浮窗外圈留给阴影的那一圈垫在入口与窗口之间，抵消掉之后卡面右缘正好与入口右缘对齐
+                offset = IntOffset(
+                    with(density) { TaskMenuShadowRoom.roundToPx() },
+                    with(density) { TaskMenuAnchorHeight.roundToPx() },
+                ),
+                onDismissRequest = { open = false; popupState.targetState = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                // 外层 Column：给 AnimatedVisibility 一个明确的 ColumnScope 接收者
+                Column {
+                    AnimatedVisibility(
+                        visibleState = popupState,
+                        enter = bubbleEnter(TransformOrigin(1f, 0f)),
+                        exit = bubbleExit(TransformOrigin(1f, 0f)),
+                    ) {
+                        TaskMenuPanel(
+                            total = total,
+                            // 先落动作（开确认弹窗）再收起
+                            onPick = { mode -> onPick(mode); open = false; popupState.targetState = false },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 浮窗内容：一行条数（纯信息、不可点）+ 三行清理动作。
+ *
+ * 行用共用的 [DrawerOptionRow]（与发布页数量卡浮窗同一套行卡）；图标牌的颜色跟着任务卡的状态语言走 ——
+ * 已完成 = 绿勾、运行中 = 主色播放、全部清除 = 红色垃圾桶。
+ */
+@Composable
+private fun TaskMenuPanel(total: Int, onPick: (TaskClearMode) -> Unit) {
+    Column(Modifier.padding(TaskMenuShadowRoom).width(TaskMenuPanelWidth)) {
+        Column(
+            Modifier
+                .cardShadow(CardShadowLevel.Float, TaskMenuPanelShape)
+                .background(Primer.BackgroundPrimary, TaskMenuPanelShape)
+                .border(1.dp, Primer.Border, TaskMenuPanelShape)
+                .padding(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    BranchbaseIcons.Filled.Checklist,
+                    contentDescription = null,
+                    tint = Primer.TextTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    pluralStringResource(R.plurals.label_record_count, total, total),
+                    fontSize = 12.sp,
+                    color = Primer.TextSecondary,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            DrawerOptionRow(
+                label = stringResource(R.string.action_clear_completed),
+                secondary = null,
+                count = null,
+                selected = false,
+                onClick = { onPick(TaskClearMode.FINISHED) },
+                leading = { TintChip(BranchbaseIcons.Filled.DoneAll, role = TintRole.SUCCESS, size = 22.dp, corner = 7.dp, iconSize = 13.dp) },
+            )
+            DrawerOptionRow(
+                label = stringResource(R.string.action_clear_unfinished),
+                secondary = null,
+                count = null,
+                selected = false,
+                onClick = { onPick(TaskClearMode.UNFINISHED) },
+                leading = { TintChip(BranchbaseIcons.Filled.PlayArrow, role = TintRole.ACCENT, size = 22.dp, corner = 7.dp, iconSize = 13.dp) },
+            )
+            DrawerOptionRow(
+                label = stringResource(R.string.action_clear_all),
+                secondary = null,
+                count = null,
+                selected = false,
+                onClick = { onPick(TaskClearMode.ALL) },
+                leading = { TintChip(BranchbaseIcons.Filled.Delete, role = TintRole.DANGER, size = 22.dp, corner = 7.dp, iconSize = 13.dp) },
+            )
         }
     }
 }

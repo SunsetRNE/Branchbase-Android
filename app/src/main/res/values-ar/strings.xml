@@ -1432,6 +1432,7 @@
     <string name="action_clear_records">تنظيف</string>
     <string name="note_records_local_only">تُحفظ تسجيلات المهام محليًا فقط، ولا يمكن استعادتها بعد الحذف.</string>
     <string name="action_clear_all_task_records">مسح كل تسجيلات المهام</string>
+    <string name="action_clear_unfinished_records">مسح التسجيلات غير المكتملة</string>
     <string name="label_details">التفاصيل</string>
     <plurals name="label_record_count">
         <item quantity="zero">%1$s تسجيلات</item>
@@ -1443,6 +1444,7 @@
     </plurals>
     <string name="state_no_task_records">لا توجد تسجيلات مهام بعد</string>
     <string name="action_clear_completed">تنظيف المكتمل</string>
+    <string name="action_clear_unfinished">مسح غير المكتمل</string>
     <string name="note_task_records_hint">تترك هنا العمليات مثل استنساخ المستودعات وإيداع الملفات وإنشاء PR تسجيلًا</string>
     <string name="label_storage_local">Room · tasks.db (محليًا فقط)</string>
     <string name="toast_cleared_records">تم تنظيف %1$s تسجيلات</string>
@@ -1450,6 +1452,7 @@
     <string name="confirm_clear_all_body">سيتم مسح كل التسجيلات المنتهية وعددها %1$s والتسجيلات قيد التشغيل وعددها %2$s (تُقاطَع المهام الجارية وتُسجَّل).</string>
     <string name="label_started_at">بدأ %1$s</string>
     <string name="confirm_clear_finished_body">سيتم تنظيف %1$s تسجيلات منتهية والإبقاء على %2$s مهام قيد التشغيل.</string>
+    <string name="confirm_clear_unfinished_body">سيتم مسح %1$s تسجيلات قيد التشغيل والإبقاء على %2$s تسجيلات منتهية (يُمسح السجل فقط، ولا تتوقف المهام في الخلفية).</string>
     <string name="label_task_details">تفاصيل المهمة</string>
     <string name="action_delete_record">حذف التسجيلة</string>
     <string name="label_service">الخدمة: %1$s</string>

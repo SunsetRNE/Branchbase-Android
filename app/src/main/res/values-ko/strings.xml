@@ -1387,12 +1387,14 @@
     <string name="action_clear_records">정리</string>
     <string name="note_records_local_only">작업 기록은 로컬에만 저장되며 삭제하면 복구할 수 없습니다.</string>
     <string name="action_clear_all_task_records">모든 작업 기록 지우기</string>
+    <string name="action_clear_unfinished_records">미완료 기록 지우기</string>
     <string name="label_details">세부 정보</string>
     <plurals name="label_record_count">
         <item quantity="other">기록 %1$s건</item>
     </plurals>
     <string name="state_no_task_records">작업 기록이 없습니다</string>
     <string name="action_clear_completed">완료 항목 정리</string>
+    <string name="action_clear_unfinished">미완료 항목 지우기</string>
     <string name="note_task_records_hint">저장소 클론, 파일 커밋, PR 생성 등의 작업이 여기에 기록됩니다</string>
     <string name="label_storage_local">Room · tasks.db(로컬 전용)</string>
     <string name="toast_cleared_records">기록 %1$s건을 정리했습니다</string>
@@ -1400,6 +1402,7 @@
     <string name="confirm_clear_all_body">종료된 기록 %1$s건과 실행 중 기록 %2$s개를 모두 지웁니다(실행 중 작업은 중단되어 기록됩니다).</string>
     <string name="label_started_at">시작 %1$s</string>
     <string name="confirm_clear_finished_body">종료된 기록 %1$s건을 정리하고 실행 중 작업 %2$s개는 유지합니다.</string>
+    <string name="confirm_clear_unfinished_body">실행 중 기록 %1$s개를 지우고 종료된 기록 %2$s건은 유지합니다(기록만 삭제되며 백그라운드 작업은 중단되지 않습니다).</string>
     <string name="label_task_details">작업 세부 정보</string>
     <string name="action_delete_record">기록 삭제</string>
     <string name="label_service">서비스: %1$s</string>

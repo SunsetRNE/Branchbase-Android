@@ -1387,12 +1387,14 @@
     <string name="action_clear_records">整理</string>
     <string name="note_records_local_only">タスク記録はローカルにのみ保存され、削除すると復元できません。</string>
     <string name="action_clear_all_task_records">すべてのタスク記録を消去</string>
+    <string name="action_clear_unfinished_records">未完了の記録を消去</string>
     <string name="label_details">詳細</string>
     <plurals name="label_record_count">
         <item quantity="other">%1$s 件の記録</item>
     </plurals>
     <string name="state_no_task_records">タスク記録はまだありません</string>
     <string name="action_clear_completed">完了分を整理</string>
+    <string name="action_clear_unfinished">未完了分を消去</string>
     <string name="note_task_records_hint">リポジトリのクローン、ファイルのコミット、PR の作成などの操作がここに記録されます</string>
     <string name="label_storage_local">Room · tasks.db（ローカルのみ）</string>
     <string name="toast_cleared_records">%1$s 件の記録を整理しました</string>
@@ -1400,6 +1402,7 @@
     <string name="confirm_clear_all_body">終了済みの記録 %1$s 件すべてと実行中の記録 %2$s 件を消去します（実行中のタスクは中断され、記録されます）。</string>
     <string name="label_started_at">開始 %1$s</string>
     <string name="confirm_clear_finished_body">終了済みの記録 %1$s 件を整理し、実行中のタスク %2$s 件は保持します。</string>
+    <string name="confirm_clear_unfinished_body">実行中の記録 %1$s 件を消去し、終了済みの記録 %2$s 件は保持します（記録のみ削除され、バックグラウンドのタスクは停止しません）。</string>
     <string name="label_task_details">タスクの詳細</string>
     <string name="action_delete_record">記録を削除</string>
     <string name="label_service">サービス：%1$s</string>

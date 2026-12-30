@@ -159,6 +159,22 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      状态跟着实例走的话每次切换都直接落位（真机首板「绘制可行，但没有动效」）。
    - 计数变化或首次量出时直接落位，不做动画。
 
+② **任务页：条数与清理动作收进顶栏汉堡浮窗，新增「清除未完成」**（2026-12-30，versionCode 843，用户裁决「清除未完成指只删运行中的记录」「其他的按你的理解处理」）：
+   `versionCode` 842 → 843。
+   为什么：顶栏右端原来只写着「N 条记录」，两个清理按钮另占一条固定在页面底部的操作条；用户要把条数与清理动作收进一处，
+   并补上一项「只删运行中记录」的清理。
+   改了什么：
+   - `TaskScreen.kt`：顶栏 `actions` 里的条数文字换成汉堡入口卡 `TaskMenuEntry`（32dp / 9dp / Subtle 阴影 / 18dp 的 `Menu` 图标）；
+     浮窗 `TaskMenuPanel` = 一行条数（纯信息、不可点）+ 三行清理（清理已完成 / 清除未完成 / 全部清除），行用共用的 `DrawerOptionRow`，
+     图标牌沿用任务卡的状态语言（已完成 = 绿勾、运行中 = 主色播放、全部清除 = 红色垃圾桶）；列表页的底部操作条撤掉，列表铺到页面底
+     （`BottomBtn` 详情页的「返回 / 删除记录」还在用，留着）。
+     浮窗与 issue 页筛选、发布页数量卡、语言筛选同一套 `Popup`（贴入口下沿、右对齐、缩放原点取右上角）。
+   - 二次确认从 `clearAllMode` 布尔二选一改成 `TaskClearMode` 三选一，三项都要勾「我确认清理这些记录」才能点「清理」；
+     「清除未完成」的说明写明「只删记录，后台任务不会停止」。
+   - `TaskDatabase.kt` / `TaskStore.kt`：新增 `clearUnfinished`（`DELETE FROM tasks WHERE account = :account AND status = 'RUNNING'`，保留已结束的记录）。
+   - 文案：新增 `action_clear_unfinished` / `action_clear_unfinished_records` / `confirm_clear_unfinished_body`，10 个语言文件同步。
+   - 钉子：新增 `TaskMenuWiringTest`（3 条，源码级）。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -6927,8 +6943,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：842 → 424）
+## 三、`versionCode` 流水（当前：843 → 424）
 
+- **843**：**任务页：条数与清理动作收进顶栏汉堡浮窗，新增「清除未完成」** —— 顶栏右端的「N 条记录」换成汉堡入口卡 `TaskMenuEntry`，浮窗 `TaskMenuPanel` 里是条数 + 清理已完成 / 清除未完成 / 全部清除；列表页的底部操作条撤掉（`BottomBtn` 详情页还在用）；二次确认从 `clearAllMode` 布尔二选一改成 `TaskClearMode` 三选一；`TaskDao.clearUnfinished` / `TaskStore.clearUnfinished` 只删 `status = 'RUNNING'` 的记录（保留已结束）。**只 +1**：不动 `versionName`。见 §二 2.3.6 ②。
 - **842**：**任务页：筛选改文件夹式标签栏** —— `TaskFilterChips` 原地换成 `TaskFolderTabs`：选中项与内容区同色连成一体（顶部圆角、两侧直、底部不封口），左右两块背景各只磨圆内侧那个下角；文字钉在原地，切换只动两块背景的宽度（向右切右块 240ms、左块 420ms，向左切互换）；动效状态 `FolderTabsState` 放在列表态 / 空态两个分支之上，切分支不再丢状态。`versionName` 2.3.5 → **2.3.6**（用户给的测试版本）。见 §二 2.3.6 ①。
 - **841**：**编辑器：整屏页盖住编辑器时收掉选中的工具条与手柄** —— 决策页与预览盖住编辑器的那一刻结束选区的浮动工具条、把选区收成光标、交出焦点；不改正文。**只 +1**：不动 `versionName`。见 §二 2.3.5 117。
 - **840**：**编辑器：换行档里溢出的表格能左右滑了** —— 偏移变了就作废文字绘制缓存（框架按块缓存文字的绘制指令，单叫 `invalidate()` 不重画）。**只 +1**：不动 `versionName`。见 §二 2.3.5 116。

@@ -1414,6 +1414,7 @@
     <string name="action_clear_records">Очистить</string>
     <string name="note_records_local_only">Записи задач хранятся только локально, после удаления восстановить их нельзя.</string>
     <string name="action_clear_all_task_records">Очистить все записи задач</string>
+    <string name="action_clear_unfinished_records">Очистить незавершённые записи</string>
     <string name="label_details">Детали</string>
     <plurals name="label_record_count">
         <item quantity="one">%1$s запись</item>
@@ -1423,6 +1424,7 @@
     </plurals>
     <string name="state_no_task_records">Записей задач пока нет</string>
     <string name="action_clear_completed">Очистить завершённые</string>
+    <string name="action_clear_unfinished">Очистить незавершённые</string>
     <string name="note_task_records_hint">Клонирование репозиториев, коммит файлов, создание PR и другие операции оставляют здесь запись</string>
     <string name="label_storage_local">Room · tasks.db (только локально)</string>
     <string name="toast_cleared_records">Очищено записей: %1$s</string>
@@ -1430,6 +1432,7 @@
     <string name="confirm_clear_all_body">Будут очищены все завершённые записи (%1$s) и записи выполняющихся задач (%2$s) (выполняющиеся задачи будут прерваны и записаны).</string>
     <string name="label_started_at">Начато %1$s</string>
     <string name="confirm_clear_finished_body">Будут очищены завершённые записи (%1$s), выполняющиеся задачи (%2$s) сохранятся.</string>
+    <string name="confirm_clear_unfinished_body">Будут очищены записи выполняющихся задач (%1$s), завершённые записи (%2$s) сохранятся (удаляются только записи, фоновые задачи не останавливаются).</string>
     <string name="label_task_details">Детали задачи</string>
     <string name="action_delete_record">Удалить запись</string>
     <string name="label_service">Сервис: %1$s</string>

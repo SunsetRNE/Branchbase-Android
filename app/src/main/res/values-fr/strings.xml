@@ -1405,6 +1405,7 @@
     <string name="action_clear_records">Effacer</string>
     <string name="note_records_local_only">Les enregistrements de tâches ne sont stockés que localement et ne peuvent pas être récupérés après suppression.</string>
     <string name="action_clear_all_task_records">Effacer tous les enregistrements de tâches</string>
+    <string name="action_clear_unfinished_records">Effacer les enregistrements non terminés</string>
     <string name="label_details">Détails</string>
     <plurals name="label_record_count">
         <item quantity="one">%1$s enregistrement</item>
@@ -1413,6 +1414,7 @@
     </plurals>
     <string name="state_no_task_records">Aucun enregistrement de tâche</string>
     <string name="action_clear_completed">Effacer les terminés</string>
+    <string name="action_clear_unfinished">Effacer les non terminés</string>
     <string name="note_task_records_hint">Cloner des dépôts, commiter des fichiers, créer des PR et les opérations similaires laissent une trace ici</string>
     <string name="label_storage_local">Room · tasks.db (local uniquement)</string>
     <string name="toast_cleared_records">%1$s enregistrements effacés</string>
@@ -1420,6 +1422,7 @@
     <string name="confirm_clear_all_body">Cela efface les %1$s enregistrements terminés et les %2$s enregistrements en cours (les tâches en cours sont interrompues et enregistrées).</string>
     <string name="label_started_at">Début %1$s</string>
     <string name="confirm_clear_finished_body">Cela efface %1$s enregistrements terminés et conserve %2$s tâches en cours.</string>
+    <string name="confirm_clear_unfinished_body">Cela efface %1$s enregistrements en cours et conserve %2$s enregistrements terminés (seuls les enregistrements sont effacés ; les tâches en arrière-plan ne sont pas arrêtées).</string>
     <string name="label_task_details">Détails de la tâche</string>
     <string name="action_delete_record">Supprimer l\'enregistrement</string>
     <string name="label_service">Service : %1$s</string>

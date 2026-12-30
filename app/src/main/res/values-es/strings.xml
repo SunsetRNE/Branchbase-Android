@@ -1405,6 +1405,7 @@
     <string name="action_clear_records">Limpiar</string>
     <string name="note_records_local_only">Los registros de tareas solo se guardan en local y no se pueden recuperar una vez eliminados.</string>
     <string name="action_clear_all_task_records">Borrar todos los registros de tareas</string>
+    <string name="action_clear_unfinished_records">Borrar los registros no completados</string>
     <string name="label_details">Detalles</string>
     <plurals name="label_record_count">
         <item quantity="one">%1$s registro</item>
@@ -1413,6 +1414,7 @@
     </plurals>
     <string name="state_no_task_records">Aún no hay registros de tareas</string>
     <string name="action_clear_completed">Limpiar los completados</string>
+    <string name="action_clear_unfinished">Borrar los no completados</string>
     <string name="note_task_records_hint">Clonar repositorios, confirmar archivos, crear PR y otras acciones dejan aquí un registro</string>
     <string name="label_storage_local">Room · tasks.db (solo local)</string>
     <string name="toast_cleared_records">Se han limpiado %1$s registros</string>
@@ -1420,6 +1422,7 @@
     <string name="confirm_clear_all_body">Se borrarán los %1$s registros finalizados y los %2$s registros en ejecución (las tareas en ejecución se interrumpen y quedan registradas).</string>
     <string name="label_started_at">Inicio %1$s</string>
     <string name="confirm_clear_finished_body">Se limpiarán %1$s registros finalizados y se mantendrán %2$s tareas en ejecución.</string>
+    <string name="confirm_clear_unfinished_body">Se borrarán %1$s registros en ejecución y se mantendrán %2$s registros finalizados (solo se borran los registros; las tareas en segundo plano no se detienen).</string>
     <string name="label_task_details">Detalles de la tarea</string>
     <string name="action_delete_record">Eliminar el registro</string>
     <string name="label_service">Servicio: %1$s</string>

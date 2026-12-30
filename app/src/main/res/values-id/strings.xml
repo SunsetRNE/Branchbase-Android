@@ -1387,12 +1387,14 @@
     <string name="action_clear_records">Bersihkan</string>
     <string name="note_records_local_only">Catatan tugas hanya disimpan secara lokal dan tidak dapat dipulihkan setelah dihapus.</string>
     <string name="action_clear_all_task_records">Hapus semua catatan tugas</string>
+    <string name="action_clear_unfinished_records">Hapus catatan yang belum selesai</string>
     <string name="label_details">Detail</string>
     <plurals name="label_record_count">
         <item quantity="other">%1$s catatan</item>
     </plurals>
     <string name="state_no_task_records">Belum ada catatan tugas</string>
     <string name="action_clear_completed">Bersihkan yang selesai</string>
+    <string name="action_clear_unfinished">Bersihkan yang belum selesai</string>
     <string name="note_task_records_hint">Meng-clone repositori, mengomit file, membuat PR, dan tindakan serupa meninggalkan catatan di sini</string>
     <string name="label_storage_local">Room · tasks.db (hanya lokal)</string>
     <string name="toast_cleared_records">%1$s catatan dibersihkan</string>
@@ -1400,6 +1402,7 @@
     <string name="confirm_clear_all_body">Semua %1$s catatan yang selesai dan %2$s catatan yang berjalan akan dihapus (tugas yang sedang berjalan akan dihentikan dan dicatat).</string>
     <string name="label_started_at">Mulai %1$s</string>
     <string name="confirm_clear_finished_body">%1$s catatan yang selesai akan dibersihkan, %2$s tugas yang berjalan dipertahankan.</string>
+    <string name="confirm_clear_unfinished_body">%1$s catatan yang berjalan akan dihapus, %2$s catatan yang selesai dipertahankan (hanya catatan yang dihapus; tugas latar belakang tidak dihentikan).</string>
     <string name="label_task_details">Detail tugas</string>
     <string name="action_delete_record">Hapus catatan</string>
     <string name="label_service">Layanan: %1$s</string>
