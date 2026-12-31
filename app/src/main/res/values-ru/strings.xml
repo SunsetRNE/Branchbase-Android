@@ -2566,4 +2566,7 @@
     <string name="editor_symbol_bar_key_paired_hint">Парная: без выделения вставляет пару и ставит курсор между ними; с выделением оборачивает выделенный текст</string>
     <string name="editor_symbol_bar_reset_confirm">Сбросить панель символов к заводской вкладке «По умолчанию»?</string>
     <string name="label_terminal">Терминал</string>
+    <string name="action_end_terminal_session">Завершить</string>
+    <string name="confirm_end_terminal_session_title">Завершить сессию терминала</string>
+    <string name="confirm_end_terminal_session_body">Выполняемые команды будут прерваны.</string>
 </resources>

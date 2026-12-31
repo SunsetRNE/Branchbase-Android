@@ -2643,4 +2643,7 @@
     <string name="editor_symbol_bar_key_paired_hint">Paired: with no selection, inserts a pair and puts the cursor between; with a selection, wraps the selected text</string>
     <string name="editor_symbol_bar_reset_confirm">Reset the symbol bar to the factory "Default" tab?</string>
     <string name="label_terminal">Terminal</string>
+    <string name="action_end_terminal_session">End</string>
+    <string name="confirm_end_terminal_session_title">End terminal session</string>
+    <string name="confirm_end_terminal_session_body">Running commands will be terminated.</string>
 </resources>

@@ -2,20 +2,38 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        本批不申请任何权限：会话随页面结束而结束，没有常驻服务。
-        「切后台继续跑 / 多会话」那批再按需申请前台服务（specialUse）与通知权限。
+        前台服务：页面关掉后终端会话继续跑。
+        API 34+ 必须同时声明「类型权限」与 service 的 android:foregroundServiceType，否则 startForeground 直接抛异常。
     -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 每条活着的会话一条常驻通知（API 33+ 是运行时权限：页面第一次打开时问一次，拒绝后前台服务照常跑）。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>
         <!--
             终端页：全屏盖在首页之上。exported=false，只给本应用按类名启动。
-            configChanges 自己吃掉旋转与键盘变化：页面不重建，会话（shell）不跟着重启，
-            尺寸变化由模拟器回调通知 PTY。
+            configChanges 自己吃掉旋转与键盘变化：页面不重建，尺寸变化由模拟器回调通知 PTY。
+            singleTop：页面已在栈顶时点通知回到它（onNewIntent 切会话），不再叠第二个实例。
         -->
         <activity
             android:name=".TerminalActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!--
+            会话的前台服务（specialUse：交互式 shell 会话，不是数据同步 / 媒体播放那几类）。
+            会话表里没有活着的会话时它会自己停掉。
+        -->
+        <service
+            android:name=".TerminalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the interactive shell sessions started by the user in the in-app terminal alive after the terminal page is closed." />
+        </service>
     </application>
 </manifest>

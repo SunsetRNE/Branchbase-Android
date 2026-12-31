@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">모드: 줄</string>
     <string name="terminal_selection_more_options_description">더 많은 옵션</string>
     <string name="terminal_key_row_handle">키 행 이동</string>
+
+    <string name="terminal_session_title">터미널 세션 %1$d</string>
+    <string name="terminal_sessions">세션</string>
+    <string name="terminal_session_new">새 세션</string>
+    <string name="terminal_session_end">종료</string>
+    <string name="terminal_session_remove">제거</string>
+    <string name="terminal_session_running">실행 중</string>
+    <string name="terminal_session_ended">종료됨</string>
+    <string name="terminal_session_ended_by_user">수동으로 종료됨</string>
+    <string name="terminal_session_ended_idle">유휴 상태로 %1$d분 후 자동 종료됨</string>
+    <string name="terminal_session_limit">동시에 실행할 수 있는 세션은 최대 %1$d개입니다</string>
+    <string name="terminal_session_empty">세션이 없습니다</string>
+    <string name="terminal_session_end_confirm_title">세션 종료</string>
+    <string name="terminal_session_end_confirm_body">실행 중인 명령이 종료됩니다.</string>
+    <string name="terminal_action_cancel">취소</string>
+    <string name="terminal_notification_channel">터미널 세션</string>
+    <string name="terminal_notification_running">실행 중</string>
+    <string name="terminal_notification_end">세션 종료</string>
+    <string name="terminal_notification_idle_ended">%1$d분 동안 입력과 출력이 없어 자동으로 종료되었습니다.</string>
+    <string name="terminal_notification_enable">알림 켜기</string>
+    <string name="terminal_notification_permission_title">알림 허용</string>
+    <string name="terminal_notification_permission_body">페이지를 닫아도 세션은 계속 실행됩니다. 알림에서 확인하고 종료할 수 있습니다.</string>
+    <string name="terminal_notification_permission_later">나중에</string>
+    <string name="terminal_notification_permission_allow">허용</string>
 </resources>

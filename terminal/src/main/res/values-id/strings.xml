@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">Mode: Baris</string>
     <string name="terminal_selection_more_options_description">Opsi lainnya</string>
     <string name="terminal_key_row_handle">Pindahkan baris tombol</string>
+
+    <string name="terminal_session_title">Sesi terminal %1$d</string>
+    <string name="terminal_sessions">Sesi</string>
+    <string name="terminal_session_new">Sesi baru</string>
+    <string name="terminal_session_end">Akhiri</string>
+    <string name="terminal_session_remove">Hapus</string>
+    <string name="terminal_session_running">Berjalan</string>
+    <string name="terminal_session_ended">Berakhir</string>
+    <string name="terminal_session_ended_by_user">Diakhiri secara manual</string>
+    <string name="terminal_session_ended_idle">Diakhiri otomatis setelah %1$d menit tanpa aktivitas</string>
+    <string name="terminal_session_limit">Maksimal %1$d sesi dapat berjalan sekaligus</string>
+    <string name="terminal_session_empty">Tidak ada sesi</string>
+    <string name="terminal_session_end_confirm_title">Akhiri sesi</string>
+    <string name="terminal_session_end_confirm_body">Perintah yang sedang berjalan akan dihentikan.</string>
+    <string name="terminal_action_cancel">Batal</string>
+    <string name="terminal_notification_channel">Sesi terminal</string>
+    <string name="terminal_notification_running">Berjalan</string>
+    <string name="terminal_notification_end">Akhiri sesi</string>
+    <string name="terminal_notification_idle_ended">Tidak ada input atau output selama %1$d menit. Diakhiri otomatis.</string>
+    <string name="terminal_notification_enable">Aktifkan notifikasi</string>
+    <string name="terminal_notification_permission_title">Izinkan notifikasi</string>
+    <string name="terminal_notification_permission_body">Sesi tetap berjalan setelah halaman ditutup. Anda dapat melihat dan mengakhirinya dari notifikasi.</string>
+    <string name="terminal_notification_permission_later">Nanti</string>
+    <string name="terminal_notification_permission_allow">Izinkan</string>
 </resources>

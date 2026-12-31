@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">モード：行</string>
     <string name="terminal_selection_more_options_description">その他のオプション</string>
     <string name="terminal_key_row_handle">キー行を移動</string>
+
+    <string name="terminal_session_title">ターミナルセッション %1$d</string>
+    <string name="terminal_sessions">セッション</string>
+    <string name="terminal_session_new">新しいセッション</string>
+    <string name="terminal_session_end">終了</string>
+    <string name="terminal_session_remove">削除</string>
+    <string name="terminal_session_running">実行中</string>
+    <string name="terminal_session_ended">終了済み</string>
+    <string name="terminal_session_ended_by_user">手動で終了しました</string>
+    <string name="terminal_session_ended_idle">アイドル状態が %1$d 分続いたため自動終了しました</string>
+    <string name="terminal_session_limit">同時に実行できるセッションは最大 %1$d 件です</string>
+    <string name="terminal_session_empty">セッションがありません</string>
+    <string name="terminal_session_end_confirm_title">セッションを終了</string>
+    <string name="terminal_session_end_confirm_body">実行中のコマンドは強制終了されます。</string>
+    <string name="terminal_action_cancel">キャンセル</string>
+    <string name="terminal_notification_channel">ターミナルセッション</string>
+    <string name="terminal_notification_running">実行中</string>
+    <string name="terminal_notification_end">セッションを終了</string>
+    <string name="terminal_notification_idle_ended">%1$d 分間入力も出力もなかったため、自動終了しました。</string>
+    <string name="terminal_notification_enable">通知を有効にする</string>
+    <string name="terminal_notification_permission_title">通知を許可</string>
+    <string name="terminal_notification_permission_body">ページを閉じてもセッションは実行を続けます。通知から確認・終了できます。</string>
+    <string name="terminal_notification_permission_later">後で</string>
+    <string name="terminal_notification_permission_allow">許可</string>
 </resources>

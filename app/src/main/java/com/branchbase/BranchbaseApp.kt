@@ -2,6 +2,7 @@ package com.branchbase
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.os.Bundle
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -37,6 +38,7 @@ import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.LogManager
 import com.branchbase.ui.log.Logger
 import com.branchbase.ui.settings.NotificationPrefsRuntime
+import com.branchbase.ui.task.TerminalContract
 import com.branchbase.ui.theme.AppNightMode
 import com.branchbase.ui.theme.AppThemeSettings
 import com.branchbase.ui.update.UpdateNotifications
@@ -76,6 +78,17 @@ class BranchbaseApp : Application(), ImageLoaderFactory {
         // 基线，而整份 907 行日志里 `[Reach]` 只出现过 1 次。init 幂等，`MainActivity` 那次是兜底。
         Logger.startupOnce("log-init", "启动 ▸ 日志初始化（建目录 / 清历史）")
         LogManager.init(this)
+
+        // 终端会话 ↔ 任务记录的接线（`app/src/terminal/java`，只有带 `:terminal` 的通道才有这个类）。
+        // 按**类名**装：不带终端的包里类不存在，装配静默跳过 —— 能力缺席不留痕；
+        // 类在却装不上（方法签名变了 / 被混淆）时记一条日志，否则终端会话会不进任务页。
+        runCatching {
+            Class.forName(TerminalContract.GLUE_CLASS).getMethod("install", Context::class.java).invoke(null, this)
+        }.onFailure { error ->
+            if (error !is ClassNotFoundException) {
+                Logger.warn(LogCategory.LOCAL_TASK, "启动", "终端接线安装失败：${error.javaClass.simpleName}")
+            }
+        }
 
         // 应用级夜间模式（API 31+）：把已存档位同步给系统，**下一次**冷启动的启动窗口才会
         // 按 App 档位解析。深色档 + 系统浅色时，旧行为是 system splash 与 App 交接帧一起白 ≈1.8 s

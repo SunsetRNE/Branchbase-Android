@@ -2687,4 +2687,7 @@
     <string name="editor_symbol_bar_key_paired_hint">成对：没选中时插入一对、光标落在中间；选中时把选中的那段包起来</string>
     <string name="editor_symbol_bar_reset_confirm">把符号栏还原成出厂的「默认」页？</string>
     <string name="label_terminal">终端</string>
+    <string name="action_end_terminal_session">结束</string>
+    <string name="confirm_end_terminal_session_title">结束终端会话</string>
+    <string name="confirm_end_terminal_session_body">正在运行的命令会被终止。</string>
 </resources>

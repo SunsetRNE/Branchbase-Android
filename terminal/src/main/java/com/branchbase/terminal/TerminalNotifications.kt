@@ -1,0 +1,139 @@
+package com.branchbase.terminal
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * 终端会话的通知：每条活着的会话一条常驻通知（点开回到终端、带「结束会话」），
+ * 空闲自动结束时再补一条说明。
+ *
+ * 前台服务的通知就是「第一条活着的会话」那条（见 [TerminalService]），所以这里只管造与发。
+ */
+internal object TerminalNotifications {
+
+    const val CHANNEL_ID = "terminal_sessions"
+
+    /** 还没有会话可显示时给前台服务垫的那条（会话刚起又立刻结束的那一瞬）。 */
+    const val PLACEHOLDER_ID = 6999
+
+    private const val SESSION_ID_BASE = 7000
+    private const val IDLE_NOTICE_ID_BASE = 7100
+    private const val KILL_REQUEST_OFFSET = 1_000_000
+
+    /** 会话通知的 id（会话编号从 1 起，进程内不重复）。 */
+    fun sessionNotificationId(sessionId: Long): Int = SESSION_ID_BASE + (sessionId % 1000).toInt()
+
+    fun sessionNotification(context: Context, session: TerminalSession): Notification {
+        ensureChannel(context)
+        return builder(context)
+            .setContentTitle(session.title)
+            .setContentText(context.getString(R.string.terminal_notification_running))
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            // 前台服务起来后立刻显示，不等系统那几秒的延迟。
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openIntent(context, session.id))
+            .addAction(0, context.getString(R.string.terminal_notification_end), killIntent(context, session.id))
+            .build()
+    }
+
+    fun placeholder(context: Context): Notification {
+        ensureChannel(context)
+        return builder(context)
+            .setContentTitle(context.getString(R.string.terminal_title))
+            .setContentText(context.getString(R.string.terminal_notification_running))
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    /** 发 / 更新一条会话通知。 */
+    @SuppressLint("MissingPermission") // canPost() 查过 POST_NOTIFICATIONS
+    fun postSession(context: Context, session: TerminalSession) {
+        if (!canPost(context)) return
+        NotificationManagerCompat.from(context)
+            .notify(sessionNotificationId(session.id), sessionNotification(context, session))
+    }
+
+    fun cancelSession(context: Context, session: TerminalSession) {
+        NotificationManagerCompat.from(context).cancel(sessionNotificationId(session.id))
+    }
+
+    /** 空闲自动结束后的说明（会话通知已经撤了，这条留着让用户知道它为什么没了）。 */
+    @SuppressLint("MissingPermission") // canPost() 查过 POST_NOTIFICATIONS
+    fun postIdleEnded(context: Context, session: TerminalSession) {
+        if (!canPost(context)) return
+        ensureChannel(context)
+        val notification = builder(context)
+            .setContentTitle(session.title)
+            .setContentText(context.getString(R.string.terminal_notification_idle_ended, TerminalSessionManager.idleMinutes))
+            .setAutoCancel(true)
+            .setContentIntent(openIntent(context, session.id))
+            .build()
+        NotificationManagerCompat.from(context)
+            .notify(IDLE_NOTICE_ID_BASE + (session.id % 1000).toInt(), notification)
+    }
+
+    private fun builder(context: Context): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_terminal_notification)
+
+    /** API 33+ 要运行时权限；没给时通知发不出去（前台服务照常跑，系统在「运行中的应用」里仍能看到）。 */
+    private fun canPost(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.terminal_notification_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply { setShowBadge(false) },
+        )
+    }
+
+    /** 点通知：回到终端页并切到这条会话。 */
+    private fun openIntent(context: Context, sessionId: Long): PendingIntent = PendingIntent.getActivity(
+        context,
+        sessionId.toInt(),
+        Intent(context, TerminalActivity::class.java)
+            .putExtra(TerminalActivity.EXTRA_SESSION_ID, sessionId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** 「结束会话」：交给服务去杀（服务本来就在前台，后台也允许拉起）。 */
+    private fun killIntent(context: Context, sessionId: Long): PendingIntent {
+        val intent = Intent(context, TerminalService::class.java)
+            .setAction(TerminalService.ACTION_KILL)
+            .putExtra(TerminalService.EXTRA_SESSION_ID, sessionId)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val request = KILL_REQUEST_OFFSET + sessionId.toInt()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(context, request, intent, flags)
+        } else {
+            PendingIntent.getService(context, request, intent, flags)
+        }
+    }
+}

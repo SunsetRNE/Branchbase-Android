@@ -302,6 +302,19 @@ android {
         }
     }
 
+    // 终端接线（任务页 ↔ 终端会话，`app/src/terminal/java`）只在带 `:terminal` 的通道编译：
+    // 它在编译期引用 `:terminal` 的类型，放进 `src/main` 的话不带终端的正式版编不过。
+    // 装配按类名来（`BranchbaseApp`），所以不带终端的包里没有这个类、也没有任何痕迹。
+    sourceSets {
+        val withTerminal = terminalBuildTypes + if (terminalInRelease) listOf("release") else emptyList()
+        withTerminal.forEach {
+            // 两边都挂：只挂 `java` 时 Kotlin 编译任务不认这个目录（接线类没进包，按类名装配静默跳过，
+            // 真机首板任务页里没有终端记录；`TerminalGlueCompiledTest` 钉住它必须编进来）。
+            getByName(it).java.srcDir("src/terminal/java")
+            getByName(it).kotlin.srcDir("src/terminal/java")
+        }
+    }
+
     // ── edition 维度（本地机器翻译三 edition）──
     //
     // 规格：docs/specs/local-translation-editions-design.md §2 / §3.1。

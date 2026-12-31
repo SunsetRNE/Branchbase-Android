@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
@@ -37,14 +38,27 @@ import org.connectbot.terminal.TerminalEmulatorFactory
  *    否则排队中的按键可能在 fd 号被新会话复用后写进**别人的**终端。
  * 3. **回收之后不再按 pid 发信号**：子进程被 `waitpid` 回收后 pid 号可能被复用，
  *    [finish] 只在 [reaped] 为假时杀进程组。
+ *
+ * ## 生命周期
+ *
+ * 会话归 [TerminalSessionManager] 所有，不再随页面生灭：页面关掉后它继续跑（前台服务保活），
+ * 页面再打开时把同一个 [emulator] 挂回去就能看到后台期间的输出（模拟器自带回滚缓冲）。
+ * 结束时由读线程在收尾处统一发布 [end] 并回调 [onEnded]。
  */
 class TerminalSession private constructor(
+    /** 会话编号（进程内从 1 递增；标题、通知、任务记录都用它）。 */
+    val id: Long,
+    /** 显示用的名字（`终端会话 N`）。 */
+    val title: String,
     val emulator: TerminalEmulator,
     private val masterFd: Int,
-    private val pid: Int,
+    /** shell 的 pid（空闲判定读它的 `/proc/<pid>/stat`）。 */
+    val pid: Int,
     private val wakeReadFd: Int,
     private val wakeWriteFd: Int,
     private val appContext: Context,
+    /** 收尾完成（fd 已关、进程已回收）后回调一次，在读线程上。 */
+    private val onEnded: (TerminalSession) -> Unit,
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -81,6 +95,23 @@ class TerminalSession private constructor(
     @Volatile
     private var readerDone = false
 
+    /** [finish] 传进来的结束原因（读线程收尾时读）。 */
+    @Volatile
+    private var killReason: TerminalEndReason? = null
+
+    /** 最近一次有输入或输出的时刻（`SystemClock.elapsedRealtime()`）；空闲判定读它。 */
+    @Volatile
+    var lastActivityAt: Long = SystemClock.elapsedRealtime()
+        private set
+
+    private val _end = MutableStateFlow<TerminalEnd?>(null)
+
+    /** 会话结束后的最终状态；还在跑时是 `null`。 */
+    val end: StateFlow<TerminalEnd?> = _end.asStateFlow()
+
+    /** 还没结束（[end] 还是 `null`）。 */
+    val isLive: Boolean get() = _end.value == null
+
     /** 模拟器当前的列数（主线程写、读线程读）：补画提示符时判断那一行放不放得下。 */
     @Volatile
     private var columns = INITIAL_COLS
@@ -102,10 +133,15 @@ class TerminalSession private constructor(
         Thread(::readLoop, "terminal-reader").apply { isDaemon = true }.start()
     }
 
-    /** 结束会话：杀掉 shell 所在的进程组，再叫醒读线程收尾。任意线程可调，重复调用无副作用。 */
-    fun finish() {
+    /**
+     * 结束会话：杀掉 shell 所在的进程组，再叫醒读线程收尾。任意线程可调，重复调用无副作用。
+     *
+     * 结束原因由读线程在收尾时并进 [end]（连同 shell 的退出码一起发布）。
+     */
+    fun finish(reason: TerminalEndReason = TerminalEndReason.KILLED) {
         if (finished) return
         finished = true
+        killReason = reason
         gate.close()
         MainDispatchMonitor.unregister(gate)
         if (!reaped) {
@@ -124,6 +160,7 @@ class TerminalSession private constructor(
 
     private fun write(bytes: ByteArray) {
         if (finished || bytes.isEmpty()) return
+        lastActivityAt = SystemClock.elapsedRealtime()
         // 模拟器给的数组可能复用，排队前先拷贝一份。
         val data = bytes.copyOf()
         try {
@@ -226,6 +263,7 @@ class TerminalSession private constructor(
                 }
                 val n = PtyNative.nativeRead(masterFd, buffer, 0, buffer.size)
                 if (n <= 0) break
+                lastActivityAt = SystemClock.elapsedRealtime()
                 // 字节由读线程自己喂给模拟器（见 OutputGate）；会话已结束时它返回 false，不再读。
                 if (!feed(buffer, n)) break
                 // 确认窗口里又来了输出：上一段擦除作废（restorer 只在再次认出完整序列时才返回）。
@@ -236,7 +274,7 @@ class TerminalSession private constructor(
             // 这时已经全部读完并喂给模拟器，退出码也在这里取。
             val code = PtyNative.nativeWaitFor(pid)
             reaped = true
-            if (!finished) _exitCode.value = code
+            publishEnd(code)
         } catch (e: Throwable) {
             // 原生层抛异常（fd 已被别处关掉等）：会话就此结束并留一条日志，不能让线程带着异常崩掉进程。
             Log.e(TAG, "读线程异常结束", e)
@@ -249,7 +287,26 @@ class TerminalSession private constructor(
             readerDone = true
             runCatching { PtyNative.nativeClose(wakeReadFd) }
                 .onFailure { Log.w(TAG, "关闭唤醒管道读端失败", it) }
+            // 异常路径没走到上面的发布：没有退出码也要把「已结束」发出去，否则界面与通知都以为它还活着。
+            if (_end.value == null) publishEnd(null)
+            onEnded(this)
         }
+    }
+
+    /** 发布最终状态：被 [finish] 结束的就是那个原因，shell 自己退出的算 [TerminalEndReason.EXITED]。 */
+    private fun publishEnd(exitCode: Int?) {
+        val reason = if (finished) killReason ?: TerminalEndReason.KILLED else TerminalEndReason.EXITED
+        _end.value = TerminalEnd(reason, exitCode)
+    }
+
+    /**
+     * shell 前面有没有命令在跑（`/proc/<pid>/stat` 的前台进程组不是 shell 自己）。
+     *
+     * @return `true` 有；`false` 没有；`null` 读不到（空闲判定按「不结束」处理，见 [TerminalIdlePolicy]）。
+     */
+    fun foregroundJob(): Boolean? {
+        val text = runCatching { File("/proc/$pid/stat").readText() }.getOrNull() ?: return null
+        return TerminalIdlePolicy.foregroundJob(text)
     }
 
     companion object {
@@ -276,7 +333,12 @@ class TerminalSession private constructor(
          *
          * 失败（开不了 `/dev/ptmx`、exec 不了 shell）会抛异常，唤醒管道已收掉。
          */
-        fun start(context: Context): TerminalSession {
+        fun start(
+            context: Context,
+            id: Long,
+            title: String,
+            onEnded: (TerminalSession) -> Unit,
+        ): TerminalSession {
             val app = context.applicationContext
             val home = File(app.filesDir, "home").apply { mkdirs() }
             val tmp = File(app.cacheDir, "tmp").apply { mkdirs() }
@@ -315,7 +377,7 @@ class TerminalSession private constructor(
                     .onFailure { Log.w(TAG, "启动失败后关闭唤醒管道写端失败", it) }
                 throw e
             }
-            return TerminalSession(emulator, masterFd, pidOut[0], wake[0], wake[1], app)
+            return TerminalSession(id, title, emulator, masterFd, pidOut[0], wake[0], wake[1], app, onEnded)
                 .also {
                     session = it
                     Log.d(TAG, "会话启动 pid=${pidOut[0]} masterFd=$masterFd")

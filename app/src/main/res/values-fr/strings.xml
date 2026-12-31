@@ -2538,4 +2538,7 @@
     <string name="editor_symbol_bar_key_paired_hint">Par paire : sans sélection, insère une paire et place le curseur au milieu ; avec une sélection, entoure le texte sélectionné</string>
     <string name="editor_symbol_bar_reset_confirm">Réinitialiser la barre de symboles à la page « Par défaut » d\'usine ?</string>
     <string name="label_terminal">Terminal</string>
+    <string name="action_end_terminal_session">Terminer</string>
+    <string name="confirm_end_terminal_session_title">Terminer la session de terminal</string>
+    <string name="confirm_end_terminal_session_body">Les commandes en cours d\'exécution seront arrêtées.</string>
 </resources>

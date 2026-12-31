@@ -60,3 +60,11 @@
 # 用户服务进程由 Shizuku / Stellar 按**类名**从 APK 里加载（不走 App 的入口），
 # R8 改名或裁掉就起不来；两个构造（无参 / 带 Context）也都要留着。
 -keep class com.branchbase.core.update.ShizukuUserService { *; }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 六、终端接线（任务页 ↔ 终端会话）
+# ─────────────────────────────────────────────────────────────────────────────
+# `BranchbaseApp` 按**类名**装 `TerminalTaskGlue`（不带 `:terminal` 的包里这个类不存在，装配跳过）。
+# R8 一旦把它改名或裁掉，带终端的包（perfBeta / `-Pbranchbase.terminal=true` 的正式版）里装配会静默跳过：
+# 终端会话不再进任务页。接线类只在 `src/terminal/java`（那四个通道 + 可选的正式版）里，不带终端的包不受影响。
+-keep class com.branchbase.ui.task.TerminalTaskGlue { public static void install(android.content.Context); }

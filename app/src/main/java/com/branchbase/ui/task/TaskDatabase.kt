@@ -44,6 +44,13 @@ enum class TaskKind(val label: String, val durable: Boolean) {
      * 老库里的未知 kind 由 `toRecord` 回落到 `OTHER`，所以加这一项不需要迁移。
      */
     DEEPEN("DEEPEN", true),
+
+    /**
+     * 终端会话（实验性，只有带 `:terminal` 的通道有）：一条会话一条记录，shell 退出或被结束时收尾。
+     *
+     * 记录由 `src/terminal/java` 的接线类建（`:app` 在编译期不依赖 `:terminal`），详情文字用会话的结束状态。
+     */
+    TERMINAL("TERMINAL", true),
     OTHER("TASK", false),
 }
 

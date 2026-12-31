@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">模式：行</string>
     <string name="terminal_selection_more_options_description">更多選項</string>
     <string name="terminal_key_row_handle">拖動按鍵列</string>
+
+    <string name="terminal_session_title">終端機工作階段 %1$d</string>
+    <string name="terminal_sessions">工作階段</string>
+    <string name="terminal_session_new">新增工作階段</string>
+    <string name="terminal_session_end">結束</string>
+    <string name="terminal_session_remove">移除</string>
+    <string name="terminal_session_running">執行中</string>
+    <string name="terminal_session_ended">已結束</string>
+    <string name="terminal_session_ended_by_user">已手動結束</string>
+    <string name="terminal_session_ended_idle">閒置 %1$d 分鐘後自動結束</string>
+    <string name="terminal_session_limit">最多同時執行 %1$d 個工作階段</string>
+    <string name="terminal_session_empty">沒有工作階段</string>
+    <string name="terminal_session_end_confirm_title">結束工作階段</string>
+    <string name="terminal_session_end_confirm_body">正在執行的命令會被終止。</string>
+    <string name="terminal_action_cancel">取消</string>
+    <string name="terminal_notification_channel">終端機工作階段</string>
+    <string name="terminal_notification_running">執行中</string>
+    <string name="terminal_notification_end">結束工作階段</string>
+    <string name="terminal_notification_idle_ended">%1$d 分鐘沒有輸入和輸出，已自動結束。</string>
+    <string name="terminal_notification_enable">開啟通知</string>
+    <string name="terminal_notification_permission_title">允許通知</string>
+    <string name="terminal_notification_permission_body">工作階段在頁面關閉後會繼續執行，可以在通知中查看和結束。</string>
+    <string name="terminal_notification_permission_later">暫不</string>
+    <string name="terminal_notification_permission_allow">允許</string>
 </resources>

@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">الوضع: سطر</string>
     <string name="terminal_selection_more_options_description">خيارات أخرى</string>
     <string name="terminal_key_row_handle">تحريك صف المفاتيح</string>
+
+    <string name="terminal_session_title">جلسة الطرفية %1$d</string>
+    <string name="terminal_sessions">الجلسات</string>
+    <string name="terminal_session_new">جلسة جديدة</string>
+    <string name="terminal_session_end">إنهاء</string>
+    <string name="terminal_session_remove">إزالة</string>
+    <string name="terminal_session_running">قيد التشغيل</string>
+    <string name="terminal_session_ended">منتهية</string>
+    <string name="terminal_session_ended_by_user">أُنهيت يدويًا</string>
+    <string name="terminal_session_ended_idle">أُنهيت تلقائيًا بعد %1$d دقيقة من الخمول</string>
+    <string name="terminal_session_limit">يمكن تشغيل %1$d جلسات كحد أقصى في الوقت نفسه</string>
+    <string name="terminal_session_empty">لا توجد جلسات</string>
+    <string name="terminal_session_end_confirm_title">إنهاء الجلسة</string>
+    <string name="terminal_session_end_confirm_body">سيتم إنهاء الأوامر قيد التشغيل.</string>
+    <string name="terminal_action_cancel">إلغاء</string>
+    <string name="terminal_notification_channel">جلسات الطرفية</string>
+    <string name="terminal_notification_running">قيد التشغيل</string>
+    <string name="terminal_notification_end">إنهاء الجلسة</string>
+    <string name="terminal_notification_idle_ended">لا إدخال ولا إخراج لمدة %1$d دقيقة. أُنهيت تلقائيًا.</string>
+    <string name="terminal_notification_enable">تفعيل الإشعارات</string>
+    <string name="terminal_notification_permission_title">السماح بالإشعارات</string>
+    <string name="terminal_notification_permission_body">تستمر الجلسات في العمل بعد إغلاق الصفحة. يمكنك عرضها وإنهاؤها من الإشعار.</string>
+    <string name="terminal_notification_permission_later">لاحقًا</string>
+    <string name="terminal_notification_permission_allow">السماح</string>
 </resources>

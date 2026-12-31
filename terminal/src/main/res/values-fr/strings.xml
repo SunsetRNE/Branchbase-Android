@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">Mode : ligne</string>
     <string name="terminal_selection_more_options_description">Plus d\'options</string>
     <string name="terminal_key_row_handle">Déplacer la rangée de touches</string>
+
+    <string name="terminal_session_title">Session de terminal %1$d</string>
+    <string name="terminal_sessions">Sessions</string>
+    <string name="terminal_session_new">Nouvelle session</string>
+    <string name="terminal_session_end">Terminer</string>
+    <string name="terminal_session_remove">Retirer</string>
+    <string name="terminal_session_running">En cours</string>
+    <string name="terminal_session_ended">Terminée</string>
+    <string name="terminal_session_ended_by_user">Terminée manuellement</string>
+    <string name="terminal_session_ended_idle">Terminée automatiquement après %1$d min d\'inactivité</string>
+    <string name="terminal_session_limit">Au maximum %1$d sessions peuvent s\'exécuter en même temps</string>
+    <string name="terminal_session_empty">Aucune session</string>
+    <string name="terminal_session_end_confirm_title">Terminer la session</string>
+    <string name="terminal_session_end_confirm_body">Les commandes en cours d\'exécution seront arrêtées.</string>
+    <string name="terminal_action_cancel">Annuler</string>
+    <string name="terminal_notification_channel">Sessions de terminal</string>
+    <string name="terminal_notification_running">En cours</string>
+    <string name="terminal_notification_end">Terminer la session</string>
+    <string name="terminal_notification_idle_ended">Aucune entrée ni sortie pendant %1$d min. Terminée automatiquement.</string>
+    <string name="terminal_notification_enable">Activer les notifications</string>
+    <string name="terminal_notification_permission_title">Autoriser les notifications</string>
+    <string name="terminal_notification_permission_body">Les sessions continuent de s\'exécuter après la fermeture de la page. Vous pouvez les voir et les terminer depuis la notification.</string>
+    <string name="terminal_notification_permission_later">Plus tard</string>
+    <string name="terminal_notification_permission_allow">Autoriser</string>
 </resources>

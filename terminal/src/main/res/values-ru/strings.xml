@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">Режим: строка</string>
     <string name="terminal_selection_more_options_description">Дополнительные параметры</string>
     <string name="terminal_key_row_handle">Переместить ряд клавиш</string>
+
+    <string name="terminal_session_title">Сессия терминала %1$d</string>
+    <string name="terminal_sessions">Сессии</string>
+    <string name="terminal_session_new">Новая сессия</string>
+    <string name="terminal_session_end">Завершить</string>
+    <string name="terminal_session_remove">Убрать</string>
+    <string name="terminal_session_running">Выполняется</string>
+    <string name="terminal_session_ended">Завершена</string>
+    <string name="terminal_session_ended_by_user">Завершена вручную</string>
+    <string name="terminal_session_ended_idle">Автоматически завершена после %1$d мин простоя</string>
+    <string name="terminal_session_limit">Одновременно может выполняться не более %1$d сессий</string>
+    <string name="terminal_session_empty">Сессий нет</string>
+    <string name="terminal_session_end_confirm_title">Завершить сессию</string>
+    <string name="terminal_session_end_confirm_body">Выполняемые команды будут прерваны.</string>
+    <string name="terminal_action_cancel">Отмена</string>
+    <string name="terminal_notification_channel">Сессии терминала</string>
+    <string name="terminal_notification_running">Выполняется</string>
+    <string name="terminal_notification_end">Завершить сессию</string>
+    <string name="terminal_notification_idle_ended">Нет ввода и вывода в течение %1$d мин. Завершена автоматически.</string>
+    <string name="terminal_notification_enable">Включить уведомления</string>
+    <string name="terminal_notification_permission_title">Разрешить уведомления</string>
+    <string name="terminal_notification_permission_body">Сессии продолжают работать после закрытия страницы. Их можно посмотреть и завершить из уведомления.</string>
+    <string name="terminal_notification_permission_later">Позже</string>
+    <string name="terminal_notification_permission_allow">Разрешить</string>
 </resources>

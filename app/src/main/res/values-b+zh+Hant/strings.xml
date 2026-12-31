@@ -2482,4 +2482,7 @@
     <string name="editor_symbol_bar_key_paired_hint">成對：沒選取時插入一對、游標落在中間；選取時把選取的那段包起來</string>
     <string name="editor_symbol_bar_reset_confirm">把符號欄還原成出廠的「預設」分頁？</string>
     <string name="label_terminal">終端</string>
+    <string name="action_end_terminal_session">結束</string>
+    <string name="confirm_end_terminal_session_title">結束終端機工作階段</string>
+    <string name="confirm_end_terminal_session_body">正在執行的命令會被終止。</string>
 </resources>

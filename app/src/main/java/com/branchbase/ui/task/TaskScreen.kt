@@ -1,5 +1,6 @@
 package com.branchbase.ui.task
 
+import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -113,6 +114,8 @@ fun TaskScreen(onBack: () -> Unit) {
     var clearMode by remember { mutableStateOf<TaskClearMode?>(null) }
     var confirmed by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    /** 正在确认结束的终端会话记录（null = 确认弹窗没开）。 */
+    var confirmEnd by remember { mutableStateOf<TaskRecord?>(null) }
 
     fun reload() {
         scope.launch { tasks = TaskStore.list(context) }
@@ -250,13 +253,19 @@ fun TaskScreen(onBack: () -> Unit) {
                                         Box(Modifier.animateItem()) {
                                             TaskCard(
                                                 task = t,
-                                                onOpen = { detail = t },
+                                                // 运行中的终端记录：点开直接回到那条会话；会话已不在就照常进详情。
+                                                onOpen = { if (!openTerminalSession(context, t)) detail = t },
                                                 onDelete = {
                                                     scope.launch {
                                                         TaskStore.delete(context, t.id)
                                                         reload()
                                                         feedback = context.getString(R.string.toast_deleted_record, t.id)
                                                     }
+                                                },
+                                                onEnd = if (isRunningTerminal(t)) {
+                                                    { confirmEnd = t }
+                                                } else {
+                                                    null
                                                 },
                                             )
                                         }
@@ -324,6 +333,24 @@ fun TaskScreen(onBack: () -> Unit) {
                         dismissButton = { TextButton(onClick = { clearMode = null }) { Text(stringResource(R.string.action_cancel)) } },
                     )
                 }
+
+                // 结束终端会话：shell 与它正在跑的子进程一起被杀，先确认。
+                confirmEnd?.let { target ->
+                    AlertDialog(
+                        onDismissRequest = { confirmEnd = null },
+                        title = { Text(stringResource(R.string.confirm_end_terminal_session_title)) },
+                        text = { Text(stringResource(R.string.confirm_end_terminal_session_body), fontSize = 13.sp, color = Primer.TextSecondary) },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    TerminalTaskRegistry.port?.endSession(target.id)
+                                    confirmEnd = null
+                                },
+                            ) { Text(stringResource(R.string.action_end_terminal_session), color = Primer.Red500) }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmEnd = null }) { Text(stringResource(R.string.action_cancel)) } },
+                    )
+                }
                     }
                 }
             }
@@ -345,7 +372,7 @@ fun TaskScreen(onBack: () -> Unit) {
         }
 
         @Composable
-        private fun TaskCard(task: TaskRecord, onOpen: () -> Unit, onDelete: () -> Unit) {
+        private fun TaskCard(task: TaskRecord, onOpen: () -> Unit, onDelete: () -> Unit, onEnd: (() -> Unit)? = null) {
             // 状态 → 图标牌：颜色沿用原来那四档，图标替掉 9dp 圆点（圆点只说「有状态」，
             // 图标能说「什么状态」，且与别处列表同一套 tint 语言）。
             val (statusRole, statusIcon) = when (task.status) {
@@ -392,6 +419,16 @@ fun TaskScreen(onBack: () -> Unit) {
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                     Spacer(Modifier.width(6.dp))
+                    // 运行中的终端记录多一个「结束」（杀会话）；「删除」仍只删记录。
+                    if (onEnd != null) {
+                        Text(
+                            stringResource(R.string.action_end_terminal_session),
+                            fontSize = 11.sp,
+                            color = Primer.Red500,
+                            modifier = Modifier.clickable { onEnd() },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
                         stringResource(R.string.action_delete),
                         fontSize = 11.sp,
@@ -451,6 +488,18 @@ private enum class TaskClearMode(@StringRes val titleRes: Int) {
     /** 全部：连运行中的记录一起删。 */
     ALL(R.string.action_clear_all_task_records),
 }
+
+/** 运行中的终端会话记录（会话还活着）。 */
+private fun isRunningTerminal(task: TaskRecord): Boolean =
+    task.kind == TaskKind.TERMINAL && task.status == TaskStatus.RUNNING
+
+/**
+ * 运行中的终端记录：打开终端页并切到那条会话。
+ *
+ * @return `false` = 没有终端能力，或会话已不在（进程重启过），调用方照常进详情。
+ */
+private fun openTerminalSession(context: Context, task: TaskRecord): Boolean =
+    isRunningTerminal(task) && TerminalTaskRegistry.port?.openSession(context, task.id) == true
 
 /** 浮窗宽度：一行条数 + 三行短标签；按俄语 / 法语那几行的长度取 230dp。 */
 private val TaskMenuPanelWidth = 230.dp

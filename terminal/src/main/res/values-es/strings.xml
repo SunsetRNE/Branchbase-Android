@@ -18,4 +18,28 @@
     <string name="terminal_selection_mode_line">Modo: línea</string>
     <string name="terminal_selection_more_options_description">Más opciones</string>
     <string name="terminal_key_row_handle">Mover la fila de teclas</string>
+
+    <string name="terminal_session_title">Sesión de terminal %1$d</string>
+    <string name="terminal_sessions">Sesiones</string>
+    <string name="terminal_session_new">Nueva sesión</string>
+    <string name="terminal_session_end">Finalizar</string>
+    <string name="terminal_session_remove">Quitar</string>
+    <string name="terminal_session_running">En ejecución</string>
+    <string name="terminal_session_ended">Finalizada</string>
+    <string name="terminal_session_ended_by_user">Finalizada manualmente</string>
+    <string name="terminal_session_ended_idle">Finalizada automáticamente tras %1$d min de inactividad</string>
+    <string name="terminal_session_limit">Se pueden ejecutar como máximo %1$d sesiones a la vez</string>
+    <string name="terminal_session_empty">No hay sesiones</string>
+    <string name="terminal_session_end_confirm_title">Finalizar sesión</string>
+    <string name="terminal_session_end_confirm_body">Los comandos en ejecución se terminarán.</string>
+    <string name="terminal_action_cancel">Cancelar</string>
+    <string name="terminal_notification_channel">Sesiones de terminal</string>
+    <string name="terminal_notification_running">En ejecución</string>
+    <string name="terminal_notification_end">Finalizar sesión</string>
+    <string name="terminal_notification_idle_ended">Sin entrada ni salida durante %1$d min. Finalizada automáticamente.</string>
+    <string name="terminal_notification_enable">Activar notificaciones</string>
+    <string name="terminal_notification_permission_title">Permitir notificaciones</string>
+    <string name="terminal_notification_permission_body">Las sesiones siguen ejecutándose después de cerrar la página. Puedes verlas y finalizarlas desde la notificación.</string>
+    <string name="terminal_notification_permission_later">Ahora no</string>
+    <string name="terminal_notification_permission_allow">Permitir</string>
 </resources>

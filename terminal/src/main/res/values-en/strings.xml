@@ -19,4 +19,29 @@
     <string name="terminal_selection_mode_line">Mode: Line</string>
     <string name="terminal_selection_more_options_description">More options</string>
     <string name="terminal_key_row_handle">Move the key row</string>
+
+    <!-- Sessions (multiple sessions, ending, idle auto-end) and notifications. Machine-translated draft. -->
+    <string name="terminal_session_title">Terminal session %1$d</string>
+    <string name="terminal_sessions">Sessions</string>
+    <string name="terminal_session_new">New session</string>
+    <string name="terminal_session_end">End</string>
+    <string name="terminal_session_remove">Remove</string>
+    <string name="terminal_session_running">Running</string>
+    <string name="terminal_session_ended">Ended</string>
+    <string name="terminal_session_ended_by_user">Ended manually</string>
+    <string name="terminal_session_ended_idle">Ended automatically after %1$d min idle</string>
+    <string name="terminal_session_limit">At most %1$d sessions can run at once</string>
+    <string name="terminal_session_empty">No sessions</string>
+    <string name="terminal_session_end_confirm_title">End session</string>
+    <string name="terminal_session_end_confirm_body">Running commands will be terminated.</string>
+    <string name="terminal_action_cancel">Cancel</string>
+    <string name="terminal_notification_channel">Terminal sessions</string>
+    <string name="terminal_notification_running">Running</string>
+    <string name="terminal_notification_end">End session</string>
+    <string name="terminal_notification_idle_ended">No input or output for %1$d min. Ended automatically.</string>
+    <string name="terminal_notification_enable">Enable notifications</string>
+    <string name="terminal_notification_permission_title">Allow notifications</string>
+    <string name="terminal_notification_permission_body">Sessions keep running after the page is closed. You can view and end them from the notification.</string>
+    <string name="terminal_notification_permission_later">Not now</string>
+    <string name="terminal_notification_permission_allow">Allow</string>
 </resources>

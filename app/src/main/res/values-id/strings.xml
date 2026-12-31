@@ -2482,4 +2482,7 @@
     <string name="editor_symbol_bar_key_paired_hint">Berpasangan: tanpa pilihan, menyisipkan sepasang dan meletakkan kursor di tengahnya; dengan pilihan, mengapit teks yang dipilih</string>
     <string name="editor_symbol_bar_reset_confirm">Kembalikan bilah simbol ke tab "Bawaan" pabrik?</string>
     <string name="label_terminal">Terminal</string>
+    <string name="action_end_terminal_session">Akhiri</string>
+    <string name="confirm_end_terminal_session_title">Akhiri sesi terminal</string>
+    <string name="confirm_end_terminal_session_body">Perintah yang sedang berjalan akan dihentikan.</string>
 </resources>

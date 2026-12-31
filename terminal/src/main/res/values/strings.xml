@@ -23,4 +23,29 @@
     <string name="terminal_selection_mode_line">模式：行</string>
     <string name="terminal_selection_more_options_description">更多选项</string>
     <string name="terminal_key_row_handle">拖动按键行</string>
+
+    <!-- 会话（多条会话、结束、空闲自动结束）与通知。译文为机器翻译初稿，需母语者校对。 -->
+    <string name="terminal_session_title">终端会话 %1$d</string>
+    <string name="terminal_sessions">会话</string>
+    <string name="terminal_session_new">新建会话</string>
+    <string name="terminal_session_end">结束</string>
+    <string name="terminal_session_remove">移除</string>
+    <string name="terminal_session_running">运行中</string>
+    <string name="terminal_session_ended">已结束</string>
+    <string name="terminal_session_ended_by_user">已手动结束</string>
+    <string name="terminal_session_ended_idle">空闲 %1$d 分钟自动结束</string>
+    <string name="terminal_session_limit">最多同时运行 %1$d 个会话</string>
+    <string name="terminal_session_empty">没有会话</string>
+    <string name="terminal_session_end_confirm_title">结束会话</string>
+    <string name="terminal_session_end_confirm_body">正在运行的命令会被终止。</string>
+    <string name="terminal_action_cancel">取消</string>
+    <string name="terminal_notification_channel">终端会话</string>
+    <string name="terminal_notification_running">运行中</string>
+    <string name="terminal_notification_end">结束会话</string>
+    <string name="terminal_notification_idle_ended">%1$d 分钟没有输入和输出，已自动结束。</string>
+    <string name="terminal_notification_enable">开启通知</string>
+    <string name="terminal_notification_permission_title">允许通知</string>
+    <string name="terminal_notification_permission_body">会话在页面关闭后继续运行，可以在通知里查看和结束。</string>
+    <string name="terminal_notification_permission_later">暂不</string>
+    <string name="terminal_notification_permission_allow">允许</string>
 </resources>

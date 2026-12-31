@@ -2622,4 +2622,7 @@
     <string name="editor_symbol_bar_key_paired_hint">زوجي: بدون تحديد يُدرج زوجًا ويضع المؤشر بينهما؛ ومع تحديد يُحيط النص المحدد</string>
     <string name="editor_symbol_bar_reset_confirm">هل تريد إعادة شريط الرموز إلى صفحة «الافتراضي» المصنعية؟</string>
     <string name="label_terminal">الطرفية</string>
+    <string name="action_end_terminal_session">إنهاء</string>
+    <string name="confirm_end_terminal_session_title">إنهاء جلسة الطرفية</string>
+    <string name="confirm_end_terminal_session_body">سيتم إنهاء الأوامر قيد التشغيل.</string>
 </resources>
