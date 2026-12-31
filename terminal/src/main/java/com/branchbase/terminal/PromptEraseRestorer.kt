@@ -26,16 +26,25 @@ package com.branchbase.terminal
  * （行尾那个 `<` 是它写的「左边还有内容」标记），重画落在下一行，看上去像错位。
  * 所以补画的那一行比 `列数 − 10` 宽时，补画字节末尾带一个换行：提示符独占一行，光标落在下一行行首。
  *
- * ## 上一行已经是同一条时不补画
+ * ## 上一行那条多余的提示符
  *
- * 补画带换行时提示符留在上一行，shell 并不知道。转成放得下提示符的宽度（横屏）后，mksh 会在输入行
- * 自己重画一遍提示符；再转回竖屏时它把那一行擦掉 —— 这时上一行已经有一条一模一样的提示符了
- * （mksh 自己印的那条，或上一次补画的那条），再补画就叠成两条（849 真机验证：竖屏 → 横屏 → 竖屏转一圈，
- * 提示符两行）。所以补画带换行前先看一眼上一行（[lineBefore]，按字节相同）：相同就不补，
- * 光标留在 shell 以为的那一行行首，屏幕上的样子和刚印出新提示符时一样（提示符一行、输入一行），转多少圈都不变。
+ * 提示符过宽时（竖屏）提示符独占一行、输入在下一行。转成放得下提示符的宽度（横屏）后，mksh 会在输入行
+ * 自己重画一遍提示符（连同已输入的内容），上一行那条就成了多余的（849 真机验证：横屏里两行提示符）。
+ * 所以认出「先重画再擦」、且重画的那截以上一行开头时，把上一行整行删掉（[REMOVE_ABOVE]：光标上移一行 →
+ * 擦空 → 删除该行，下面的行整体上移一行；光标落在重画的那一行上、列不变）。成立条件缺一不可（宁可留着也不删错行）：
+ *
+ * 1. 重画之前这一行里的内容、重画的那截都放得进一行（光标就在上一行的正下方，没有折到别的行）；
+ * 2. 重画的那截以上一行开头（上一行那条提示符被原样重画了）。
+ *
+ * 删掉之后「上一行」变成了别的内容，记成空（[lineBefore]）。转回提示符过宽的宽度（竖屏）时 mksh 把这一行擦掉，
+ * 补画带换行：提示符独占一行、输入在下一行，和刚印出新提示符时一样。转多少圈，屏幕上始终只有一条提示符。
+ * （已经输入过内容时 mksh 自己会把内容重画在输入行上，不走补画。）
+ *
+ * 没能删掉上一行时（序列断在退格中间没数完、确认窗口里又来了输出），退回保守做法：补画带换行前先看上一行
+ * （[lineBefore]，按字节相同），已经是同一条提示符就不补。
  *
  * 「上一行」按字节流推：上一个换行结束的那一行就是当前行上面那一行（回车只是回到行首，行没变）。
- * 推错的情形（输出里夹了移动光标的转义序列）要碰巧字节也相同才会少补一条，不会多画。
+ * 推错的情形（输出里夹了移动光标的转义序列）极少见，还要碰巧字节相同才会误判。
  *
  * ## 三条保守规则（宁可漏补，不可错补）
  *
@@ -61,7 +70,7 @@ class PromptEraseRestorer {
 
     /**
      * 上一个换行结束的那一行 —— 也就是当前行上面那一行。只在换行时更新：回车只是回到行首，行还是同一行。
-     * 见类说明的「上一行已经是同一条时不补画」。
+     * 见类说明的「上一行那条多余的提示符」。
      */
     private var lineBefore = EMPTY
 
@@ -161,21 +170,26 @@ class PromptEraseRestorer {
      *
      * [restored] 末尾带换行时（提示符过宽，见类说明）：补画的是上一行，光标已经在下一行行首，
      * 所以上一行记成 [previousLine] 与 [lineBefore]、当前行记成空行。
+     * [restored] 是「删掉上一行」的序列时（[isRemoveAbove]）：上一行已经没了，记成空行。
      */
     fun onRestored(restored: ByteArray) {
-        if (endsWithNewline(restored)) {
-            val above = restored.copyOf(restored.size - CRLF.size)
-            previousLine = above
-            previousOverflow = above.size > MAX_LINE_BYTES
-            lineBefore = above
-            line = EMPTY
-            lineLength = 0
-            lineOverflow = false
-        } else {
-            // 补画不带换行：光标还停在 shell 以为的那一行上，它上面那一行没变。
-            line = restored.copyOf()
-            lineLength = restored.size
-            lineOverflow = restored.size > MAX_LINE_BYTES
+        when {
+            isRemoveAbove(restored) -> lineBefore = EMPTY
+            endsWithNewline(restored) -> {
+                val above = restored.copyOf(restored.size - CRLF.size)
+                previousLine = above
+                previousOverflow = above.size > MAX_LINE_BYTES
+                lineBefore = above
+                line = EMPTY
+                lineLength = 0
+                lineOverflow = false
+            }
+            else -> {
+                // 补画不带换行：光标还停在 shell 以为的那一行上，它上面那一行没变。
+                line = restored.copyOf()
+                lineLength = restored.size
+                lineOverflow = restored.size > MAX_LINE_BYTES
+            }
         }
         tracking = false
         runSpaces = 0
@@ -197,19 +211,42 @@ class PromptEraseRestorer {
             // 先重画再擦：留在屏幕上的是重画的那截（光标停在它末尾）。
             lineLength = prefixLength
             lineOverflow = prefixLength > MAX_LINE_BYTES
-            return null
+            return removeStaleAbove(columns)
         }
         return if (width >= MIN_ERASE_WIDTH && canRestore(columns, width)) restore(previousLine, columns) else null
     }
 
     /**
+     * mksh 在自己那一行重画出了上一行的内容（提示符放得下之后）：上一行那条提示符多余了，删掉它。
+     * 成立条件见类说明的「上一行那条多余的提示符」；有一条不成立就留着，不删。
+     */
+    private fun removeStaleAbove(columns: Int): ByteArray? {
+        val stale = lineBefore
+        if (stale.isEmpty()) return null
+        // [previousLine] 是重画之前这一行里的内容；[line] 的前 [lineLength] 字节是重画的那截。
+        if (previousOverflow || previousLine.size >= columns) return null
+        if (lineOverflow || lineLength >= columns) return null
+        if (lineLength < stale.size || !startsWith(line, stale)) return null
+        return REMOVE_ABOVE.copyOf()
+    }
+
+    /**
      * 要补画的字节：提示符比新宽度宽时末尾带一个换行（见类说明的「补画时带不带换行」）；
-     * 上一行已经是同一条时不补画（返回 `null`，见类说明的「上一行已经是同一条时不补画」）。
+     * 上一行已经是同一条时不补画（返回 `null`，见类说明的「上一行那条多余的提示符」）。
      */
     private fun restore(line: ByteArray, columns: Int): ByteArray? {
         if (line.size <= columns - PROMPT_TOO_WIDE_MARGIN) return line
         if (line.contentEquals(lineBefore)) return null
         return line + CRLF
+    }
+
+    /** [line] 的开头是不是 [prefix]（[prefix] 为空时恒为真）。 */
+    private fun startsWith(line: ByteArray, prefix: ByteArray): Boolean {
+        if (line.size < prefix.size) return false
+        for (index in prefix.indices) {
+            if (line[index] != prefix[index]) return false
+        }
+        return true
     }
 
     private fun endsWithNewline(bytes: ByteArray): Boolean =
@@ -241,6 +278,24 @@ class PromptEraseRestorer {
          * `MIN_EDIT_SPACE` 是 7）。终端页的提示符 47 列，竖屏 55 列，所以竖屏下每次改列数都是这种情形。
          */
         private const val PROMPT_TOO_WIDE_MARGIN = 10
+
+        /**
+         * 删掉光标上一行：光标上移一行（`CSI A`）→ 擦空该行（`CSI 2 K`）→ 删除该行（`CSI M`），下面的行整体上移一行、
+         * 底部补空行。光标留在原来的行号与列上 —— 那一行现在就是 mksh 重画的那一行。
+         *
+         * 为什么要先擦空：被删的那一行正好是屏幕第 0 行时，libvterm 会把它推进回滚缓冲（`moverect_internal`：整行宽、
+         * 从左上角移出主屏的行），行数变多（转回竖屏）时又从回滚缓冲取回屏幕顶部 —— 850 真机验证时那条提示符就这样
+         * 回来了。擦空后再删，回滚缓冲里存的就只是一条空行。
+         */
+        private val REMOVE_ABOVE = byteArrayOf(
+            0x1b, '['.code.toByte(), 'A'.code.toByte(),
+            0x1b, '['.code.toByte(), '2'.code.toByte(), 'K'.code.toByte(),
+            0x1b, '['.code.toByte(), 'M'.code.toByte(),
+        )
+
+        /** [bytes] 是不是「删掉上一行」的序列（[REMOVE_ABOVE]）。 */
+        fun isRemoveAbove(bytes: ByteArray): Boolean = bytes.contentEquals(REMOVE_ABOVE)
+
         private const val CR = '\r'.code
         private const val LF = '\n'.code
         private val CRLF = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte())

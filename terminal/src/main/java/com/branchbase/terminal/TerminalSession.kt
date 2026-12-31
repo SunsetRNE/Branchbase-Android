@@ -204,13 +204,17 @@ class TerminalSession private constructor(
                 if (ready == WAKE) break
                 if (ready == TIMEOUT) {
                     // 确认窗口内没有新输出：shell 擦完在等输入，把那一行补画回屏幕（只给模拟器，不回写 PTY）。
-                    // 「先重画再擦」正好断在退格中间时也在这里收尾（只更新行跟踪，不补画）。
+                    // 「先重画再擦」正好断在退格中间时也在这里收尾（不补画；mksh 自己重画出了上一行那条提示符时删掉它）。
                     val restored = pendingRestore ?: restorer.settle(columns)
                     if (restored != null) {
                         if (!feed(restored, restored.size)) break
                         // 屏幕上那一行现在是补画的字节：行跟踪要跟上，否则下一次旋转后补不回来（真机录屏）。
                         restorer.onRestored(restored)
-                        Log.d(TAG, "补画被 shell 擦掉的一行 ${restored.size} 字节")
+                        if (PromptEraseRestorer.isRemoveAbove(restored)) {
+                            Log.d(TAG, "删掉上一行多余的提示符")
+                        } else {
+                            Log.d(TAG, "补画被 shell 擦掉的一行 ${restored.size} 字节")
+                        }
                     }
                     pendingRestore = null
                     timeout = -1

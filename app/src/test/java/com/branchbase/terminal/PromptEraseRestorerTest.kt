@@ -25,6 +25,13 @@ class PromptEraseRestorerTest {
     /** 竖屏（55 列）下补画出来的字节：提示符过宽，补画带换行，提示符独占一行。 */
     private val promptOwnRow = bytes("$prompt\r\n")
 
+    /** 删掉光标上一行的那段序列：光标上移一行（`CSI A`）→ 擦空该行（`CSI 2 K`）→ 删除该行（`CSI M`）。 */
+    private val removeAbove = byteArrayOf(
+        0x1b, '['.code.toByte(), 'A'.code.toByte(),
+        0x1b, '['.code.toByte(), '2'.code.toByte(), 'K'.code.toByte(),
+        0x1b, '['.code.toByte(), 'M'.code.toByte(),
+    )
+
     private fun bytes(text: String): ByteArray = text.toByteArray(StandardCharsets.US_ASCII)
 
     private fun erase(spaces: Int, prefix: String = ""): ByteArray =
@@ -148,37 +155,71 @@ class PromptEraseRestorerTest {
     }
 
     @Test
-    fun `转屏一圈后上一行已是提示符就不再补画`() {
-        // 849 真机验证的回归：竖屏（55 列）→ 横屏（121 列）→ 再转回竖屏（55 列）。
+    fun `转屏一圈后上一行那条多余的提示符被删掉`() {
+        // 850 的回归（用户录屏：横屏里两行提示符）：竖屏（55 列）→ 横屏（121 列）→ 再转回竖屏（55 列）。
         // 竖屏提示符过宽：纯擦除，补画带换行（提示符在上一行、输入行空着）；横屏提示符放得下：mksh 在输入行
-        // 自己重画提示符，不补画；转回竖屏：mksh 把输入行擦掉，而上一行已经是同一条提示符 —— 再补画就叠成两条。
-        // 不补：光标留在 shell 以为的那一行行首，屏幕上始终只有一条提示符，转多少圈都一样。
+        // 自己重画提示符 —— 上一行那条就多余了，删掉它；转回竖屏：mksh 把那一行擦掉，补画带换行。
+        // 横竖屏都只有一条提示符，转多少圈都一样。
         val restorer = startedRestorer()
         val redraw = erase(120, prefix = prompt)
         assertNull(restorer.feed(redraw, redraw.size, 121, true))
         assertTrue(restorer.awaitingQuiet)
-        assertNull(restorer.settle(121))
+        val removed = requireNotNull(restorer.settle(121))
+        assertArrayEquals(removeAbove, removed)
+        assertTrue(PromptEraseRestorer.isRemoveAbove(removed))
+        restorer.onRestored(removed)
         val back = erase(54)
-        assertNull(restorer.feed(back, back.size, 55, true))
+        assertArrayEquals(promptOwnRow, restorer.feed(back, back.size, 55, true))
+        restorer.onRestored(promptOwnRow)
         // 再转一圈：还是一样
         val redrawAgain = erase(118, prefix = prompt)
         assertNull(restorer.feed(redrawAgain, redrawAgain.size, 121, true))
-        assertNull(restorer.settle(121))
-        assertNull(restorer.feed(back, back.size, 55, true))
+        assertArrayEquals(removeAbove, requireNotNull(restorer.settle(121)))
+        restorer.onRestored(removeAbove)
+        assertArrayEquals(promptOwnRow, restorer.feed(back, back.size, 55, true))
     }
 
     @Test
-    fun `上一行是 mksh 自己印的提示符时同样不补画`() {
-        // 命令跑完之后 mksh 印出新提示符（过宽 → 强制换行，提示符独占一行），转屏一圈回来：
-        // 上一行是 mksh 自己印的那条，不补画（真实终端里这一行也是留着的）。
+    fun `上一行是 mksh 自己印的提示符时同样删掉`() {
+        // 命令跑完之后 mksh 印出新提示符（过宽 → 强制换行，提示符独占一行），转横屏后它在输入行再画一条：删掉上一行那条
         val restorer = PromptEraseRestorer()
         val output = bytes("hi\r\n$prompt\r\n")
         restorer.feed(output, output.size, 55, true)
         val redraw = erase(120, prefix = prompt)
         assertNull(restorer.feed(redraw, redraw.size, 121, true))
-        assertNull(restorer.settle(121))
+        val removed = requireNotNull(restorer.settle(121))
+        assertArrayEquals(removeAbove, removed)
+        restorer.onRestored(removed)
+        val back = erase(54)
+        assertArrayEquals(promptOwnRow, restorer.feed(back, back.size, 55, true))
+    }
+
+    @Test
+    fun `上一行没删成时退回不补画`() {
+        // 「删除上一行」的序列在确认窗口里作废了（调用方不写进模拟器、不调 onRestored）：上一行那条提示符还在，
+        // 转回竖屏时上一行已经是同一条 → 不补画（849 的保守做法）
+        val restorer = startedRestorer()
+        val redraw = erase(120, prefix = prompt)
+        assertNull(restorer.feed(redraw, redraw.size, 121, true))
+        assertArrayEquals(removeAbove, requireNotNull(restorer.settle(121)))
         val back = erase(54)
         assertNull(restorer.feed(back, back.size, 55, true))
+    }
+
+    @Test
+    fun `重画之前这一行放不进一行时不删上一行`() {
+        val restorer = startedRestorer()
+        val typed = bytes("x".repeat(60))
+        restorer.feed(typed, typed.size, 55, true)
+        val redraw = erase(40, prefix = "x".repeat(60))
+        assertNull(restorer.feed(redraw, redraw.size, 50, true) ?: restorer.settle(50))
+    }
+
+    @Test
+    fun `重画的那截放不进一行时不删上一行`() {
+        val restorer = startedRestorer()
+        val redraw = erase(100, prefix = prompt + "x".repeat(80))
+        assertNull(restorer.feed(redraw, redraw.size, 121, true) ?: restorer.settle(121))
     }
 
     @Test
@@ -204,15 +245,19 @@ class PromptEraseRestorerTest {
     }
 
     @Test
-    fun `横屏敲了字再转回竖屏补画的是提示符加输入`() {
-        // 横屏重画的是「提示符 + 已输入」，转回竖屏被擦掉的也是这一行；上一行只有提示符，不是同一条 → 照常补画
+    fun `横屏敲了字再转回竖屏由 mksh 自己重画输入`() {
+        // 横屏重画的是「提示符 + 已输入」，上一行那条提示符删掉；转回竖屏提示符过宽，mksh 自己把已输入的内容
+        // 重画在输入行上（「回车 + ls + 空格 + 退格」），补画器不插手
         val restorer = startedRestorer()
         val typed = bytes("ls")
         restorer.feed(typed, typed.size, 55, true)
-        val redraw = erase(120, prefix = "$prompt ls")
-        assertNull(restorer.feed(redraw, redraw.size, 121, true) ?: restorer.settle(121))
-        val back = erase(54)
-        assertArrayEquals(bytes("$prompt ls\r\n"), restorer.feed(back, back.size, 55, true))
+        // 提示符末尾自带一个空格，mksh 重画的是「提示符 + ls」，中间不多不少
+        val redraw = erase(120, prefix = "${prompt}ls")
+        val removed = requireNotNull(restorer.feed(redraw, redraw.size, 121, true) ?: restorer.settle(121))
+        assertArrayEquals(removeAbove, removed)
+        restorer.onRestored(removed)
+        val back = erase(52, prefix = "ls")
+        assertNull(restorer.feed(back, back.size, 55, true) ?: restorer.settle(55))
     }
 
     @Test
