@@ -5,17 +5,37 @@ package com.branchbase.terminal
  *
  * ## 为什么需要它
  *
- * Android 的 `/system/bin/sh`（mksh）在**列数变化**（我们改窗口尺寸 → SIGWINCH）时会把提示符那一行
- * 擦掉（`\r` + 一串空格 + 同样多的退格），却**不重画**，要等下一次按键才整行重画；只变行数时什么都不做。
+ * Android 的 `/system/bin/sh`（mksh）在**列数变化**（我们改窗口尺寸 → SIGWINCH）时会把提示符那一行擦掉。
  * 真机实测（本机 Python 伪终端实验）：首屏布局把 80 列改成 55 列后，shell 只吐了 109 字节的擦除序列，
  * 于是终端页首屏空着、光标在左上角，敲第一条命令才第一次看到提示符；每次旋转屏幕都一样。
+ * 只变行数时 shell 什么都不做。
  *
- * ## 两种序列（真机日志）
+ * ## 两种序列（读 mksh `edit.c` 的 `x_init_prompt` / `x_redraw` 核实的含义）
  *
- * - **纯擦除**：`\r` + N 个空格 + N 个退格。整行被擦空、光标回到行首 —— 这时把擦除前那一行补画回来。
- * - **先重画再擦**：`\r` + 行尾 + N 个空格 + N 个退格（提示符已在屏幕上、或有输入内容时 mksh 发的是这种）。
+ * - **纯擦除**：`\r` + N 个空格 + N 个退格，整行被擦空、光标回到行首。mksh 只在**提示符比新宽度宽**时这么发
+ *   （宽度 > 列数 − 10，见 [PROMPT_TOO_WIDE_MARGIN]）：它有意把提示符挤掉，输入行从第 0 列开始，
+ *   提示符留到下一次新提示符才另起一行印出来。846 起由这里把擦除前那一行补画回来。
+ * - **先重画再擦**：`\r` + 行尾 + N 个空格 + N 个退格。提示符放得下时 mksh 自己重画了提示符（连同已输入的内容），
  *   退格只退掉那 N 个空格，重画的那截留在屏幕上、光标停在它末尾 —— 这时**不补画**，
  *   只把行跟踪记成那一截（否则下一次擦除时「擦除前那一行」会是这段序列本身，放不进列数）。
+ *
+ * ## 补画时带不带换行
+ *
+ * 纯擦除（提示符过宽）时 mksh 心里想的输入行是第 0 列起的那一行。846 的补画把提示符原样印回光标处，
+ * 模拟器的光标就比 shell 想的超前了一整个提示符：短命令看不出来，敲到第 54 个字符 mksh 开始单行横向滚动
+ * （行尾那个 `<` 是它写的「左边还有内容」标记），重画落在下一行，看上去像错位。
+ * 所以补画的那一行比 `列数 − 10` 宽时，补画字节末尾带一个换行：提示符独占一行，光标落在下一行行首。
+ *
+ * ## 上一行已经是同一条时不补画
+ *
+ * 补画带换行时提示符留在上一行，shell 并不知道。转成放得下提示符的宽度（横屏）后，mksh 会在输入行
+ * 自己重画一遍提示符；再转回竖屏时它把那一行擦掉 —— 这时上一行已经有一条一模一样的提示符了
+ * （mksh 自己印的那条，或上一次补画的那条），再补画就叠成两条（849 真机验证：竖屏 → 横屏 → 竖屏转一圈，
+ * 提示符两行）。所以补画带换行前先看一眼上一行（[lineBefore]，按字节相同）：相同就不补，
+ * 光标留在 shell 以为的那一行行首，屏幕上的样子和刚印出新提示符时一样（提示符一行、输入一行），转多少圈都不变。
+ *
+ * 「上一行」按字节流推：上一个换行结束的那一行就是当前行上面那一行（回车只是回到行首，行没变）。
+ * 推错的情形（输出里夹了移动光标的转义序列）要碰巧字节也相同才会少补一条，不会多画。
  *
  * ## 三条保守规则（宁可漏补，不可错补）
  *
@@ -38,6 +58,15 @@ class PromptEraseRestorer {
     private var line = EMPTY
     private var lineLength = 0
     private var lineOverflow = false
+
+    /**
+     * 上一个换行结束的那一行 —— 也就是当前行上面那一行。只在换行时更新：回车只是回到行首，行还是同一行。
+     * 见类说明的「上一行已经是同一条时不补画」。
+     */
+    private var lineBefore = EMPTY
+
+    /** 上一个收到的字节是不是回车（CRLF 的换行处要靠它取回车定格的那一行）。 */
+    private var afterCarriageReturn = false
 
     /** 正在跟踪一段擦除序列（上一个字节是回车，或退格还没数完）。 */
     private var tracking = false
@@ -68,7 +97,10 @@ class PromptEraseRestorer {
             if (byte == CR || byte == LF) {
                 // 上一段「先重画再擦」还没数完退格就断了：先收尾，行内容才是重画的那截。
                 if (backspaces > 0) finishErase(columns)
-                previousLine = line.copyOf(lineLength)
+                val finished = line.copyOf(lineLength)
+                // 换行结束时这一行就是上一行。CRLF 的行内容在回车处已经定格（[previousLine]），换行这里拿到的是空串。
+                if (byte == LF) lineBefore = if (finished.isEmpty() && afterCarriageReturn) previousLine else finished
+                previousLine = finished
                 previousOverflow = lineOverflow
                 line = EMPTY
                 lineLength = 0
@@ -78,6 +110,7 @@ class PromptEraseRestorer {
                 eraseSpaces = 0
                 eraseContentEnd = 0
                 backspaces = 0
+                afterCarriageReturn = byte == CR
                 continue
             }
             append(byte)
@@ -125,11 +158,25 @@ class PromptEraseRestorer {
      *
      * 不跟的话，下一次擦除时「擦除前那一行」记的是上一段擦除序列本身（一百多个空格加退格），
      * 会被判成「放不进当前列数」而不再补画。
+     *
+     * [restored] 末尾带换行时（提示符过宽，见类说明）：补画的是上一行，光标已经在下一行行首，
+     * 所以上一行记成 [previousLine] 与 [lineBefore]、当前行记成空行。
      */
     fun onRestored(restored: ByteArray) {
-        line = restored.copyOf()
-        lineLength = restored.size
-        lineOverflow = restored.size > MAX_LINE_BYTES
+        if (endsWithNewline(restored)) {
+            val above = restored.copyOf(restored.size - CRLF.size)
+            previousLine = above
+            previousOverflow = above.size > MAX_LINE_BYTES
+            lineBefore = above
+            line = EMPTY
+            lineLength = 0
+            lineOverflow = false
+        } else {
+            // 补画不带换行：光标还停在 shell 以为的那一行上，它上面那一行没变。
+            line = restored.copyOf()
+            lineLength = restored.size
+            lineOverflow = restored.size > MAX_LINE_BYTES
+        }
         tracking = false
         runSpaces = 0
         eraseSpaces = 0
@@ -152,8 +199,23 @@ class PromptEraseRestorer {
             lineOverflow = prefixLength > MAX_LINE_BYTES
             return null
         }
-        return if (width >= MIN_ERASE_WIDTH && canRestore(columns, width)) previousLine else null
+        return if (width >= MIN_ERASE_WIDTH && canRestore(columns, width)) restore(previousLine, columns) else null
     }
+
+    /**
+     * 要补画的字节：提示符比新宽度宽时末尾带一个换行（见类说明的「补画时带不带换行」）；
+     * 上一行已经是同一条时不补画（返回 `null`，见类说明的「上一行已经是同一条时不补画」）。
+     */
+    private fun restore(line: ByteArray, columns: Int): ByteArray? {
+        if (line.size <= columns - PROMPT_TOO_WIDE_MARGIN) return line
+        if (line.contentEquals(lineBefore)) return null
+        return line + CRLF
+    }
+
+    private fun endsWithNewline(bytes: ByteArray): Boolean =
+        bytes.size >= CRLF.size &&
+            (bytes[bytes.size - 2].toInt() and 0xff) == CR &&
+            (bytes[bytes.size - 1].toInt() and 0xff) == LF
 
     private fun canRestore(columns: Int, eraseWidth: Int): Boolean =
         previousLine.isNotEmpty() && !previousOverflow && previousLine.size <= columns && eraseWidth <= columns
@@ -173,8 +235,15 @@ class PromptEraseRestorer {
 
         /** 擦除至少这么宽（空格数）：编辑时回显的「退格 空格 退格」只有一个空格，不算。 */
         private const val MIN_ERASE_WIDTH = 2
+
+        /**
+         * 提示符宽度超过 `列数 − 这个数` 时 mksh 把提示符挤掉（`edit.c` 的 `x_init_prompt`：`x_cols − 3 − MIN_EDIT_SPACE`，
+         * `MIN_EDIT_SPACE` 是 7）。终端页的提示符 47 列，竖屏 55 列，所以竖屏下每次改列数都是这种情形。
+         */
+        private const val PROMPT_TOO_WIDE_MARGIN = 10
         private const val CR = '\r'.code
         private const val LF = '\n'.code
+        private val CRLF = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte())
         private const val SPACE = ' '.code
         private const val BACKSPACE = 0x08
         private const val MAX_LINE_BYTES = 4096
