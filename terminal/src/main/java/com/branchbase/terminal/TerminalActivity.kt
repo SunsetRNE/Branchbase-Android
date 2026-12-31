@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -45,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +63,9 @@ import com.branchbase.uikit.theme.BranchbaseTheme
 import com.branchbase.uikit.theme.ThemeMode
 import org.connectbot.terminal.Terminal
 
+/** 终端上方留给第 0 行起点手柄的高度；留白里的触摸按 [TerminalStripForward] 转发给网格。 */
+private val TerminalTopInset = 24.dp
+
 /**
  * 终端页：全屏盖在首页之上（独立页面，不进 App 的页栈）。
  *
@@ -74,6 +80,12 @@ class TerminalActivity : ComponentActivity() {
     /** Intent 指定的会话；[NO_SESSION] = 没指定。 */
     private val requestedSessionId = mutableStateOf(NO_SESSION)
 
+    /** 终端顶部留白的位置（窗口坐标）；终端不在页面上时为 `null`。布局时由组合写入、主线程读。 */
+    private var stripForward: TerminalStripForward? = null
+
+    /** 正在进行的那根手指是不是从留白里起手的（是的话纵坐标要夹到网格顶边）。 */
+    private var forwarding = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedSessionId.value = intent.sessionId()
@@ -83,8 +95,63 @@ class TerminalActivity : ComponentActivity() {
                 ?.let { TerminalSessionManager.idleTimeoutOverrideMs = it }
         }
         setContent {
-            TerminalPage(requestedSessionId.value, onClose = { finish() })
+            TerminalPage(requestedSessionId.value, onClose = { finish() }, onStrip = { stripForward = it })
         }
+    }
+
+    /**
+     * 落在终端顶部留白里的触摸转发给网格。
+     *
+     * 选区起点在第 0 行时，起点手柄的圆盘整个画在留白里，而 termlib 的触摸节点从网格顶边才开始 ——
+     * 不转发的话按圆盘没有任何反应（真机复现）。几何见 [TerminalStripForward]。
+     * 只动从留白里起手的那根手指的纵坐标，其余触摸原样交给系统。
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val strip = stripForward?.takeIf { it.isValid }
+        if (strip == null) {
+            forwarding = false
+            return super.dispatchTouchEvent(ev)
+        }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> forwarding = strip.contains(ev.x, ev.y)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!forwarding) return super.dispatchTouchEvent(ev)
+                forwarding = false
+                return dispatchClamped(ev, strip)
+            }
+        }
+        if (!forwarding) return super.dispatchTouchEvent(ev)
+        return dispatchClamped(ev, strip)
+    }
+
+    /**
+     * 同一根手指的坐标副本：第一根手指的纵坐标夹到网格顶边。
+     *
+     * 单指时直接造一个不带历史点的事件（历史点没法跟着换算，`setHistorySize` 又不是公开 API）；
+     * 多指时复制原事件再改第一根手指的位置，别的手指不动。
+     */
+    private fun MotionEvent.clampedTo(strip: TerminalStripForward): MotionEvent {
+        val y = strip.mapY(getY(0))
+        return if (pointerCount == 1) {
+            MotionEvent.obtain(downTime, eventTime, action, getX(0), y, metaState)
+        } else {
+            MotionEvent.obtain(this).apply { setLocation(getX(0), y) }
+        }
+    }
+
+    /** 把一根从留白里起手的手指交给系统处理（坐标夹到网格顶边），处理完回收副本。 */
+    private fun dispatchClamped(ev: MotionEvent, strip: TerminalStripForward): Boolean {
+        val mapped = ev.clampedTo(strip)
+        return try {
+            super.dispatchTouchEvent(mapped)
+        } finally {
+            mapped.recycle()
+        }
+    }
+
+    override fun onPause() {
+        forwarding = false
+        super.onPause()
     }
 
     /** 页面已在栈顶时又收到打开请求（点通知）：切到指定会话。 */
@@ -114,7 +181,7 @@ class TerminalActivity : ComponentActivity() {
  * 浅色小卡浮在黑底上会像一块补丁。
  */
 @Composable
-private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit) {
+private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit, onStrip: (TerminalStripForward?) -> Unit) {
     val context = LocalContext.current
     val states by TerminalSessionManager.sessions.collectAsState()
     // 首帧先挂上已有的会话；没有再由下面的副作用新建 —— 组合里不做 fork 这类 IO。
@@ -181,6 +248,7 @@ private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit) {
 
     BranchbaseTheme(mode = ThemeMode.DARK) {
         val view = LocalView.current
+        val density = LocalDensity.current
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         // 悬浮的软键盘不给窗口留输入法边距（底部为 0）；停靠的会留。
         val floating = landscape && WindowInsets.ime.getBottom(LocalDensity.current) == 0
@@ -235,7 +303,23 @@ private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit) {
                             // 不留的话它会压到顶栏小卡上（真机首板）。
                             // 裁剪放在留白之外：终端区被压到 0 高时（横屏把软键盘停靠后，这台机的键盘占了八成高度）
                             // 模拟器仍会往下画，文字会漏到按键行和键盘底下；手柄画在留白里，照常可见。
-                            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(top = 24.dp),
+                            // 留白里的触摸转发给网格（见 [TerminalStripForward] 与本类的 dispatchTouchEvent）。
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clipToBounds()
+                                .onGloballyPositioned { coords ->
+                                    val origin = coords.positionInWindow()
+                                    onStrip(
+                                        TerminalStripForward(
+                                            left = origin.x,
+                                            right = origin.x + coords.size.width,
+                                            top = origin.y,
+                                            bottom = origin.y + with(density) { TerminalTopInset.toPx() },
+                                        ),
+                                    )
+                                }
+                                .padding(top = TerminalTopInset),
                             typeface = TerminalTypeface.monospace,
                             keyboardEnabled = true,
                             showSoftKeyboard = true,
@@ -243,6 +327,7 @@ private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit) {
                             // termlib 点终端只把焦点还回去、不叫键盘：被收起之后点终端叫不回来，这里显式叫一次。
                             onTerminalTap = { showSoftKeyboard(view) },
                         )
+                        DisposableEffect(Unit) { onDispose { onStrip(null) } }
                         if (floating) {
                             // 悬浮面板默认贴在终端区左下角：给它留出高度，终端内容不被盖住。
                             Spacer(Modifier.height(FloatingKeyPanelHeight))
