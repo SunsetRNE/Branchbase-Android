@@ -58,6 +58,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
@@ -70,6 +71,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.branchbase.ui.search.SearchType
 import com.branchbase.cache.PrefsJsonCache
 import com.branchbase.R
@@ -289,6 +292,20 @@ fun HomeScreen(
         mutableStateOf<List<com.branchbase.ui.task.TaskRecord>>(snapshot?.runningTasks ?: emptyList())
     }
 
+    // 进行中任务：本地 Room，零网络请求。**跟着库走**（852）：会话在后台被结束（空闲自动结束、
+    // 通知栏结束）、或从终端页返回，库里一变这里就重发 —— 以前只在「首页重新可见」时读一次，
+    // 应用在后台待久了会一直显示早已结束的任务（2026-12-31 真机：两条会话 20:06 就已空闲自动结束，
+    // 首页 20:58 还写着「运行中」）。
+    //
+    // 只在 Activity 处于 STARTED 时收集：退到后台不读库（与任务页同一个口径）；回前台重新收集时
+    // Room 会先发一份当前值，所以不会停在后台期间的状态。账号变了（[bucket] 变）就重启收集。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(bucket, context, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            com.branchbase.ui.task.TaskStore.observeRunning(context).collect { runningTasks = it }
+        }
+    }
+
     // 671：把这一份留给下一次重进（[HomeSnapshot]）。两栏都不在加载时才写 ——
     // 首进还没取完数时不能把「空」存成快照，否则下一次重进会拿它当结论。
     LaunchedEffect(
@@ -409,9 +426,7 @@ fun HomeScreen(
             // 待处理三路：并行取数（细节见 loadTodoCounts；失败各自为 null）
             launch { loadTodoCounts() }
         }
-        // 进行中任务：本地 Room，零网络请求
-        runningTasks = com.branchbase.ui.task.TaskStore.list(context)
-            .filter { it.status == com.branchbase.ui.task.TaskStatus.RUNNING }
+        // 进行中任务不在这里读：见上面跟着库走的那段（852）
         // 置顶选择每次回前台重读：管理页是点一下就写盘（没有保存按钮），
         // 而 Tab 保活时首页**不会被重建**（切回首页不重跑 remember），只在组合期读一次会读到旧值。
         // 键无变化时 `pinned` 的写回是同一个 List 实例，Compose 跳过重组，代价为零。

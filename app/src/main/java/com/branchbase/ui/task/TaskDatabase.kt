@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.branchbase.R
+import kotlinx.coroutines.flow.Flow
 
 /**
  * 任务中心（本地持久化任务记录）。
@@ -130,6 +131,15 @@ interface TaskDao {
 
     @Query("SELECT * FROM tasks WHERE account = :account ORDER BY createdAt DESC")
     suspend fun all(account: String): List<TaskEntity>
+
+    /**
+     * 观察当前账号「运行中」的任务：库里一有变动（新建 / 结束 / 删除 / 进度）就重发一整份。
+     *
+     * 给首页「进行中」用 —— 那里以前只在「首页重新可见」时读一次，应用在后台待久了
+     * 会一直显示早已结束的任务（852）。
+     */
+    @Query("SELECT * FROM tasks WHERE account = :account AND status = 'RUNNING' ORDER BY createdAt DESC")
+    fun observeRunning(account: String): Flow<List<TaskEntity>>
 
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun byId(id: Long): TaskEntity?

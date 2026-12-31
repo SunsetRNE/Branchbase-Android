@@ -129,7 +129,8 @@ class HomeRowsShellWiringTest {
             home to "BranchbaseLazyColumn",
             home to "PageResumeEffect",
             home to "Avatar(",
-            home to "TaskStore.list(",
+            // 852 起壳里读任务走 `observeRunning`（跟着库走），取数仍然只在壳里
+            home to "TaskStore.observeRunning(",
             home to "Logger.",
             frequent to "RustBridge.getJson(",
             frequent to "PrefsJsonCache",

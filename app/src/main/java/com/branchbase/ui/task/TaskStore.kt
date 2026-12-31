@@ -6,6 +6,11 @@ import com.branchbase.core.AccountStore
 import com.branchbase.ui.log.LogCategory
 import com.branchbase.ui.log.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -96,6 +101,21 @@ object TaskStore {
     /** 查询当前账号的全部任务（按创建时间倒序）。 */
     suspend fun list(context: Context): List<TaskRecord> = withContext(Dispatchers.IO) {
         runCatching { dao(context).all(account(context)).map { it.toRecord() } }.getOrDefault(emptyList())
+    }
+
+    /**
+     * 观察当前账号「运行中」的任务：库里一有变动就重发一整份（Room 失效通知驱动，不轮询）。
+     *
+     * 账号在**开始收集那一刻**读一次 —— 换账号时调用方要重启收集（首页拿账号桶做键）。
+     * 读库出错时发一份空列表并留痕，不让收集方崩掉（与 [list] 的兜底口径一致）。
+     */
+    fun observeRunning(context: Context): Flow<List<TaskRecord>> = flow {
+        emitAll(
+            dao(context).observeRunning(account(context)).map { list -> list.map { it.toRecord() } },
+        )
+    }.catch { error ->
+        Logger.warn(LogCategory.LOCAL_TASK, "任务中心", "运行中任务读取失败：${error.javaClass.simpleName}")
+        emit(emptyList())
     }
 
     /** 查询单条（id 全局唯一，不区分账号）。 */
