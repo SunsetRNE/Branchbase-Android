@@ -21,10 +21,12 @@ import org.connectbot.terminal.TerminalEmulatorFactory
  *
  * ## 线程模型
  *
- * - **读线程**：`poll(PTY 主端, 唤醒管道)` → 可读才 `read` → 喂给模拟器。读到 EOF（shell 退出）
- *   后 `waitpid` 取退出码，最后由**它自己**关掉主端 fd；
+ * - **读线程**：`poll(PTY 主端, 唤醒管道)` → 可读才 `read` → 自己把字节分小块喂给模拟器，但只在主线程空闲时
+ *   （模拟器不是线程安全的，读线程写输出与主线程 `resize` / 读单元格不能并发，见 [OutputGate]）。
+ *   读到 EOF（shell 退出）后 `waitpid` 取退出码，最后由**它自己**关掉主端 fd；
  * - **写线程**：键盘 / 粘贴的字节排队写进 PTY（粘贴一大段时主线程不能被写阻塞）；
- * - **主线程**：模拟器的回调（按键、尺寸变化、OSC 52 剪贴板）都挂在主 Looper 上。
+ * - **主线程**：模拟器的回调（按键、尺寸变化、OSC 52 剪贴板）、尺寸变化与按键都挂在主 Looper 上；
+ *   开始处理每条消息前等读线程把手上的那一小块喂完。
  *
  * ## 三条收尾纪律（错了会串会话）
  *
@@ -46,6 +48,21 @@ class TerminalSession private constructor(
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * 读线程与主线程之间的闸门：读线程只在主线程空闲时喂模拟器（见 [OutputGate]）。
+     */
+    private val gate = OutputGate(
+        idleDetection = { MainDispatchMonitor.idleDetection },
+        // 兜底（观测不到主线程消息起止）才走这里：延后 1 ms 投递，让主线程的消息队列在两块之间有「空闲」，
+        // 系统排在空闲上的活（回收已结束的页面等）才有机会跑。
+        postToMain = { task -> mainHandler.postDelayed(task, POSTED_GAP_MS) },
+        isMainThread = { Looper.myLooper() == Looper.getMainLooper() },
+    )
+
+    /** 喂输出的小块大小：按上一块的耗时自适应（见 [FeedChunkSizer]）。只在读线程用。 */
+    private val chunkSizer = FeedChunkSizer()
+
     private val writer = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "terminal-writer").apply { isDaemon = true }
     }
@@ -81,6 +98,7 @@ class TerminalSession private constructor(
     val exitCode: StateFlow<Int?> = _exitCode.asStateFlow()
 
     init {
+        MainDispatchMonitor.register(gate)
         Thread(::readLoop, "terminal-reader").apply { isDaemon = true }.start()
     }
 
@@ -88,6 +106,8 @@ class TerminalSession private constructor(
     fun finish() {
         if (finished) return
         finished = true
+        gate.close()
+        MainDispatchMonitor.unregister(gate)
         if (!reaped) {
             PtyNative.nativeKill(pid, SIGKILL)
         }
@@ -150,6 +170,23 @@ class TerminalSession private constructor(
         resize(dimensions)
     }
 
+    /**
+     * 把 [buffer] 的前 [length] 个字节喂给模拟器（读线程）：切成小块，一块一轮。
+     *
+     * 每喂完一块重新排一次轮次，主线程要处理消息时最多等这一小块。会话已结束时返回 `false`，调用方应停止读取。
+     */
+    private fun feed(buffer: ByteArray, length: Int): Boolean {
+        var offset = 0
+        while (offset < length) {
+            val size = minOf(chunkSizer.size, length - offset)
+            val started = System.nanoTime()
+            if (!gate.runTurn { emulator.writeInput(buffer, offset, size) }) return false
+            chunkSizer.adapt(System.nanoTime() - started)
+            offset += size
+        }
+        return true
+    }
+
     private fun copyToClipboard(text: String) {
         val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
@@ -168,9 +205,9 @@ class TerminalSession private constructor(
                 if (ready == TIMEOUT) {
                     // 确认窗口内没有新输出：shell 擦完在等输入，把那一行补画回屏幕（只给模拟器，不回写 PTY）。
                     // 「先重画再擦」正好断在退格中间时也在这里收尾（只更新行跟踪，不补画）。
-                    pendingRestore = pendingRestore ?: restorer.settle(columns)
-                    pendingRestore?.let { restored ->
-                        emulator.writeInput(restored, 0, restored.size)
+                    val restored = pendingRestore ?: restorer.settle(columns)
+                    if (restored != null) {
+                        if (!feed(restored, restored.size)) break
                         // 屏幕上那一行现在是补画的字节：行跟踪要跟上，否则下一次旋转后补不回来（真机录屏）。
                         restorer.onRestored(restored)
                         Log.d(TAG, "补画被 shell 擦掉的一行 ${restored.size} 字节")
@@ -185,18 +222,17 @@ class TerminalSession private constructor(
                 }
                 val n = PtyNative.nativeRead(masterFd, buffer, 0, buffer.size)
                 if (n <= 0) break
-                emulator.writeInput(buffer, 0, n)
+                // 字节由读线程自己喂给模拟器（见 OutputGate）；会话已结束时它返回 false，不再读。
+                if (!feed(buffer, n)) break
                 // 确认窗口里又来了输出：上一段擦除作废（restorer 只在再次认出完整序列时才返回）。
                 pendingRestore = restorer.feed(buffer, n, columns, match = System.nanoTime() < eraseWindowUntil)
                 timeout = if (pendingRestore != null || restorer.awaitingQuiet) PromptEraseRestorer.CONFIRM_MS else -1
             }
             // 无论怎么出循环都回收子进程（不回收会留僵尸）；shell 自己退出时，缓冲里的输出
-            // 这时已经全部读完并上屏，退出码也在这里取。
+            // 这时已经全部读完并喂给模拟器，退出码也在这里取。
             val code = PtyNative.nativeWaitFor(pid)
             reaped = true
-            if (!finished) {
-                mainHandler.post { _exitCode.value = code }
-            }
+            if (!finished) _exitCode.value = code
         } catch (e: Throwable) {
             // 原生层抛异常（fd 已被别处关掉等）：会话就此结束并留一条日志，不能让线程带着异常崩掉进程。
             Log.e(TAG, "读线程异常结束", e)
@@ -215,6 +251,9 @@ class TerminalSession private constructor(
     companion object {
         private const val TAG = "Terminal"
         private const val READ_BUFFER_BYTES = 8 * 1024
+
+        /** 兜底模式下两块之间给主线程留的空闲（见 [gate]）。 */
+        private const val POSTED_GAP_MS = 1L
         private const val SIGKILL = 9
         private const val READABLE = 1
         private const val WAKE = 2
