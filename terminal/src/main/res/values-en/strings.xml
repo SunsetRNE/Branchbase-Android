@@ -44,4 +44,5 @@
     <string name="terminal_notification_permission_body">Sessions keep running after the page is closed. You can view and end them from the notification.</string>
     <string name="terminal_notification_permission_later">Not now</string>
     <string name="terminal_notification_permission_allow">Allow</string>
+    <string name="terminal_bridge_notification_channel">Terminal commands</string>
 </resources>

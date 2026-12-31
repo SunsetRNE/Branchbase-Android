@@ -24,12 +24,20 @@ internal object TerminalNotifications {
 
     const val CHANNEL_ID = "terminal_sessions"
 
+    /** 能力桥 `notify` 命令的频道。 */
+    const val BRIDGE_CHANNEL_ID = "terminal_bridge"
+
     /** 还没有会话可显示时给前台服务垫的那条（会话刚起又立刻结束的那一瞬）。 */
     const val PLACEHOLDER_ID = 6999
 
     private const val SESSION_ID_BASE = 7000
     private const val IDLE_NOTICE_ID_BASE = 7100
+    private const val BRIDGE_NOTICE_ID_BASE = 7200
+    private const val BRIDGE_NOTICE_ID_SPAN = 800
     private const val KILL_REQUEST_OFFSET = 1_000_000
+
+    /** `notify` 的通知 id 轮转（7200..7999），同一秒里发好几条也不互相盖掉。 */
+    private val bridgeNoticeCounter = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** 会话通知的 id（会话编号从 1 起，进程内不重复）。 */
     fun sessionNotificationId(sessionId: Long): Int = SESSION_ID_BASE + (sessionId % 1000).toInt()
@@ -90,6 +98,28 @@ internal object TerminalNotifications {
             .notify(IDLE_NOTICE_ID_BASE + (session.id % 1000).toInt(), notification)
     }
 
+    /**
+     * 能力桥 `notify` 命令发的一条通知（独立频道、会响）；点开回到终端页。
+     *
+     * @return `false` = 通知权限没给（系统会静默丢掉，所以要如实告诉调用方）。
+     */
+    @SuppressLint("MissingPermission") // canPost() 查过 POST_NOTIFICATIONS
+    fun postBridge(context: Context, title: String, text: String): Boolean {
+        if (!canPost(context)) return false
+        ensureBridgeChannel(context)
+        val notification = NotificationCompat.Builder(context, BRIDGE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_terminal_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(openIntent(context, TerminalSessionManager.mostRecentLive()?.id ?: TerminalActivity.NO_SESSION))
+            .build()
+        val id = BRIDGE_NOTICE_ID_BASE + bridgeNoticeCounter.getAndIncrement() % BRIDGE_NOTICE_ID_SPAN
+        NotificationManagerCompat.from(context).notify(id, notification)
+        return true
+    }
+
     private fun builder(context: Context): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_terminal_notification)
@@ -110,6 +140,20 @@ internal object TerminalNotifications {
                 context.getString(R.string.terminal_notification_channel),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply { setShowBadge(false) },
+        )
+    }
+
+    /** 能力桥 `notify` 的频道：默认重要度（会响），与会话状态那条静音频道分开。 */
+    private fun ensureBridgeChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(BRIDGE_CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
+                BRIDGE_CHANNEL_ID,
+                context.getString(R.string.terminal_bridge_notification_channel),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
         )
     }
 

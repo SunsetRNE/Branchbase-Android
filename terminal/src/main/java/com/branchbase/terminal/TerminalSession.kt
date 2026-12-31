@@ -363,7 +363,7 @@ class TerminalSession private constructor(
                     cmd = SHELL,
                     cwd = home.path,
                     args = arrayOf("sh"),
-                    envVars = environment(home, tmp).toTypedArray(),
+                    envVars = environment(home, tmp, TerminalBridgeServer.socketPath(app)).toTypedArray(),
                     pidOut = pidOut,
                     rows = INITIAL_ROWS,
                     cols = INITIAL_COLS,
@@ -389,11 +389,15 @@ class TerminalSession private constructor(
          *
          * `TERM` 必须给：Android 的 `/system/etc/mkshrc` 在它缺失时会补成 `vt102`。
          * `ANDROID_*` 给系统工具（`app_process` 之类）认路用。
+         * `FPATH` 让 mksh 自动装载能力桥的命令函数，`BRANCHBASE_BRIDGE` 是桥的 socket 路径（见 [TerminalBridge]）。
+         * 数据目录不可执行，所以桥命令不走 `PATH`（直接执行会被 SELinux 拒，见 [TerminalBridgeScripts]）。
          */
-        private fun environment(home: File, tmp: File): List<String> = listOf(
+        private fun environment(home: File, tmp: File, bridgeSocket: String): List<String> = listOf(
             "HOME=${home.path}",
             "PWD=${home.path}",
             "PATH=/system/bin:/system/xbin",
+            "FPATH=${File(home, TerminalBridgeScripts.BIN_DIR).path}",
+            "BRANCHBASE_BRIDGE=$bridgeSocket",
             "TERM=xterm-256color",
             "COLORTERM=truecolor",
             "LANG=en_US.UTF-8",

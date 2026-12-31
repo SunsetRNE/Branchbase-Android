@@ -2,6 +2,7 @@ package com.branchbase.ui.task
 
 import android.content.Context
 import android.content.Intent
+import com.branchbase.terminal.TerminalBridgeGlue
 import com.branchbase.terminal.TerminalEnd
 import com.branchbase.terminal.TerminalEndReason
 import com.branchbase.terminal.TerminalSessionManager
@@ -46,6 +47,8 @@ internal object TerminalTaskGlue : TerminalTaskHooks, TerminalTaskPort {
         app = application
         TerminalSessionManager.taskHooks = this
         TerminalTaskRegistry.port = this
+        // 能力桥的壳侧接线（同一源集里的另一个类）：把只读能力交给 `:terminal` 的命令层。
+        TerminalBridgeGlue.install(application)
         // 进程刚起：上次留下的「运行中」终端记录对应的会话已经随进程没了，收成失败。
         scope.launch {
             for (record in TaskStore.list(application)) {

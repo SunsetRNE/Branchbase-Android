@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">Сессии продолжают работать после закрытия страницы. Их можно посмотреть и завершить из уведомления.</string>
     <string name="terminal_notification_permission_later">Позже</string>
     <string name="terminal_notification_permission_allow">Разрешить</string>
+    <string name="terminal_bridge_notification_channel">Команды терминала</string>
 </resources>

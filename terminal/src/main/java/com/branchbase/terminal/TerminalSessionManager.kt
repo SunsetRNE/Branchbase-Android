@@ -124,6 +124,8 @@ object TerminalSessionManager {
         if (live >= MAX_LIVE_SESSIONS) throw TerminalSessionLimitException(MAX_LIVE_SESSIONS)
         val id = nextId
         val title = app.getString(R.string.terminal_session_title, id)
+        // 能力桥：脚本要在 shell 起来前写好（PATH 里就指着那个目录），监听起不来只记日志。
+        TerminalBridge.onSessionCreated(app)
         val session = TerminalSession.start(app, id, title, ::onSessionEnded)
         nextId = id + 1
         appContext = app

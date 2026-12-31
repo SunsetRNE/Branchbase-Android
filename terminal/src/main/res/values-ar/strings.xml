@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">تستمر الجلسات في العمل بعد إغلاق الصفحة. يمكنك عرضها وإنهاؤها من الإشعار.</string>
     <string name="terminal_notification_permission_later">لاحقًا</string>
     <string name="terminal_notification_permission_allow">السماح</string>
+    <string name="terminal_bridge_notification_channel">أوامر الطرفية</string>
 </resources>

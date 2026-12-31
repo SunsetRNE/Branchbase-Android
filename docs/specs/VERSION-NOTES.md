@@ -404,6 +404,32 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      cccodroid 在前台时仍见过两次短暂冻结（约 47 秒、约 16 秒）后自行恢复，原因未查。
    - 没改代码：851 与 852 的提交内容不变，853 只动两份文档与版本号。
 
+⑩ **终端能力桥首批：七条只读 / 本机命令（实验性）**（2027-01-01，versionCode 854，用户裁决首批范围「只读 + 本机动作：`repo` / `issue` / `pr` 的 list 与 view、`task list`、`clip` 读写、`notify`、`open`；全部支持 `--json`；不改远端数据」，并批准开工）：
+   `versionCode` 853 → 854。
+   为什么：终端里的 shell 跑在应用 uid 下，经典的安卓 shell 命令基本失效（`terminal-design.md` §3），「可玩性」主要来自 App 自己的能力。
+   让每个能力同时有界面和命令两种入口，脚本与以后的 Agent 都能驱动。
+   改了什么：
+   - 传输：文件系统上的 unix socket（`<files>/bridge.sock`），客户端经系统自带的 `nc -U` 连它；协议是「一行头 `BB1 <命令> <参数个数>` + 每个参数以 NUL 结尾」，
+     响应是「一行退出码 + 正文」。不新增第二个可执行文件（发布链路不动）；socket 在应用私有目录里，服务端再用 `SO_PEERCRED` 核对对端 uid。
+   - 客户端是 mksh 函数而不是 `PATH` 里的脚本：数据目录对应用自己不可执行（W^X），所以命令经 `FPATH` 自动装载
+     （`$HOME/.branchbase/bin/<名字>` 里是一条完整的函数定义），转发给永远经 `sh` 读着跑的分发器 `$HOME/.branchbase/bridge`。
+     会话环境因此多两条：`FPATH`、`BRANCHBASE_BRIDGE`。
+   - 命令层（纯 Kotlin）：`repo list|view` / `issue list|view` / `pr list|view` / `task list` / `clip get|set` / `notify` / `open` / `bridge help`；
+     默认文本，`--json` 给脚本（列表每行一个对象）；错误统一是 `{"error":{"code":…,"message":…}}` 走标准错误、
+     退出码 2 用法 / 3 找不到 / 4 要登录 / 5 本机动作当前做不了 / 6 桥不可用 / 1 其它。
+   - 壳侧接线 `TerminalBridgeGlue`（`app/src/terminal/java`，由 `TerminalTaskGlue.install` 顺手装上）：界面背后的同一套实现 ——
+     `RustBridge` + 同一批解析器、`TaskStore.list`、外跳守卫；令牌只在内存里传给引擎。
+   - 本机动作：`clip get` 与 `open` 要求应用拿到焦点（后台会被系统静默拦下），做不到时如实报错；
+     `notify` 走独立频道（新增一条频道名，十种语言）。
+   - 钉子 70 条（协议 12 / JSON 7 / 命令 35 / 脚本 6 / 接线 10）；全量单测 2182 条 0 失败 1 跳过（276 个测试类）；i18n 门禁通过。
+   - 单测抓到一个真 bug：`issue view` / `pr view` 的「多余参数」检查按 `list` 的参数个数算，把编号本身当成了多余参数
+     （`issue view o/a 12` 直接报用法错）；改成按每条子命令实际吃掉的参数个数判。
+   - 真机（854 的 Beta 包 `2.3.7-20270101-0138`，本机内核）：真会话里 `bridge help` / `clip get` / `task list` 正常；
+     逐条命令的文本与 `--json` 输出、用法错（2）、找不到（3）、不在前台（5）都对；`notify` 的通知进了通知栏，`open` 打开了浏览器。
+     三处真机才暴露的问题已修：脚本放进 `PATH` 直接执行被拒（改 `FPATH` + `sh`）、`clip get` 在终端页里误报「不在前台」
+     （前台状态改在应用启动时挂）、应用被冻结在后台时客户端干等（`nc -W` 300 秒降到 60 秒）。
+   - 已知边界：`repo list` 没有推送时间与 `fork` 标记（引擎的仓库模型不带）；命令只在 mksh 里有；命令行文案不本地化。详见 `terminal-design.md` §7。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7172,8 +7198,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：853 → 424）
+## 三、`versionCode` 流水（当前：854 → 424）
 
+- **854**：**终端能力桥首批：七条只读 / 本机命令（实验性）** —— 终端里的 shell 跑在应用 uid 下，经典安卓 shell 命令基本失效，所以让 App 的能力有命令入口：文件系统上的 unix socket + `nc -U` 客户端脚本，协议是「一行头 + NUL 结尾的参数」；`repo` / `issue` / `pr` 的 list 与 view、`task list`、`clip` 读写、`notify`、`open`，全部支持 `--json`，不改远端数据。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑩。
 - **853**：**终端后台运行依赖系统「耗电管理」设为「完全允许」（已知边界，只改文档）** —— 核验 852 时发现应用退到后台约 5 秒后整个进程连同 shell 被厂商冻结（前台服务挡不住），后台命令停住、空闲自动结束要等回到前台才触发；用户定位是耗电管理处在「智能优化后台」，改成「完全允许」后永久冻结消失，`terminal-design.md` §7 加了这条已知边界。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑨。
 - **852**：**首页「进行中」跟着任务库走（修「看着像假数据」）** —— 首页以前只在「重新可见」时读一次任务库，任务在后台结束后仍显示「运行中」（2026-12-31 真机：两条终端会话 20:06 已空闲自动结束，20:58 首页仍写着运行中）；`TaskDao.observeRunning` + `TaskStore.observeRunning` 给出 Flow，首页在 `STARTED` 期间收集。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑧。
 - **851**：**终端前台服务 + 多会话 + 任务页集成 + 空闲自动结束（实验性）** —— 会话改归进程级 `TerminalSessionManager`；`TerminalService`（specialUse）每条活着的会话一条常驻通知（点开回到终端、带「结束会话」）；30 分钟无输入输出且 shell 前面没有命令在跑则自动结束并通知；终端页顶栏会话浮窗（新建 / 切换 / 结束 / 移除）；任务页新增 `TaskKind.TERMINAL`（点开回到会话、可结束）。用户裁决「前台服务加空闲自动结束」「会话即任务 + 多会话」。真机冒烟待做。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑦。

@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">ページを閉じてもセッションは実行を続けます。通知から確認・終了できます。</string>
     <string name="terminal_notification_permission_later">後で</string>
     <string name="terminal_notification_permission_allow">許可</string>
+    <string name="terminal_bridge_notification_channel">ターミナルコマンド</string>
 </resources>

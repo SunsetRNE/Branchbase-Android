@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">工作階段在頁面關閉後會繼續執行，可以在通知中查看和結束。</string>
     <string name="terminal_notification_permission_later">暫不</string>
     <string name="terminal_notification_permission_allow">允許</string>
+    <string name="terminal_bridge_notification_channel">終端機命令</string>
 </resources>

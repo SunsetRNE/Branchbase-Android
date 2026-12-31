@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">Les sessions continuent de s\'exécuter après la fermeture de la page. Vous pouvez les voir et les terminer depuis la notification.</string>
     <string name="terminal_notification_permission_later">Plus tard</string>
     <string name="terminal_notification_permission_allow">Autoriser</string>
+    <string name="terminal_bridge_notification_channel">Commandes de terminal</string>
 </resources>

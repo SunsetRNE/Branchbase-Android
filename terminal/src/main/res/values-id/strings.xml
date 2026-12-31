@@ -42,4 +42,5 @@
     <string name="terminal_notification_permission_body">Sesi tetap berjalan setelah halaman ditutup. Anda dapat melihat dan mengakhirinya dari notifikasi.</string>
     <string name="terminal_notification_permission_later">Nanti</string>
     <string name="terminal_notification_permission_allow">Izinkan</string>
+    <string name="terminal_bridge_notification_channel">Perintah terminal</string>
 </resources>

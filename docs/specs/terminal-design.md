@@ -1,14 +1,14 @@
 # 终端命令行模拟（实验性）
 
-> 状态：批次 2（前台服务 / 多会话 / 任务页集成 / 空闲自动结束）已实现（2026-12-31，versionCode 851）；
-> 真机首板已跑（发现并修掉一处黑屏，见 §6），其余几段**待跑**。
+> 状态：批次 2（前台服务 / 多会话 / 任务页集成 / 空闲自动结束）已实现（2026-12-31，versionCode 851），真机已验；
+> 批次 3（能力桥首批）已实现（2027-01-01，versionCode 854），见 §5.8。
 > 本文件是设计与进度的唯一真源。
 >
 > 真源 / 引用者：`terminal/`（模块）、`core/src/pty/`（原生）、
 > `app/src/main/java/com/branchbase/ui/home/HomeScreen.kt` 的 `openTerminal`（入口）、
-> `app/build.gradle.kts` 的 `terminalInRelease`（通道开关）与 `src/terminal/java`（任务页接线源集）、
+> `app/build.gradle.kts` 的 `terminalInRelease`（通道开关）与 `src/terminal/java`（任务页与能力桥的接线源集）、
 > `app/src/test/java/com/branchbase/terminal/`（钉子：JNI 签名 / 提示符补画 / 按键行排布与键码 / 粘滞修饰键 /
-> 输出闸门 / 空闲判定 / 壳与模块的约定）。
+> 输出闸门 / 空闲判定 / 能力桥的协议、命令、脚本与接线 / 壳与模块的约定）。
 
 ## 1. 定位
 
@@ -73,7 +73,7 @@
 | 2a | 额外按键行（Esc / Tab / Ctrl / Alt / 方向 / Home / End / PgUp / PgDn / `-` `/` `|` `~`） | 完成（versionCode 847） |
 | 2 | 前台服务（切后台继续跑）/ 多会话 / 任务页集成 / 空闲自动结束 | 已实现（851），真机冒烟待做 |
 | 2c | 字体档位与主题跟随 App 设置、粗斜体合成 | 未开工（用户 2026-12-31：跟着批次 2、3 一起做） |
-| 3 | App 能力桥首批命令 + `--json`（只读 + 本机动作） | 范围已裁决，未开工 |
+| 3 | App 能力桥首批命令 + `--json`（只读 + 本机动作） | 已实现（854），见 §5.8 |
 | 4 | 随包工具 + `pkg` 手动安装（linker64 + preload） | 未开工 |
 | 5 | 特权模式 | 未开工 |
 | 6 | 脚本化 / 钩子 / 自动化 | 未开工 |
@@ -136,9 +136,11 @@
 
 ### 5.4 环境
 
-子进程的环境**只有**这十一条，不继承 App 进程的：`HOME`（`<files>/home`）、`PWD`、`PATH`（`/system/bin:/system/xbin`）、
+子进程的环境**只有**这十三条，不继承 App 进程的：`HOME`（`<files>/home`）、`PWD`、`PATH`（`/system/bin:/system/xbin`）、
+`FPATH`（`<home>/.branchbase/bin`，能力桥的命令函数）、`BRANCHBASE_BRIDGE`（能力桥的 socket 路径）、
 `TERM=xterm-256color`、`COLORTERM`、`LANG`、`TMPDIR`、`ANDROID_ROOT`、`ANDROID_DATA`、`ANDROID_STORAGE`、`EXTERNAL_STORAGE`。
 `TERM` 必须给：Android 的 `/system/etc/mkshrc` 在它缺失时会补成 `vt102`。
+`FPATH` 与 `BRANCHBASE_BRIDGE` 是批次 3 能力桥带来的（见 §5.8）；`PATH` 不变 —— 数据目录不可执行，桥命令不能放进 `PATH`。
 
 ### 5.5 权限
 
@@ -209,6 +211,63 @@
   「类确实编进了变体、`install` 是静态方法」由 `TerminalGlueCompiledTest` 钉住。
   源集目录要同时挂到 `java` 与 `kotlin` 两侧：只挂 `java` 时 AGP 9 的内置 Kotlin 编译器不认，接线类不进包、装配静默跳过（真机首板）。
 
+### 5.8 能力桥（批次 3）
+
+让 App 的能力在终端里有命令入口。首批**只读 + 本机动作**（用户裁决）：`repo` / `issue` / `pr` 的 list 与 view、`task list`、
+`clip` 读写、`notify`、`open`；全部支持 `--json`；不改远端数据。
+
+- **传输**：文件系统上的 unix socket（`<files>/bridge.sock`），会话环境 `BRANCHBASE_BRIDGE` 指着它；客户端经系统自带的
+  `nc -U` 连它（toybox 0.8.12-android，真机验过）。选文件系统而不是抽象命名空间：`nc` 的命令行传不进 NUL 开头的地址。
+  不往包里塞第二个可执行文件：发布链路不动（PTY 已经并进现有 `.so`）。socket 在应用私有目录（0700）里，别的应用进不来；
+  服务端再用 `SO_PEERCRED`（`LocalSocket.getPeerCredentials`）核对对端 uid 必须是本应用 —— 两道门。
+  文件系统 socket 的建法：`LocalServerSocket(String)` 只建**抽象命名空间**的 socket，所以先拿一个 `LocalSocket`
+  绑到带 `Namespace.FILESYSTEM` 的地址上（`bind` 之后 `Os.listen`），再用 `LocalServerSocket(FileDescriptor)`
+  把同一个 fd 包成监听端；绑地址的那个 `LocalSocket` 要一直拿着引用（`LocalSocketImpl` 的 finalizer 会关掉没人引用的 fd）。
+- **客户端是 mksh 函数，不是 `PATH` 里的脚本**（`TerminalBridgeScripts`）：数据目录对应用自己**不可执行**
+  （targetSdk ≥ 29 的 W^X；真机首板把脚本放进 `PATH` 后 `bridge help` 报 `Permission denied`、退出码 126）。
+  所以命令经 `FPATH` 自动装载：`$HOME/.branchbase/bin/<名字>` 里是一条完整的函数定义
+  （`repo() { sh "$HOME/.branchbase/bridge" repo "$@"; }`），mksh 在 `PATH` 里找不到这个名字时到 `FPATH` 找同名文件、装载并执行；
+  `$HOME/.branchbase/bridge` 是分发器，永远经 `sh` 读着跑。`FPATH` 是环境变量，所以交互式会话、`sh -c`、会话里跑的脚本都能用。
+  mksh 要求文件里是完整的函数定义；只写函数体会被判成「没定义出这个函数」（真机验过）。
+- **协议**（`TerminalBridgeProtocol`，纯 Kotlin）：请求 = 一行头 `BB1 <命令> <参数个数>\n` + 每个参数以 NUL 结尾；
+  响应 = 一行退出码 + 正文，写完关连接。参数不用转义（shell 的 `printf '%s\0' "$@"` 直接发），个数写在头里
+  （不靠 EOF —— `nc` 读完标准输入未必半关连接）。上限：头 256 字节、参数 64 个、单个参数 2 MiB、同时 4 条连接、读超时 10 秒。
+  客户端 `nc -w 5 -W 60`：60 秒没有任何应答就放弃（应用进程被系统冻结时没人应答，见 §7）。
+- **命令层**（`TerminalBridgeCommands`，纯 Kotlin）：认参数、调端口、出文案。默认给人看的文本，`--json` 给脚本
+  （列表 = 每行一个对象，好用 grep / awk 处理；单条 = 两格缩进的一个对象）。错误永远是
+  `{"error":{"code":…,"message":…}}`、走标准错误、退出码非 0：2 用法 / 3 找不到 / 4 要登录 / 5 本机动作当前做不了 /
+  6 桥不可用 / 1 其它。命令行的文案**不本地化**（终端里 `LANG` 恒为 `en_US.UTF-8`，输出主要给脚本与 Agent 消费）；
+  只有 `notify` 的频道名是界面文案，走十种语言。
+- **端口**（`TerminalBridgeHost`）：`:terminal` 不认识 GitHub / Token，壳在 `app/src/terminal/java` 的 `TerminalBridgeGlue`
+  里把界面背后的同一套实现接上 —— `RustBridge`（同一条通道，含 401 续期）+ 同一批解析器（`parseRepos` / `parseRepoInfo` /
+  `parseIssues` / `parseIssueDetail` / `parsePulls` / `parsePullDetail`）、`TaskStore.list`、外跳守卫 `isSafeExternalUrl`。
+  令牌只在内存里传给引擎，不进环境变量、不进日志、不进响应。引擎失败串按 `engineErrorStatus` 认状态码，
+  映射成桥的错误码（404 → `NOT_FOUND`、401 → `UNAUTHORIZED`、403 → `FORBIDDEN`、429 → `RATE_LIMITED`、其余 `ENGINE`）。
+- **本机动作**（`TerminalBridgeLocal`）：`clip` / `notify` 由模块自己用系统服务做；`open` 交给壳（守卫在壳里），
+  由拿到焦点的 Activity 发起。`clip get` 与 `open` 都要求应用**拿到焦点**（Android 10+ 只让有焦点的应用读剪贴板；
+  后台 `startActivity` 会被系统静默拦下；被别的窗口盖住时这台机会弹「应用启动确认」而命令以为成功了）—— 做不到时如实报错。
+  前台状态靠 `ActivityLifecycleCallbacks` 数，所以它必须在**应用启动时**挂上（`BranchbaseApp.onCreate` → 壳接线 `install`）：
+  第一条会话是在终端页首帧里建的，那时页面早已 `onResume`，会话起来时才挂的话这一页永远数不到，`clip get` 会一直误报
+  「应用不在前台」（真机踩过）。`notify` 走独立频道 `terminal_bridge`（默认重要度）；通知权限没给时回 `NOTIFICATION_DENIED`。
+  剪贴板只认文本类型（`text/` 前缀），富文本取纯文本那一版。
+- **生命周期**：每条会话起来前 `TerminalBridge.onSessionCreated` 重写脚本（内容没变不重写）、起监听（幂等）；
+  监听起不来只记日志，会话照常可用。进程被杀后 socket 文件留在盘上（文件系统 socket 不会自动清），下次起监听前先删。
+  脚本由应用维护，**用户改了下次会被覆盖** —— 要改就复制一份到别处。
+
+| 命令 | 作用 |
+|---|---|
+| `repo list [--limit N] [--json]` | 当前账号的仓库（引擎一次给 100 个，顺序同界面；`--limit` 1..100，默认 30） |
+| `repo view <owner/name> [--json]` | 仓库详情 |
+| `issue list <owner/name> [--state open\|closed\|all] [--limit N] [--json]` | 议题列表（默认 `open`） |
+| `issue view <owner/name> <number> [--json]` | 议题详情（不含评论与时间线） |
+| `pr list <owner/name> [--state …] [--limit N] [--json]` | 拉取请求列表；已合并的 `state` 是 `merged` |
+| `pr view <owner/name> <number> [--json]` | 拉取请求详情；`mergeable` 可能是 `null`（GitHub 还在算） |
+| `task list [--json]` | 当前账号的任务记录 |
+| `clip get [--json]` / `clip set <text> [--json]` | 读 / 写剪贴板；`clip set` 不带文本时读标准输入 |
+| `notify [--title T] <text…> [--json]` | 发一条通知（点开回到终端页） |
+| `open <url> [--json]` | 交给系统打开（只放行 `http(s)`；应用要在前台） |
+| `bridge help [--json]` | 命令清单 |
+
 ## 6. 门禁与验收
 
 - Rust：`cargo test --offline --lib pty`（5 条：PTY 与退出码 / 环境变量 / exec 失败 / fd 不泄漏 / poll 与唤醒管道）。
@@ -264,8 +323,47 @@
   在 `STARTED` 期间收集。真机复验（用户手动装 852 后授权核验）四段都过：新建后返回多一条、结束后返回少一条、
   停在首页时自动结束后卡片自己消失、退到后台再回前台不再显示已结束的会话；每段都与任务库一致。
 
+- 批次 3（versionCode 854，能力桥首批）：
+  - 钉子（70 条）：`TerminalBridgeProtocolTest`（12 条：请求头 / NUL framing / 截断与超长 / 响应）、
+    `TerminalBridgeJsonTest`（7 条：转义、键序、空值、缩进、JSON Lines）、
+    `TerminalBridgeCommandsTest`（35 条：七条命令的文本与 JSON、参数校验、退出码、端口缺席）、
+    `TerminalBridgeScriptsTest`（6 条：装进 `$HOME`、重复安装、脚本里的协议字节、函数定义、`sh -n` 语法检查）、
+    `TerminalBridgeGlueTest`（10 条：引擎失败串 → 错误码、界面模型 → 桥的行、接线类编进变体）。
+  - 全量 `:app:testStandardDebugUnitTest` 2182 条 0 失败 1 跳过（276 个测试类）；i18n 门禁通过（新增一条频道名，十种语言）。
+  - **单测抓到一个真 bug**：`issue view` / `pr view` 的「多余参数」检查按 `list` 的参数个数算，把编号本身当成了多余参数
+    （`issue view o/a 12` 直接报用法错）；改成按每条子命令实际吃掉的参数个数判。
+  - 真机验收（versionCode 854 的 Beta 包 `2.3.7-20270101-0138`，本机内核；脚本 `bridge-854-verify.sh`，不入库）：
+    - **真会话里敲**（键盘事件驱动）：`bridge help` 打出帮助；`clip get` 打出 `typed in session`；`task list` 列出任务记录（紧凑表格）。
+    - **逐条命令**（`run-as` 以应用 uid 跑同一条路径，输出与退出码逐条核对）：`bridge help` / `bridge` / `bridge help --json`；
+      用法错（`bridge foo`、`repo`、`repo list --limit 0`、`repo view x`）都是退出码 2 + `USAGE`；`repo --help` 打出用法行。
+      `repo list --limit 3`（文本 / `--json` 每行一个对象）、`repo view <本仓库>`（文本 / `--json`）、
+      `repo view <不存在的仓库>` → 退出码 3 + `NOT_FOUND`；
+      `issue list --state all` / `issue view 4`（文本 / `--json`）/ `issue view 999999` → 3；
+      `pr list`（已合并显示 `merged`）/ `pr view 1`（`mergeable` 为 `null` 时文本写 `unknown`）；
+      `task list`（文本 / `--json`）；`clip set 'hello 桥'` → `clip get` 原样读回（含中文，NUL framing 没截断）、
+      `printf … | clip set` 读标准输入；`notify --title 桥 'bridge test 854'` → 通知栏里出现频道 `terminal_bridge`（id 7200）；
+      `open https://example.com` → 浏览器（Via）直接打开页面。
+    - **应用不在前台**（被系统弹窗盖住时）`clip get` 与 `open` 都回 `NOT_FOREGROUND`、退出码 5；回到终端页后 `clip get` 恢复。
+    - 会话 shell 的环境里 `FPATH` / `BRANCHBASE_BRIDGE` 都在；socket 是 `srwx------` 的文件；进程强杀重启后监听能重新起来（先删旧 socket 文件）。
+    - 真机才暴露、已修的三处：① 脚本放进 `PATH` 直接执行被拒（改 `FPATH` 函数 + `sh`）；② `clip get` 在终端页里误报
+      「不在前台」（前台状态改在应用启动时挂）；③ 应用被冻结在后台时桥请求没人应答、客户端干等（`nc -W` 从 300 秒降到 60 秒）。
+    - 验证陷阱：`run-as` 跑在特权域里，数据目录里的脚本在它下面**能**直接执行、在真会话里**不能**（同一份脚本两种结果）——
+      脚本能不能跑要以真会话为准。
+    - 没验到：非 mksh 的 shell 里没有这些命令（见 §7）；用法错的输出只在 `run-as` 下核对过。
+
 ## 7. 已知边界
 
+- 能力桥（§5.8）的边界：
+  - `repo list` 只有引擎仓库模型带得回来的字段：没有推送时间、没有 `fork` 标记，顺序就是引擎返回的顺序（界面的仓库列表同样如此）；一次只给 100 个，不翻页。
+  - `issue view` / `pr view` 只取详情那一个端点，不含评论与时间线；`issue list` 走 `/issues` 端点，GitHub 把 PR 也混在里面时会被解析器滤掉，所以条数可能少于 `--limit`。
+  - `clip get` 与 `open` 要求应用拿到焦点：页面关掉之后靠前台服务保活的会话里用不了（会如实报错）。
+  - 应用进程被系统冻结在后台时（见上面耗电管理那条），桥请求没有人应答：客户端等 60 秒后报 `BRIDGE_UNAVAILABLE`；冻结期间发出去的请求不会补做。
+  - 命令只在 mksh（`/system/bin/sh`）里有：`FPATH` 自动装载是 mksh 的特性，别的 shell 里要写成 `sh "$HOME/.branchbase/bridge" <命令> …`。
+  - 客户端靠系统的 `nc -U`（toybox）：没有 `nc`、或它的 `-U` 不可用的 ROM 上，桥命令会报连不上；协议本身不依赖它，换成别的客户端也能连。
+  - 脚本由应用在每条会话启动前重写，用户改过的会被覆盖。
+  - 命令行文案不本地化（英文）；错误体里的 `code` 是稳定的，`message` 只是给人看的。
+  - 上限：参数 64 个、单个参数 2 MiB、同时 4 条连接、读超时 10 秒；命令没有翻页（`--limit` 最大 100）。
+  - 桥只在带 `:terminal` 的通道里存在；正式版不带这个模块，也就没有这些命令。
 - 会话不再随页面生灭（批次 2 起归进程级的 `TerminalSessionManager`，见 §5.7）：旋转与键盘变化不丢；页面关掉后继续跑；
   进程被系统杀掉时会话一起没（伪终端主端关闭，shell 收到 SIGHUP），不留存。
 - 后台能不能跑取决于系统的「耗电管理」：这台机默认把应用放在「智能优化后台」，应用退到后台约 5 秒后整个进程连同 shell
