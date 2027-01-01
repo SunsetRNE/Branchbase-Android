@@ -375,8 +375,15 @@ class BackCacheSwitcherTest {
             shell.contains("LaunchedEffect(revealing) { revealWantsBar = revealing && barVisibleBelow }"),
         )
         assertTrue(
-            "栏只画露出来的那一条",
-            shell.contains("clipRect(right = edge.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }"),
+            "栏只画露出来的那一条（只裁右边）",
+            shell.contains("right = edge.coerceAtMost(size.width)") &&
+                shell.contains(") { this@drawWithContent.drawContent() }"),
+        )
+        assertTrue(
+            "上下不按栏高裁：投影要画到栏外（实心栏 cardShadow / 玻璃栏滑块按下投影），否则栏沿会留一条硬边",
+            shell.contains("val room = BarShadowRoom.toPx()") &&
+                shell.contains("top = -room") &&
+                shell.contains("bottom = size.height + room"),
         )
         assertTrue("预组合的栏不接受点按", shell.contains("Modifier.hiddenLayerIsolation(isCurrent = false)"))
         assertTrue(

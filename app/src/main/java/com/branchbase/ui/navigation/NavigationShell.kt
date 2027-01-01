@@ -50,6 +50,15 @@ private val FloatingSlotHorizontal = 12.dp
 /** 悬浮槽位的纵向留白（栏与内容区 / 手势条的距离）。 */
 private val FloatingSlotVertical = 8.dp
 
+/**
+ * 栏的投影允许画到栏外多远（上下各留这么多）。
+ *
+ * 包着栏的那层裁剪（见 [FloatingNavigationShell] 里的 `drawWithContent`）只为侧滑预览裁**右边**；
+ * 上下若按栏高裁，实心栏的 `cardShadow(clip = false)` 与玻璃栏按下时滑块的投影会在栏沿被切平
+ * （2027-01-01 真机截图）。最远的是实心栏 `Float` 档的远层：下偏 16dp + 模糊 32dp + 扩散 3dp ≈ 51dp。
+ */
+private val BarShadowRoom = 64.dp
+
 /** 预组合（不可见）的栏往下挪多远：远超任何屏幕高度，保证它不在命中测试范围里。 */
 private val ParkedBarOffset = 4000.dp
 
@@ -332,7 +341,13 @@ private fun FloatingNavigationShell(
                         // 只画露出来的那一条：右边还盖着正在被拖走的那一页
                         val edge = if (revealed && reveal.source != null) reveal.edge * size.width else size.width
                         if (edge <= 0f) return@drawWithContent
-                        clipRect(right = edge.coerceAtMost(size.width)) { this@drawWithContent.drawContent() }
+                        // 上下不按栏高裁：投影要画到栏外（见 [BarShadowRoom]），否则会在栏沿留下一条硬边
+                        val room = BarShadowRoom.toPx()
+                        clipRect(
+                            top = -room,
+                            right = edge.coerceAtMost(size.width),
+                            bottom = size.height + room,
+                        ) { this@drawWithContent.drawContent() }
                     }
                     .then(if (hidden) Modifier.hiddenLayerIsolation(isCurrent = false) else Modifier),
                 contentAlignment = Alignment.BottomCenter,
