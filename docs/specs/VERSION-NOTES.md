@@ -457,6 +457,17 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 门禁：编译通过、10 个模块单测串行 3503 条 0 失败 1 跳过、出包通过。路线 A（Kotlin 2.4.21 + Compose BOM 2026.11.01 + termlib 0.3.16）同样三道全过、零源码改动。
    - 未做：release / R8 变体没构建过；终端在 termlib 0.6.0 下的复验、玻璃观感、预测性返回等真机验收项另记。
 
+⑬ **玻璃导航栏两端外侧的月牙灰影：关掉容器层吃到的库默认投影**（2027-01-02，versionCode 857，用户报「B 版本的悬浮导航栏，有莫名其妙的渲染阴影」，真机确认「那两瓣月牙确实没了」）：
+   `versionCode` 856 → 857。
+   为什么：玻璃栏容器层的 `drawBackdrop` 没传 `shadow`，吃到库的默认投影（24dp 模糊、黑 10%、下偏 4dp）；外壳的 `clipRect` 上下切在栏沿、左右不切，
+   于是只剩胶囊两端外侧两片被切齐的月牙。首页 / 仓库页 / 个人页共用同一份 `GlassBar`，三处都有（2027-01-01 用户截图）。
+   不是工具链升级引入的：backdrop 1.0.6 与 2.0.2 的默认值和绘制代码等价，Compose 1.11.2 与 1.13.1 的图层 `draw` / `record` 在这里行为一致。
+   改了什么：
+   - `GlassBar.kt`：容器层与录制层的 `drawBackdrop` 都显式传 `shadow = null`（录制层那份会被染成强调色后在栏两端被滑块采到）。
+     栏的「厚度」按设计只由按下进度驱动（滑块那一层），静止态不该有投影。
+   - 量测（2027-01-01 用户截图）：贴边暗度约 10、线性淡出、约 27dp 处归零，上下方向为 0；密度 4.0 px/dp。
+   - 验证：三道门禁重跑通过（编译 1m10s、单测 5m14s、出包 3m03s）；真机用户确认「那两瓣月牙确实没了」。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7225,8 +7236,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：856 → 424）
+## 三、`versionCode` 流水（当前：857 → 424）
 
+- **857**：**玻璃导航栏两端外侧的月牙灰影：关掉容器层吃到的库默认投影** —— 容器层 `drawBackdrop` 没传 `shadow`，吃到库的默认投影（24dp 模糊、黑 10%、下偏 4dp），被外壳的 `clipRect` 上下切齐后只剩胶囊两端外侧两片；首页 / 仓库页 / 个人页三处都有。容器层与录制层都显式传 `shadow = null`。不是工具链升级引入的（backdrop 1.0.6 与 2.0.2 的默认值和绘制代码等价）。真机确认「那两瓣月牙确实没了」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑬。
 - **856**：**编译工具链升到路线 B：Kotlin 2.5.0 / Compose 1.13.1 / termlib 0.6.0** —— 用户裁决「先走 A，然后尝试走 B」；AGP 9.0.0 → 9.5.3、Gradle wrapper 9.1.0 → 9.6.0、Kotlin 2.3.10 → 2.5.0、KSP 2.3.10 → 2.3.16、Compose BOM 2026.05.01 → 2026.12.00、core-ktx 1.17.0 → 1.19.1、termlib 0.1.0 → 0.6.0、kyant backdrop 1.0.6 → 2.0.2，14 个模块 `compileSdk` 36（13 个）/ 35（1 个）→ 37 + `compileSdkMinor = 2`；源码只改 `AccountStore.updateStatus` 补 `: Unit`；三道门禁全过（10 个模块单测 3503 条 0 失败 1 跳过）。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑫。
 - **855**：**终端第 0 行选区的起点手柄拖不动：转发顶部留白的触摸（实验性）** —— 起点手柄圆盘整个画在 24dp 顶部留白里，termlib 的触摸节点从网格顶边才开始，按圆盘没反应、按圆盘正下方的文字才能拖；`TerminalActivity.dispatchTouchEvent` + `TerminalStripForward` 把落在留白里的手势纵坐标夹到网格顶边，其余触摸原样交给系统。真机复验通过。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑪。
 - **854**：**终端能力桥首批：七条只读 / 本机命令（实验性）** —— 终端里的 shell 跑在应用 uid 下，经典安卓 shell 命令基本失效，所以让 App 的能力有命令入口：文件系统上的 unix socket + `nc -U` 客户端脚本，协议是「一行头 + NUL 结尾的参数」；`repo` / `issue` / `pr` 的 list 与 view、`task list`、`clip` 读写、`notify`、`open`，全部支持 `--json`，不改远端数据。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑩。

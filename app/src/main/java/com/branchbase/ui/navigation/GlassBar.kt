@@ -343,6 +343,10 @@ fun GlassBar(
                     scaleX = scale
                     scaleY = scale
                 },
+                // 不传 `shadow` 会吃到库的默认投影（24dp 模糊、黑色 10%）。外壳的 `clipRect` 上下切在
+                // 栏沿、左右不切，于是它在胶囊两端外侧留下两片被切齐的月牙灰影（2027-01-01 真机截图）。
+                // 栏的「厚度」按设计只由按下进度驱动（那是滑块那一层的事），静止态不该有投影。
+                shadow = null,
                 onDrawSurface = { drawRect(containerColor) },
             )
         } else {
@@ -395,6 +399,9 @@ fun GlassBar(
                                 )
                             },
                             highlight = { Highlight.Default.copy(alpha = drag.pressProgress) },
+                            // 录制层也不吃默认投影：它只该录「玻璃 + 图标」，投影被染成强调色后
+                            // 会在栏两端被滑块采到。
+                            shadow = null,
                             onDrawSurface = { drawRect(containerColor) },
                         )
                         .then(highlight.modifier)
