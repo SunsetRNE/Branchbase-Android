@@ -24,7 +24,8 @@ plugins {
  */
 android {
     namespace = "com.branchbase.joblogs"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 24

@@ -444,6 +444,19 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    - 已知边界：终点在最后一行的选区，终点手柄画在网格下方（按键行上面），那里的触摸归按键行，未处理；用户录屏里另有一次内容区滑动
      没有清掉选区，新会话里复现不出来，原因未查明。详见 `terminal-design.md` §5.9、§7。
 
+⑫ **编译工具链升到路线 B：Kotlin 2.5.0 / Compose 1.13.1 / termlib 0.6.0**（2027-01-02，versionCode 856，用户裁决「先走 A，然后尝试走 B。允许更新 SDK 和新的一批依赖」）：
+   `versionCode` 855 → 856。
+   为什么：2027-01-01 用户要「检查编译工具链与相应的编译升级、查询官方升级说明与相关冲突」，查完兼容矩阵后裁决先走 A（安全组合）、再试 B（最新组合）。
+   改了什么：
+   - `gradle/libs.versions.toml`：AGP 9.0.0 → 9.5.3、Kotlin 2.3.10 → 2.5.0、KSP 2.3.10 → 2.3.16、Compose BOM 2026.05.01 → 2026.12.00（Compose 1.11.2 → 1.13.1）、
+     core-ktx 1.17.0 → 1.19.1、termlib 0.1.0 → 0.6.0、kyant backdrop 1.0.6 → 2.0.2；`gradle/wrapper/gradle-wrapper.properties`：Gradle 9.1.0 → 9.6.0。
+   - KSP 2.3.16 × Kotlin 2.5.0 实测可用（官方文档的支持范围只写到 2.4.x），Room 仍走 KSP。
+   - 14 个模块的 `build.gradle.kts`：`compileSdk` 36（13 个）/ 35（1 个）→ 37 + `compileSdkMinor = 2`（backdrop 2.0.2 的 AAR 元数据要求 37.2）。
+     本机装了 `platforms;android-37.2`（166 MB，现有许可直接覆盖）。
+   - 源码只改一处：`AccountStore.updateStatus` 补 `: Unit`（Kotlin 2.5 起表达式体里不许 `return`，2.4 只是警告）。
+   - 门禁：编译通过、10 个模块单测串行 3503 条 0 失败 1 跳过、出包通过。路线 A（Kotlin 2.4.21 + Compose BOM 2026.11.01 + termlib 0.3.16）同样三道全过、零源码改动。
+   - 未做：release / R8 变体没构建过；终端在 termlib 0.6.0 下的复验、玻璃观感、预测性返回等真机验收项另记。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7212,8 +7225,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：855 → 424）
+## 三、`versionCode` 流水（当前：856 → 424）
 
+- **856**：**编译工具链升到路线 B：Kotlin 2.5.0 / Compose 1.13.1 / termlib 0.6.0** —— 用户裁决「先走 A，然后尝试走 B」；AGP 9.0.0 → 9.5.3、Gradle wrapper 9.1.0 → 9.6.0、Kotlin 2.3.10 → 2.5.0、KSP 2.3.10 → 2.3.16、Compose BOM 2026.05.01 → 2026.12.00、core-ktx 1.17.0 → 1.19.1、termlib 0.1.0 → 0.6.0、kyant backdrop 1.0.6 → 2.0.2，14 个模块 `compileSdk` 36（13 个）/ 35（1 个）→ 37 + `compileSdkMinor = 2`；源码只改 `AccountStore.updateStatus` 补 `: Unit`；三道门禁全过（10 个模块单测 3503 条 0 失败 1 跳过）。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑫。
 - **855**：**终端第 0 行选区的起点手柄拖不动：转发顶部留白的触摸（实验性）** —— 起点手柄圆盘整个画在 24dp 顶部留白里，termlib 的触摸节点从网格顶边才开始，按圆盘没反应、按圆盘正下方的文字才能拖；`TerminalActivity.dispatchTouchEvent` + `TerminalStripForward` 把落在留白里的手势纵坐标夹到网格顶边，其余触摸原样交给系统。真机复验通过。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑪。
 - **854**：**终端能力桥首批：七条只读 / 本机命令（实验性）** —— 终端里的 shell 跑在应用 uid 下，经典安卓 shell 命令基本失效，所以让 App 的能力有命令入口：文件系统上的 unix socket + `nc -U` 客户端脚本，协议是「一行头 + NUL 结尾的参数」；`repo` / `issue` / `pr` 的 list 与 view、`task list`、`clip` 读写、`notify`、`open`，全部支持 `--json`，不改远端数据。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑩。
 - **853**：**终端后台运行依赖系统「耗电管理」设为「完全允许」（已知边界，只改文档）** —— 核验 852 时发现应用退到后台约 5 秒后整个进程连同 shell 被厂商冻结（前台服务挡不住），后台命令停住、空闲自动结束要等回到前台才触发；用户定位是耗电管理处在「智能优化后台」，改成「完全允许」后永久冻结消失，`terminal-design.md` §7 加了这条已知边界。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑨。

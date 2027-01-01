@@ -1,7 +1,9 @@
 [versions]
-agp = "9.0.0"
-kotlin = "2.3.10"
-coreKtx = "1.17.0"
+agp = "9.5.3"
+kotlin = "2.5.0"
+# core-ktx：1.19.1（termlib 0.6.0 的运行时依赖就是这一版）。1.19 起 API 已并入 `androidx.core:core`，
+# core-ktx 只剩兼容空壳 —— 以后换依赖时可以直接改用 core。
+coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
 # JVM 单测里 android.jar 的 org.json 是空壳，需要真实实现（见 app/build.gradle.kts testImplementation）
@@ -15,17 +17,23 @@ lifecycleRuntimeKtx = "2.6.1"
 # activity 1.9.0 起提供 PredictiveBackHandler（系统手势进度 → Flow<BackEventCompat>）。
 # 只在 1.9.x 上验证过：1.10+ 会把 lifecycle/core 一起抬上去，与本工程 2.6.1 的 lifecycle 差两代，
 # 不是这一刀要付的代价。升级前先确认 activity-compose 的 POM 依赖仍在可接受范围内。
+# 2027-01-01 工具链升级（Compose 1.13.1）没有动它：编译与单测通过，真机待验。
 activityCompose = "1.9.3"
-composeBom = "2026.05.01"
+# Compose BOM 2026.12.00 = Compose 1.13.1 / material3 1.5.0。AAR 元数据：1.13.x 的 ui / foundation
+# 要 compileSdk 37.1，全部要 AGP ≥ 9.1.0。
+composeBom = "2026.12.00"
 # 终端模拟器（:terminal 唯一的三方依赖）：ConnectBot 的 termlib，libvterm 内核，Apache-2.0。
-# 停在 0.1.0 是因为它的 POM 里 import 的正是本工程的 Compose BOM（2026.05.01 = 1.11.2，Kotlin 2.3.21）；
-# 0.2.1 起 POM 里 import 的是 2026.09.00 的 BOM（Compose 1.12.1），Gradle 取高版本会把本工程抬到 1.12.1 ——
-# 它要 AGP ≥ 9.1.0 + compileSdk 37（本工程 9.0.0 / 36），实测 `checkStandardDebugUnitTestAarMetadata` 直接失败。
-# 0.6.0 要 Kotlin 2.5.0 + Compose 1.13.1，而 KSP 还没有 Kotlin 2.4/2.5 的版本（Room 得从 KSP 换 KAPT），另排一批。
-termlib = "0.1.0"
+# 0.2.1 起的 AAR 元数据要 compileSdk 37，所以它与 AGP ≥ 9.1、compileSdk 37.2 是一套（2027-01-01 工具链升级）。
+# 0.6.0 的 POM import 2026.12.00 的 BOM（Compose 1.13.1），按 Kotlin 2.5.0 编译（字节码元数据 2.5.0）；
+# 0.3.16 是 Kotlin 2.4.21 + BOM 2026.11.01 的对应版本（回退档；Maven 上有，上游没有发布说明）。
+# 上游 0.4.0–0.6.0 的发布说明标「Untested build」；0.3.15 / 0.5.0 修了 libvterm 的越界读写。
+termlib = "0.6.0"
 coil = "2.7.0"
 room = "2.8.4"
-ksp = "2.3.10"
+# KSP：2.3.0 起版本号不再绑定 Kotlin。官方文档写的支持范围是 KGP 2.3.20–2.4.x；
+# 本工程 2027-01-01 实测 2.3.16 × Kotlin 2.5.0 编译与 3503 条单测通过（文档外组合，Room 仍走 KSP）。
+# 2.3.15 起要求 Gradle ≥ 8.13、KGP ≥ 2.2.10。
+ksp = "2.3.16"
 # 协程：:translate 不依赖 Compose，拿不到传递依赖，必须自己声明。
 # 版本与 :app 侧解析结果对齐，避免同一份 kotlinx-coroutines 出现两个版本。
 coroutines = "1.9.0"
@@ -35,12 +43,12 @@ onnxruntime = "1.32.0"
 # 酷安 16.6.4 的 `com.coolapk.market.widget.compose.liquid` 就是基于它（着色器逐字相同，
 # 取证见 /root/Project-Integrated-Workspace/apk-lab/out/酷安-液态玻璃-取证报告.md）。
 #
-# 版本只能停在 1.0.x：1.0.6 依赖 kotlin-stdlib **2.3.10**（= 本工程 Kotlin，元数据同代）+
-# androidx.compose **1.10.3**（本工程 BOM 给 1.10.2）；2.0.x 换成 kotlin-stdlib 2.4.10 +
-# Compose Multiplatform 1.12，会要求升 Kotlin，属于另一件事。
-kyantBackdrop = "1.0.6"
+# 版本：2.0.2（Compose Multiplatform 1.13.0，按 Kotlin 2.4.21 编译）。它的 AAR 元数据要
+# compileSdk 37.2（minCompileMinorSdk=2），比 Compose 1.13 的 37.1 高一档。2.0 起 `RuntimeShader`
+# 变成接口、着色器颜色改用扩展 sRGB（观感要重新验）；工程只在注释里提到它，没有直接调用。
+kyantBackdrop = "2.0.2"
 # 周期拉取更新清单（规格 docs/specs/update-feed-design.md §7）。WorkManager 2.10 起要求
-# compileSdk 35、minSdk 23 —— 本工程 36 / 24，够。版本只在这里维护。
+# compileSdk 35、minSdk 23 —— 本工程 37 / 24，够。版本只在这里维护。
 work = "2.12.0"
 # Shizuku API（静默安装，规格 docs/specs/update-feed-design.md §6.1）。Maven Central 上的坐标是
 # `dev.rikka.shizuku`（包名 `rikka.shizuku`）；旧写法 `moe.shizuku` 已不在中央仓，别照旧文档抄。

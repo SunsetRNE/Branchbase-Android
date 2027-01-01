@@ -107,7 +107,8 @@ val releaseKeystoreFile: File? = releaseKeystoreBase64?.let { b64 ->
 
 android {
     namespace = "com.branchbase"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     /**
      * 语言资源目录即语言清单：`values-en/`、`values-ja/` … 存在哪些目录，

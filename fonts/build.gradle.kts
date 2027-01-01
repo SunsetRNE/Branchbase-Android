@@ -40,7 +40,8 @@ plugins {
  */
 android {
     namespace = "com.branchbase.fonts"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 24

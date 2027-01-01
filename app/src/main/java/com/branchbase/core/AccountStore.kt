@@ -452,7 +452,7 @@ object AccountStore {
     }
 
     /** 更新账号的检查结果。 */
-    fun updateStatus(context: Context, id: String, status: AccountStatus, at: Long = System.currentTimeMillis()) =
+    fun updateStatus(context: Context, id: String, status: AccountStatus, at: Long = System.currentTimeMillis()): Unit =
         synchronized(writeLock) {
             val all = accounts(context).toMutableList()
             val i = all.indexOfFirst { it.id == id }
