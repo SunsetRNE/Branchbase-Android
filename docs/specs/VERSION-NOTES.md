@@ -498,6 +498,33 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
    真机（859 的 Beta 包，带本机内核）灌屏 / 三圈压力 / 按键行 / 选区手柄 / 能力桥五段全过、无崩溃，
    帧耗时中位 9.5 / 11.6 ms、最大 21.1 / 26.0 ms、没有超过 33 ms 的帧。
 
+⑯ **终端模拟器源码进仓：`:termlib` 模块，第 0 行起点手柄圆盘不再被裁掉**（2027-01-02，versionCode 860，用户裁决「我更倾向于源码当模块」）：
+   `versionCode` 859 → 860。
+   为什么：859 的真机复验里发现 termlib 0.6.0 把网格外的选区手柄圆盘裁掉了 —— 第 0 行的起点手柄圆盘画在行顶上方（顶部留白里），
+   而 0.6.0 的内容层有一圈无条件的 `clipToBounds()`（上游为无障碍回滚浏览与缩放加的），圆盘被裁掉、看不见（拖动仍有效，命中判定不靠圆盘）。
+   855 的触摸转发解决的是「留白里的触摸没人接」，裁掉是另一回事，要改 termlib 自己的画法。
+   用户裁决：fork termlib 另建远端仓库校准（`SunsetRNE/termlib`，分支 `branchbase/handle-calibration`，从标签 `0.6.0` 起），
+   接入方式选**源码当模块**（不走 JitPack / GitHub Packages）。
+   改了什么：
+   - fork：手柄 Canvas 从裁剪的内容层挪到外层 Box（不裁剪），与内容层共用同一个 `zoomLayer`；命中判定不动。提交 `fd062e369`，标签 `branchbase-0.6.0.1`。
+   - 仓内新增 `:termlib` 模块（`termlib/`，249 个文件）：`src/main/{java,cpp,res}` 与 fork 的 `c960a7978` 逐文件一致，
+     带 `LICENSE`（Apache-2.0）、`consumer-rules.pro`、`proguard-rules.pro` 与 `README.md`（来历、差别、许可、怎么跟上游）。
+     `compileSdk 37.2` / `minSdk 24`、只编 arm64-v8a、NDK 钉 27.3.13750724（GitHub 托管镜像预装；AGP 9.5 默认要的 28.2 镜像上没有）。
+   - `terminal/build.gradle.kts`：`implementation(libs.termlib)` → `implementation(project(":termlib"))`；
+     `libs.versions.toml` 去掉 termlib 的版本键与库条目，补上模块要用的 slf4j / appcompat / material / compose runtime / foundation。
+   - `settings.gradle.kts` 加 `include(":termlib")`；`modules-design.md` §0.3 加一行依赖；`THIRD-PARTY-NOTICES.md` 的 termlib 行改成源码进仓。
+   - `tools/i18n/check-i18n.py` 跳过 `termlib`（上游自带 57 套语言资源，不归应用的语言配置管）。
+   - 本机口径（不入库）：这台机编不了 termlib 的原生库（SDK 自动装的 CMake 3.22.1 与 NDK 都是 x86-64 宿主程序），模块留了开关 `termlib.prebuiltNative`，
+     置位时跳过 CMake、用预编译的 `libjni_cb_term.so`（JitPack 用同一份源码编出来的）；CI 上没有这个属性，照常走 CMake。
+   验证：全量单测 275 个测试类 2166 条 0 失败 0 错误 1 跳过（与 859 相同）；`:termlib:assembleDebug` 与 `:app:assembleStandardDebug` 出包通过
+   （APK 里带 `lib/arm64-v8a/libjni_cb_term.so`）。
+   真机（860 的 Beta 包 `2.3.7-20270102-1714-unknown-Beta`，源码模块 + 预编译原生库）：
+   - 第 0 行起点手柄：顶部留白里的圆盘回来了，96×96 像素、x 355–450、y 352–447，与 859 的校准版读数完全相同；
+     九张截图的选区高亮与校准版逐行逐列一致，唯一差别是第 1 行行首光标块的闪烁相位。
+   - 按键行五项正常（Ctrl+C 打断 `sleep 100`、Tab 补全、↑ 历史、长按 Ctrl 锁定、锁定后 `^C` `^D` 退出会话）。
+   - `yes hello` 灌屏 + 收放键盘 + 转屏逐行完整；帧耗时中位 9.0 ms（弹起）/ 10.0 ms（收起）、最大 21.2 / 22.0 ms，没有超过 33 ms 的帧；
+     Ctrl+C 立刻生效。三段都没有崩溃日志。能力桥这一轮没跑（859 已验，860 没动桥）。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7266,8 +7293,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：859 → 424）
+## 三、`versionCode` 流水（当前：860 → 424）
 
+- **860**：**终端模拟器源码进仓为 `:termlib` 模块，第 0 行起点手柄圆盘不再被裁掉** —— termlib 0.6.0 的内容层无条件 `clipToBounds()`，把画在行顶上方的起点手柄圆盘裁掉了（拖动仍有效）；fork（`SunsetRNE/termlib`，`fd062e369`）把手柄 Canvas 挪到不裁剪的外层，仓内新增 `:termlib` 源码模块（249 个文件，与 fork `c960a7978` 逐文件一致），`:terminal` 的依赖从 Maven 坐标改成 `project(":termlib")`。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑯。
 - **859**：**终端输出闸门移除：termlib 0.6.0 下读线程直接喂模拟器** —— 848 的闸门（`OutputGate` + 主 Looper Printer + `FeedChunkSizer`）是为 termlib 0.1.0 的非线程安全模拟器加的，856 升到 0.6.0 后前提不成立（写入 / 改尺寸 / 快照在同一把锁下）；对照实验里关闸门画面同样完整、帧更快，关触摸转发则留白里的拖动失效，所以删闸门、留转发。真机灌屏 / 压力 / 按键行 / 手柄 / 能力桥全过。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑮。
 - **858**：**底栏投影在栏沿被切平：外壳裁剪只裁右边、上下留 64dp** —— 实心悬浮栏的 `cardShadow(clip = false)` 本意是让投影画到胶囊外，外壳的 `clipRect` 上下却按栏高裁（这个节点写在 `padding` 之后，尺寸是内容区的「整宽 × 栏高」），投影在栏下沿被切平，玻璃栏滑块的按下投影同样；裁剪改成只裁右边、上下各留 `BarShadowRoom = 64.dp`（实心栏 `Float` 档远层要 51dp），`BackCacheSwitcherTest` 那条断言改成两条。裁剪是 708（`0e09703b`）为侧滑预览加的。真机用户「没找出有什么问题」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑭。
 - **857**：**玻璃导航栏两端外侧的月牙灰影：关掉容器层吃到的库默认投影** —— 容器层 `drawBackdrop` 没传 `shadow`，吃到库的默认投影（24dp 模糊、黑 10%、下偏 4dp），被外壳的 `clipRect` 上下切齐后只剩胶囊两端外侧两片；首页 / 仓库页 / 个人页三处都有。容器层与录制层都显式传 `shadow = null`。不是工具链升级引入的（backdrop 1.0.6 与 2.0.2 的默认值和绘制代码等价）。真机确认「那两瓣月牙确实没了」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑬。

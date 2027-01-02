@@ -390,9 +390,9 @@ androidComponents {
             val btSuffix = android.buildTypes.getByName(bt).applicationIdSuffix ?: ""
             variant.applicationId.set("$base.$edition$btSuffix")
         }
-        // 带 `:terminal` 的变体：termlib 的 AAR 自带四个 ABI 的 `libjni_cb_term.so`，本工程只出 arm64-v8a
-        // （`apkAbi`），其余三个 ABI（x86 / x86_64 / armeabi-v7a，共约 8.6 MB）按变体排掉。
-        // 库模块的 `ndk.abiFilters` 管不到 AAR 依赖里的 jni（实测无效），所以在壳里排。
+        // 带 `:terminal` 的变体：`:termlib` 只编 arm64-v8a（`apkAbi`）；其余三个 ABI（x86 / x86_64 / armeabi-v7a）
+        // 仍按变体排掉 —— 以前 termlib 是 AAR 依赖时它自带四个 ABI、库模块的 `ndk.abiFilters` 管不到，
+        // 所以在壳里排；现在源码进仓了，这一段是防御（`:termlib` 加了别的 ABI 时不用再动壳）。
         // 只动带 `:terminal` 的通道：正式版的打包与本批之前逐字相同。
         if (variant.buildType in terminalBuildTypes || (variant.buildType == "release" && terminalInRelease)) {
             variant.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")

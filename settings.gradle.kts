@@ -140,11 +140,19 @@ include(":fonts")
 include(":messages")
 
 // 终端命令行模拟独立模块（实验性，**只有 Beta 类通道的包带**）：
-// 模拟器与视图用 ConnectBot 的 `org.connectbot:termlib`（libvterm 内核），伪终端与子进程在 Rust 内核的
+// 模拟器与视图用仓库内的 `:termlib` 模块（ConnectBot termlib 0.6.0 的 fork，源码进仓），伪终端与子进程在 Rust 内核的
 // `core/src/pty/`（编进主应用已有的 `libbranchbase_core.so`，不新增第二个 .so）。
 // 对外只有一个全屏页面 `com.branchbase.terminal.TerminalActivity`（`exported=false`），:app 按**类名**启动它
 // （编译期不依赖本模块，所以正式版不带本模块时入口代码照样编得过）。
-// 依赖方向单向：`:app → :terminal → :ui-kit → :theme-api`。
+// 依赖方向单向：`:app → :terminal → :ui-kit → :theme-api`，另有 `:terminal → :termlib`。
 // 移除步骤：删本目录 + 本行 include + :app 的依赖与 `TERMINAL_ENABLED` + 首页顶栏那一处入口
-// + `core/src/pty/`（与 `core/src/lib.rs` 的 `pub mod pty;`）。
+// + `core/src/pty/`（与 `core/src/lib.rs` 的 `pub mod pty;`）+ `:termlib` 模块。
 include(":terminal")
+
+// 终端模拟器与 Compose 视图（ConnectBot termlib 0.6.0 的 fork，**源码进仓**，2027-01-02 用户裁决）：
+// 0.6.0 把画在网格外的手柄圆盘裁掉了（第 0 行起点手柄看不见、拖动仍有效），fork 校准后按「源码当模块」消费，
+// 不走 JitPack / GitHub Packages。带原生代码（libvterm + JNI 封装，CMake），Gradle 配置阶段就要求 NDK。
+// 依赖方向单向：`:app → :terminal → :termlib`；本模块不依赖任何其它模块。
+// 移除步骤：删本目录 + 本行 include + `:terminal` 的依赖 + docs/specs/modules-design.md §0.3 那一行，
+// 再把 `:terminal` 的依赖改回 Maven 上的 `org.connectbot:termlib`。
+include(":termlib")

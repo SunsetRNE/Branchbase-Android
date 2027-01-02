@@ -1,8 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
-# core-ktx：1.19.1（termlib 0.6.0 的运行时依赖就是这一版）。1.19 起 API 已并入 `androidx.core:core`，
-# core-ktx 只剩兼容空壳 —— 以后换依赖时可以直接改用 core。
+# core-ktx：1.19.1。1.19 起 API 已并入 `androidx.core:core`，core-ktx 只剩兼容空壳 ——
+# 以后换依赖时可以直接改用 core。
 coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -22,12 +22,11 @@ activityCompose = "1.9.3"
 # Compose BOM 2026.12.00 = Compose 1.13.1 / material3 1.5.0。AAR 元数据：1.13.x 的 ui / foundation
 # 要 compileSdk 37.1，全部要 AGP ≥ 9.1.0。
 composeBom = "2026.12.00"
-# 终端模拟器（:terminal 唯一的三方依赖）：ConnectBot 的 termlib，libvterm 内核，Apache-2.0。
-# 0.2.1 起的 AAR 元数据要 compileSdk 37，所以它与 AGP ≥ 9.1、compileSdk 37.2 是一套（2027-01-01 工具链升级）。
-# 0.6.0 的 POM import 2026.12.00 的 BOM（Compose 1.13.1），按 Kotlin 2.5.0 编译（字节码元数据 2.5.0）；
-# 0.3.16 是 Kotlin 2.4.21 + BOM 2026.11.01 的对应版本（回退档；Maven 上有，上游没有发布说明）。
-# 上游 0.4.0–0.6.0 的发布说明标「Untested build」；0.3.15 / 0.5.0 修了 libvterm 的越界读写。
-termlib = "0.6.0"
+# `:termlib` 模块（ConnectBot termlib 0.6.0 的 fork，源码进仓，见 termlib/README.md）自己声明的三项依赖，
+# 版本随上游 0.6.0 的 POM。模拟器本体不再是外部依赖 —— 版本目录里没有 termlib 这一项了。
+slf4j = "2.0.20"
+appcompat = "1.8.0"
+material = "1.14.0"
 coil = "2.7.0"
 room = "2.8.4"
 # KSP：2.3.0 起版本号不再绑定 Kotlin。官方文档写的支持范围是 KGP 2.3.20–2.4.x；
@@ -88,8 +87,12 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 # ONNX Runtime：只被 :translate-onnx 引用 —— 换库或删除时只动那一个模块（MIT，登记在 THIRD-PARTY-NOTICES.md）
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyantBackdrop" }
-# 终端模拟器：只被 :terminal 引用（Apache-2.0，登记在 THIRD-PARTY-NOTICES.md §2.3）
-termlib = { group = "org.connectbot", name = "termlib", version.ref = "termlib" }
+# `:termlib` 模块的依赖（上游 termlib 0.6.0 的 POM 里那几项；许可登记在 THIRD-PARTY-NOTICES.md §2.3）
+slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

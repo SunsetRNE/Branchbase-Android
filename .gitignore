@@ -41,8 +41,11 @@ local.properties
 /core-json/build/
 /messages/build/
 /terminal/build/
+/termlib/build/
 # .so 原生库产物（CI 交叉编译后提交到 beta 分支，main 不保留）
 /app/src/main/jniLibs/
+# :termlib 的原生库产物（本机预编译用，源码在 termlib/src/main/cpp；CI 从源码编）
+/termlib/src/main/jniLibs/
 
 # Kotlin 构建缓存
 /.kotlin/

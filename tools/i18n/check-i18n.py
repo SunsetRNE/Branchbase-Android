@@ -122,10 +122,15 @@ class Strings:
 
 
 def module_res_dirs(root):
-    """所有带 `res/values/strings.xml` 的模块 → [(模块名, res 目录)]，:app 排最前。"""
+    """所有带 `res/values/strings.xml` 的模块 → [(模块名, res 目录)]，:app 排最前。
+
+    `:termlib` 例外（versionCode 860 起）：它是 ConnectBot termlib 的 fork（源码进仓），自带 53 种语言，
+    不归本工程的语言规则管 —— 应用声明的支持语言只来自 :app 自己的资源（`_generated_res_locale_config.xml`），
+    `:terminal` 又用同名资源把选区界面那几条覆盖成了本工程的九种语言。
+    """
     mods = []
     for entry in sorted(os.listdir(root)):
-        if not os.path.isdir(os.path.join(root, entry)):
+        if entry == 'termlib' or not os.path.isdir(os.path.join(root, entry)):
             continue
         res = os.path.join(root, entry, 'src', 'main', 'res')
         if os.path.isfile(os.path.join(res, 'values', 'strings.xml')):

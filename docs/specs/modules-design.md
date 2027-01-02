@@ -87,6 +87,7 @@ Branchbase 把「自成一体、可整体换掉」的能力都收进独立模块
 | `:translate-onnx` | `:translate` | 复用翻译模块的接口与约定 |
 | `:imageviewer` | `:ui-kit` | 顶栏用全 App 统一的浮层小卡 |
 | `:terminal` | `:ui-kit` | 顶栏用全 App 统一的浮层小卡与深色主题包装 |
+| `:terminal` | `:termlib` | 终端模拟器与 Compose 视图（ConnectBot termlib 0.6.0 的 fork，源码进仓） |
 | `:ui-kit` | `:theme-api` | 底座用主题令牌 |
 | `:feature-browse` | `:core-json` | `optNonNullString` / 认码 / URL 编码 |
 | `:feature-browse` | `:theme-api` | 主题令牌 |

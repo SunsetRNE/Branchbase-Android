@@ -114,7 +114,7 @@ Branchbase 自己的部分只有薄薄一层，落在 `ui/navigation/`：
 |---|---|---|---|
 | AndroidX：core-ktx / activity-compose / lifecycle / Room | `1.10.1` / `1.8.0` / `2.6.1` / `2.8.4` | Apache-2.0 | [androidx/androidx](https://github.com/androidx/androidx) |
 | Jetpack Compose（BOM）、Material 3 | `2026.05.01` | Apache-2.0 | 同上 |
-| **termlib（终端模拟器，libvterm 内核；只进带 `:terminal` 的通道）** | `0.1.0` | **Apache-2.0** | [connectbot/termlib](https://github.com/connectbot/termlib) |
+| **termlib（终端模拟器，libvterm 内核；源码进仓为 `:termlib` 模块，只进带 `:terminal` 的通道）** | `0.6.0`（fork `c960a7978`） | **Apache-2.0**（libvterm 部分 MIT） | [SunsetRNE/termlib](https://github.com/SunsetRNE/termlib)（fork 自 connectbot/termlib） |
 | WorkManager（`work-runtime-ktx`：更新清单的周期拉取） | `2.12.0` | Apache-2.0 | 同上 |
 | **Backdrop（液态玻璃：backdrop 采样 + AGSL 折射 / 高光）** | `1.0.6` | **Apache-2.0** | [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) |
 | shapes（上面的传递依赖：圆角形状） | `1.2.0` | Apache-2.0 | 同上 |
