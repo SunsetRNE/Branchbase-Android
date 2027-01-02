@@ -481,6 +481,23 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      （右边仍按 `edge` 裁 + 上下留 `room`）；第一轮门禁就挂在这条钉子上。
    - 验证：重跑三道门禁通过（编译 2m13s、单测 2m53s、出包 2m10s）；真机用户「没找出有什么问题」。
 
+⑮ **终端输出闸门移除：termlib 0.6.0 下读线程直接喂模拟器**（2027-01-02，versionCode 859，用户裁决「按你的推荐走」：先做 termlib 0.6.0 下的真机重验，再决定闸门与触摸转发的去留）：
+   `versionCode` 858 → 859。
+   为什么：848（`5b069130`）的「轮次闸门」是为 termlib 0.1.0 加的 —— 0.1.0 的模拟器不是线程安全的，读线程直接 `writeInput`
+   会在高速输出时与主线程的转屏 / 改尺寸撞车，整屏空白。856 把 termlib 升到 0.6.0 后这个前提不成立：0.6.0 的 `writeInput` / `resize` /
+   快照构建都在同一把 `damageLock` 下，快照在后台线程按 12 ms 限速生成，界面只读快照。
+   重验与对照实验（858 的包；临时实验开关经 Intent 额外键传入，实验完已撤源码、删实验包）：
+   - 基线（闸门开）：灌屏 + 收放键盘 + 转屏逐行完整，帧耗时中位 11.6 / 13.4 ms；按键行五项、能力桥七条正常；无崩溃。
+   - 关闸门：灌屏、连拍 24 张、三圈压力全过，帧耗时中位 8.2 / 11.2 ms（比开闸门快）。
+   - 关触摸转发：留白里的拖动与长按都不生效（两轮，日志确认开关生效），第 0 行本身可拖 —— 转发在 0.6.0 下仍然需要，保留。
+   改了什么：
+   - 删掉 `OutputGate.kt`（含 `FeedChunkSizer`）、`MainDispatchMonitor.kt`（主 Looper Printer）与 `OutputGateTest.kt`（20 条单测）；
+     `TerminalSession.feed` 改回直接 `emulator.writeInput(buffer, 0, length)`；`TerminalIdlePolicyTest` 的注释同步。
+   - 设计文档：§5.3 改为「读线程直接喂模拟器」并保留 848 的来历；§5.9 / §6 / §7 同步 0.6.0 的现状与本次实测。
+   验证：全量单测 275 个测试类 2166 条 0 失败 0 错误 1 跳过（比 855 少 20 条，即删掉的闸门单测）；出包通过；
+   真机（859 的 Beta 包，带本机内核）灌屏 / 三圈压力 / 按键行 / 选区手柄 / 能力桥五段全过、无崩溃，
+   帧耗时中位 9.5 / 11.6 ms、最大 21.1 / 26.0 ms、没有超过 33 ms 的帧。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7249,8 +7266,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：858 → 424）
+## 三、`versionCode` 流水（当前：859 → 424）
 
+- **859**：**终端输出闸门移除：termlib 0.6.0 下读线程直接喂模拟器** —— 848 的闸门（`OutputGate` + 主 Looper Printer + `FeedChunkSizer`）是为 termlib 0.1.0 的非线程安全模拟器加的，856 升到 0.6.0 后前提不成立（写入 / 改尺寸 / 快照在同一把锁下）；对照实验里关闸门画面同样完整、帧更快，关触摸转发则留白里的拖动失效，所以删闸门、留转发。真机灌屏 / 压力 / 按键行 / 手柄 / 能力桥全过。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑮。
 - **858**：**底栏投影在栏沿被切平：外壳裁剪只裁右边、上下留 64dp** —— 实心悬浮栏的 `cardShadow(clip = false)` 本意是让投影画到胶囊外，外壳的 `clipRect` 上下却按栏高裁（这个节点写在 `padding` 之后，尺寸是内容区的「整宽 × 栏高」），投影在栏下沿被切平，玻璃栏滑块的按下投影同样；裁剪改成只裁右边、上下各留 `BarShadowRoom = 64.dp`（实心栏 `Float` 档远层要 51dp），`BackCacheSwitcherTest` 那条断言改成两条。裁剪是 708（`0e09703b`）为侧滑预览加的。真机用户「没找出有什么问题」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑭。
 - **857**：**玻璃导航栏两端外侧的月牙灰影：关掉容器层吃到的库默认投影** —— 容器层 `drawBackdrop` 没传 `shadow`，吃到库的默认投影（24dp 模糊、黑 10%、下偏 4dp），被外壳的 `clipRect` 上下切齐后只剩胶囊两端外侧两片；首页 / 仓库页 / 个人页三处都有。容器层与录制层都显式传 `shadow = null`。不是工具链升级引入的（backdrop 1.0.6 与 2.0.2 的默认值和绘制代码等价）。真机确认「那两瓣月牙确实没了」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑬。
 - **856**：**编译工具链升到路线 B：Kotlin 2.5.0 / Compose 1.13.1 / termlib 0.6.0** —— 用户裁决「先走 A，然后尝试走 B」；AGP 9.0.0 → 9.5.3、Gradle wrapper 9.1.0 → 9.6.0、Kotlin 2.3.10 → 2.5.0、KSP 2.3.10 → 2.3.16、Compose BOM 2026.05.01 → 2026.12.00、core-ktx 1.17.0 → 1.19.1、termlib 0.1.0 → 0.6.0、kyant backdrop 1.0.6 → 2.0.2，14 个模块 `compileSdk` 36（13 个）/ 35（1 个）→ 37 + `compileSdkMinor = 2`；源码只改 `AccountStore.updateStatus` 补 `: Unit`；三道门禁全过（10 个模块单测 3503 条 0 失败 1 跳过）。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑫。

@@ -10,7 +10,7 @@ import org.junit.Test
  * [TerminalIdlePolicy] 的钉子：`/proc/<pid>/stat` 的前台进程组解析（进程名带空格与括号也要认得），
  * 以及「空闲够久 **且** 前面没有命令在跑」才结束 —— 有命令在跑或读不到时一律不结束。
  *
- * 放在 `:app` 的单测里是因为 CI 的 android job 只跑 `:app` 的单测（与 [OutputGateTest] 同款理由）。
+ * 放在 `:app` 的单测里是因为 CI 的 android job 只跑 `:app` 的单测（与其它终端钉子同款理由）。
  */
 class TerminalIdlePolicyTest {
 
