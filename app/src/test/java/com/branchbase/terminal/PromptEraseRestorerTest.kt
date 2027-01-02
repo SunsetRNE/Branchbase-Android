@@ -2,6 +2,7 @@ package com.branchbase.terminal
 
 import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,6 +22,12 @@ class PromptEraseRestorerTest {
 
     /** 终端页里的真实提示符：47 字节。 */
     private val prompt = ":/data/user/0/com.branchbase.beta/files/home $ "
+
+    /** 861 起的带颜色提示符：可见 24 列、50 字节 —— 字节数远大于列数，宽度判断必须跳过转义序列。 */
+    private val coloredPrompt =
+        "~/w/\u001b[1mbranchbase\u001b[0m \u001b[36m(main)\u001b[0m \u001b[32m$\u001b[0m "
+
+    private val coloredPromptBytes = coloredPrompt.toByteArray(StandardCharsets.US_ASCII)
 
     /** 竖屏（55 列）下补画出来的字节：提示符过宽，补画带换行，提示符独占一行。 */
     private val promptOwnRow = bytes("$prompt\r\n")
@@ -321,6 +328,61 @@ class PromptEraseRestorerTest {
         // 47 列的提示符：列数 56 时 47 > 46 → 带换行；列数 57 时 47 ≤ 47 → 不带
         assertArrayEquals(promptOwnRow, feed(bytes(prompt), erase(54), columns = 56))
         assertArrayEquals(bytes(prompt), feed(bytes(prompt), erase(56), columns = 57))
+    }
+
+    @Test
+    fun `可见宽度跳过转义序列`() {
+        assertEquals(24, PromptEraseRestorer.visibleWidth(coloredPromptBytes))
+        assertEquals(47, PromptEraseRestorer.visibleWidth(bytes(prompt)))
+        // CSI / OSC / 两字节与带中间字节的 ESC 序列都不占列
+        assertEquals(0, PromptEraseRestorer.visibleWidth(bytes("\u001b[2K\u001b]0;title\u0007\u001b[(B")))
+        // 非 ASCII 按 2 列：中文 4 列 + " $ " 3 列
+        assertEquals(7, PromptEraseRestorer.visibleWidth("中文 $ ".toByteArray(StandardCharsets.UTF_8)))
+        // 只看前 length 个字节
+        assertEquals(3, PromptEraseRestorer.visibleWidth(coloredPromptBytes, 3))
+    }
+
+    @Test
+    fun `带颜色的提示符按可见宽度补画`() {
+        // 45 列：可见 24 列 ≤ 45 − 10，补画不带换行（按字节数 50 > 45 就会漏补）
+        assertArrayEquals(coloredPromptBytes, feed(coloredPromptBytes, erase(44), columns = 45))
+        // 30 列：可见 24 列 > 30 − 10，补画带换行
+        assertArrayEquals(coloredPromptBytes + bytes("\r\n"), feed(coloredPromptBytes, erase(29), columns = 30))
+    }
+
+    @Test
+    fun `带颜色的提示符重画后字节数超过列数也认得出上一行`() {
+        // 提示符独占一行（上一行），转成 45 列后 mksh 在输入行重画它：重画的那截 50 字节 > 45 列，
+        // 可见宽度只有 24 列 —— 认得出，删掉上一行那条多余的
+        val restorer = PromptEraseRestorer()
+        val output = bytes("hi\r\n") + coloredPromptBytes + bytes("\r\n")
+        restorer.feed(output, output.size, 20, true)
+        val redraw = erase(44, prefix = coloredPrompt)
+        val removed = requireNotNull(restorer.feed(redraw, redraw.size, 45, true) ?: restorer.settle(45))
+        assertArrayEquals(removeAbove, removed)
+    }
+
+    @Test
+    fun `行里有退格就不补画`() {
+        // 补画后没告诉行跟踪：记下来的是「空格 + 退格」那段擦除序列本身，按可见宽度只有 54 个空格、放得进 55 列 ——
+        // 不挡一下就会把那段序列当成一行补回去（按字节数算时它 108 字节放不下，恰好挡住了）
+        val restorer = PromptEraseRestorer()
+        val promptBytes = bytes(prompt)
+        restorer.feed(promptBytes, promptBytes.size, 55, true)
+        val first = erase(54)
+        assertArrayEquals(promptOwnRow, restorer.feed(first, first.size, 55, true))
+        val second = erase(54)
+        assertNull(restorer.feed(second, second.size, 55, true))
+    }
+
+    @Test
+    fun `重画的那截里有制表符就不删上一行`() {
+        // 「先重画再擦」而重画的那截里有制表符：可见宽度算不准（制表符跳到下一个制表位），不删上一行
+        val restorer = PromptEraseRestorer()
+        val output = bytes("hi\r\n$prompt\r\n")
+        restorer.feed(output, output.size, 55, true)
+        val redraw = erase(40, prefix = "$prompt\tx")
+        assertNull(restorer.feed(redraw, redraw.size, 121, true) ?: restorer.settle(121))
     }
 
     @Test

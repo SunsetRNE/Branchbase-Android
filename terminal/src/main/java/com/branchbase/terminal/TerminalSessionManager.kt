@@ -80,6 +80,9 @@ object TerminalSessionManager {
     /** 结束后还留着看的会话上限（留着是为了看最后那一屏）。 */
     private const val MAX_ENDED_SESSIONS = 3
 
+    /** 多久读一次会话的工作目录（毫秒）。 */
+    private const val CWD_POLL_MS = 2_000L
+
     private val _sessions = MutableStateFlow<List<TerminalSessionState>>(emptyList())
 
     /** 全部会话（含已结束的），按创建顺序。 */
@@ -108,6 +111,7 @@ object TerminalSessionManager {
     private var appContext: Context? = null
     private var idleExecutor: ScheduledExecutorService? = null
     private var idleFuture: ScheduledFuture<*>? = null
+    private var cwdFuture: ScheduledFuture<*>? = null
 
     /** 已经为「读不到 `/proc/<pid>/stat`」打过日志的会话（只在空闲检查线程上碰）：同一条会话只打一次，免得每分钟刷。 */
     private val statUnreadableLogged = mutableSetOf<Long>()
@@ -191,13 +195,39 @@ object TerminalSessionManager {
         val interval = minOf(TerminalIdlePolicy.CHECK_INTERVAL_MS, (idleTimeoutMs / 4).coerceAtLeast(1_000L))
         idleExecutor = executor
         idleFuture = executor.scheduleWithFixedDelay(::checkIdle, interval, interval, TimeUnit.MILLISECONDS)
+        // 工作目录：浮窗与通知上的路径要跟着 shell 的 `cd` 变（读一次符号链接，开销可忽略）。
+        cwdFuture = executor.scheduleWithFixedDelay(::refreshCwds, CWD_POLL_MS, CWD_POLL_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun stopIdleWatcher() {
         idleFuture?.cancel(false)
         idleFuture = null
+        cwdFuture?.cancel(false)
+        cwdFuture = null
         idleExecutor?.shutdown()
         idleExecutor = null
+    }
+
+    /**
+     * 后台线程：逐条刷新活着会话的工作目录；变了就重发那条会话的通知。
+     *
+     * 浮窗不用这里推：它自己订阅 [TerminalSession.cwd]。通知得主动重发（会话表没变，前台服务不会自己同步）。
+     */
+    private fun refreshCwds() {
+        runCatching {
+            for (state in _sessions.value) {
+                if (!state.isLive) continue
+                val session = state.session
+                val before = session.cwd.value
+                session.refreshCwd()
+                if (session.cwd.value == before) continue
+                val context = appContext ?: continue
+                mainHandler.post {
+                    // 轮询到重发之间会话可能已经结束：那就别把通知发回去（服务撤过了）。
+                    if (session.isLive) TerminalNotifications.postSession(context, session)
+                }
+            }
+        }.onFailure { Log.w(TAG, "读会话工作目录出错", it) }
     }
 
     /** 后台线程：逐条看活着的会话，空闲够久且前面没有命令在跑就结束它。 */

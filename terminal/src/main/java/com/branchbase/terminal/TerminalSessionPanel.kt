@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +39,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +60,7 @@ import com.branchbase.uikit.theme.CardShadowLevel
 import com.branchbase.uikit.theme.bubbleEnter
 import com.branchbase.uikit.theme.bubbleExit
 import com.branchbase.uikit.theme.cardShadow
+import java.io.File
 
 /**
  * 终端页顶栏右端的**会话入口**：命令行图标卡 + 浮窗（与任务页汉堡浮窗同一套 `Popup`）。
@@ -214,6 +220,10 @@ private fun SessionRow(
     val context = LocalContext.current
     val session = state.session
     val end = state.end
+    // 活着的会话：第二行是它此刻所在的目录（与终端提示符同一套缩写规则与语义色，见 [TerminalPathPrompt]）。
+    val cwd by session.cwd.collectAsState()
+    val home = remember(context) { File(context.filesDir, "home").path }
+    val location = remember(cwd, home) { cwd?.let { TerminalPathPrompt.location(it, home, PanelLocationBudget) } }
     val (icon, tint) = when {
         end == null -> BranchbaseIcons.Filled.PlayArrow to scheme.primary
         end.reason == TerminalEndReason.EXITED && end.exitCode == 0 -> BranchbaseIcons.Filled.Check to SuccessTint
@@ -240,13 +250,22 @@ private fun SessionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                if (end == null) stringResource(R.string.terminal_session_running) else terminalEndText(context, end),
-                fontSize = 11.sp,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (end == null && location != null) {
+                Text(
+                    location.annotated(scheme.onSurfaceVariant),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    if (end == null) stringResource(R.string.terminal_session_running) else terminalEndText(context, end),
+                    fontSize = 11.sp,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Text(
             if (end == null) stringResource(R.string.terminal_session_end) else stringResource(R.string.terminal_session_remove),
@@ -256,6 +275,21 @@ private fun SessionRow(
                 .clickable(onClick = onAction)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
+    }
+}
+
+/**
+ * 按角色上色（与终端提示符同一套语义）：被省掉的前缀暗、仓库根加粗、分支青色，其余用 [base]。
+ */
+private fun TerminalPathPrompt.Prompt.annotated(base: Color): AnnotatedString = buildAnnotatedString {
+    spans.forEach { span ->
+        val style = when (span.role) {
+            TerminalPathPrompt.Role.ELISION -> SpanStyle(color = ElisionTint)
+            TerminalPathPrompt.Role.REPO_ROOT -> SpanStyle(color = base, fontWeight = FontWeight.SemiBold)
+            TerminalPathPrompt.Role.BRANCH -> SpanStyle(color = BranchTint)
+            else -> SpanStyle(color = base)
+        }
+        withStyle(style) { append(span.text) }
     }
 }
 
@@ -282,7 +316,14 @@ private val PanelShadowRoom = 8.dp
 /** 入口卡（32dp）+ 与浮窗之间 4dp 的缝：浮窗顶边落在入口的下沿。 */
 private val PanelAnchorHeight = 36.dp
 
+/** 会话行第二行给路径标签的列数（浮窗宽 230dp，扣掉图标牌与动作后大约放得下这么多）。 */
+private const val PanelLocationBudget = 18
+
 // 深色色板里的语义色（终端页恒为深色底）。
 private val SuccessTint = Color(0xFF3FB950)
 private val DangerTint = Color(0xFFF85149)
 private val NeutralTint = Color(0xFF8B949E)
+
+// 路径标签的语义色（与终端提示符的颜色同一套含义）。
+private val BranchTint = Color(0xFF39C5CF)
+private val ElisionTint = Color(0xFF6E7681)

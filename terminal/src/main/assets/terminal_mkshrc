@@ -1,0 +1,221 @@
+# Branchbase interactive shell setup.
+# mksh sources this file through $ENV (interactive shells only); the app rewrites it before each session starts,
+# so local edits are overwritten. Non-interactive shells never read it.
+#
+# Prompt convention (shared with the app-side session title / notification):
+#   segments: exit code (only after a failure) -> path -> branch (only inside a repository) -> $
+#   width budget: columns - 20, at least 14
+#   make room, in this order: abbreviate middle path segments to their first character -> replace everything
+#     before the repository root with ... -> drop the branch -> keep only the last segment -> drop the exit code
+#     -> truncate the last segment. The last segment is never dropped.
+#   colours carry meaning only: red = failure, green = ok, cyan = branch, bold = repository root, dim = elision
+#   NO_COLOR or TERM=dumb turns colours off.
+
+# mksh only: every other shell returns right here (the rest of the file is never parsed).
+case ${KSH_VERSION:-} in
+  *MIRBSD*) ;;
+  *) return 0 ;;
+esac
+
+# UTF mode (mksh's set -U): on, ${#var} counts characters and CJK counts as 2 columns, which matches the
+# terminal emulator; off, everything is counted in bytes, so non-ASCII bytes must not reach the prompt.
+# The mode can be switched while the shell runs (`set +U` / `set -U`), so it is probed again for every
+# prompt (see _bb_prompt); this is only the initial value.
+_bb_utf=1
+
+# Colour escapes are wrapped in the "non-printing delimiter" form mksh understands (see PS1 below):
+# the first character of the prompt is the delimiter, the second is a carriage return, and anything between
+# two delimiters is printed but not counted. Without this mksh counts every escape byte as a column.
+_bb_d='' _bb_r='' _bb_red='' _bb_green='' _bb_cyan='' _bb_bold='' _bb_dim='' _bb_off=''
+if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != dumb ]; then
+  _bb_d=$(printf '\001'); _bb_r=$(printf '\r')
+  _bb_red="$_bb_d$(printf '\033[31m')$_bb_d"
+  _bb_green="$_bb_d$(printf '\033[32m')$_bb_d"
+  _bb_cyan="$_bb_d$(printf '\033[36m')$_bb_d"
+  _bb_bold="$_bb_d$(printf '\033[1m')$_bb_d"
+  _bb_dim="$_bb_d$(printf '\033[90m')$_bb_d"
+  _bb_off="$_bb_d$(printf '\033[0m')$_bb_d"
+fi
+
+# Non-ASCII bytes -> one '?' per run (used only when mksh is not in UTF mode).
+# Patterns match the ASCII range positively: in UTF mode mksh ignores '!' inside a case pattern's brackets.
+_bb_ascii() {
+  typeset s=$1 out='' c i=0 n=${#1} run=0
+  while [ $i -lt $n ]; do
+    c=${s:$i:1}
+    case $c in
+      [\ -~]) out="$out$c"; run=0 ;;
+      *) if [ $run = 0 ]; then out="$out?"; run=1; fi ;;
+    esac
+    i=$((i + 1))
+  done
+  _bb_s=$out
+}
+
+# Display width of $1 into _bb_w: every non-ASCII character counts as 2 columns (CJK is 2; accented Latin
+# letters and the ellipsis are really 1, counting them as 2 only makes the prompt a little shorter than the
+# budget). 4-byte characters (emoji) are a known boundary: mksh R59 counts their bytes, the emulator draws
+# them 2 columns wide, so the cursor slips; nothing is done about that here.
+_bb_w() {
+  typeset s=$1 n=${#1} i=0 c extra=0 t
+  t=${s//[\ -~]/}
+  if [ -n "$t" ]; then
+    while [ $i -lt $n ]; do
+      c=${s:$i:1}
+      case $c in
+        [\ -~]) ;;
+        *) extra=$((extra + 1)) ;;
+      esac
+      i=$((i + 1))
+    done
+  fi
+  _bb_w=$((n + extra))
+}
+
+# Walk up from $PWD looking for .git: sets _bb_root (repository root) and _bb_branch (branch name or short hash).
+_bb_repo() {
+  typeset d=$PWD line='' gd
+  _bb_root='' _bb_branch=''
+  while [ -n "$d" ] && [ "$d" != / ]; do
+    if [ -d "$d/.git" ] || [ -f "$d/.git" ]; then _bb_root=$d; break; fi
+    d=${d%/*}
+  done
+  [ -n "$_bb_root" ] || return 0
+  gd=$_bb_root/.git
+  if [ -f "$gd" ]; then
+    { read -r line < "$gd"; } 2>/dev/null
+    case $line in
+      gitdir:*) gd=${line#gitdir:}; gd=${gd# } ;;
+    esac
+    case $gd in
+      /*) ;;
+      *) gd=$_bb_root/$gd ;;
+    esac
+  fi
+  line=''
+  { read -r line < "$gd/HEAD"; } 2>/dev/null
+  case $line in
+    'ref: refs/heads/'*) _bb_branch=${line#'ref: refs/heads/'} ;;
+    'ref: '*) _bb_branch=${line#'ref: '} ;;
+    ?*) _bb_branch=${line:0:8} ;;
+  esac
+}
+
+# Build the path at one compression level: _bb_p (plain) and _bb_pc (coloured).
+#   level 0: full, $HOME shown as ~
+#   level 1: middle segments reduced to their first character (first segment, repository root and last segment stay)
+#   level 2: everything before the repository root becomes ... (without a repository: same as level 3)
+#   level 3: ... plus the last segment
+#   level 4: ... plus the tail of the last segment that still fits $2 columns
+_bb_path() {
+  typeset level=$1 keep=${2:-0} p=$PWD rp t c=0 seg piece pc i=0 n last ri=-1 skip=0 out='' oc=''
+  case $p in
+    "$HOME") p='~' ;;
+    "$HOME"/*) p="~${p#"$HOME"}" ;;
+  esac
+  if [ -n "$_bb_root" ]; then
+    rp=$_bb_root
+    case $rp in
+      "$HOME") rp='~' ;;
+      "$HOME"/*) rp="~${rp#"$HOME"}" ;;
+    esac
+    if [ $_bb_utf = 0 ]; then _bb_ascii "$rp"; rp=$_bb_s; fi
+    t=$rp
+    while :; do
+      case $t in
+        */*) t=${t#*/}; c=$((c + 1)) ;;
+        *) break ;;
+      esac
+    done
+    ri=$c
+  fi
+  if [ $_bb_utf = 0 ]; then _bb_ascii "$p"; p=$_bb_s; fi
+  # split on / without touching IFS; positional parameters are local to this function
+  set --
+  rest=$p
+  while :; do
+    case $rest in
+      */*) seg=${rest%%/*}; rest=${rest#*/} ;;
+      *) seg=$rest; rest='' ;;
+    esac
+    set -- "$@" "$seg"
+    [ -n "$rest" ] || break
+  done
+  n=$#; last=$((n - 1))
+  case $level in
+    2) if [ $ri -gt 0 ]; then skip=$ri; out='...'; oc="$_bb_dim...$_bb_off"
+       elif [ $ri -lt 0 ]; then skip=$last; out='...'; oc="$_bb_dim...$_bb_off"; fi ;;
+    3|4) skip=$last; out='...'; oc="$_bb_dim...$_bb_off" ;;
+  esac
+  for seg in "$@"; do
+    if [ $i -lt $skip ]; then i=$((i + 1)); continue; fi
+    piece=$seg; pc=$seg
+    if [ $level -eq 1 ] && [ $i -ne 0 ] && [ $i -ne $last ] && [ $i -ne $ri ]; then
+      piece=${seg:0:1}; pc=$piece
+    fi
+    if [ $level -eq 4 ] && [ $i -eq $last ]; then
+      _bb_w "$piece"
+      while [ $_bb_w -gt $keep ]; do piece=${piece#?}; pc=${pc#?}; _bb_w "$piece"; done
+    fi
+    if [ $i -eq $ri ] && [ $level -le 2 ]; then pc="$_bb_bold$pc$_bb_off"; fi
+    if [ $i -eq 0 ] && [ -z "$out" ]; then out=$piece; oc=$pc
+    else out="$out/$piece"; oc="$oc/$pc"; fi
+    i=$((i + 1))
+  done
+  _bb_p=$out; _bb_pc=$oc
+}
+
+# Assemble the prompt: _bb_emit <exit code or empty> <branch or empty> <coloured path>
+_bb_emit() {
+  typeset code=$1 branch=$2 pc=$3
+  REPLY=''
+  if [ -n "$_bb_d" ]; then REPLY="$_bb_d$_bb_r"; fi
+  if [ -n "$code" ]; then REPLY="$REPLY$_bb_red$code$_bb_off "; fi
+  REPLY="$REPLY$pc"
+  if [ -n "$branch" ]; then REPLY="$REPLY $_bb_cyan($branch)$_bb_off"; fi
+  if [ -n "$code" ]; then REPLY="$REPLY $_bb_red\$$_bb_off "
+  else REPLY="$REPLY $_bb_green\$$_bb_off "; fi
+}
+
+# Total width of the prompt for the path currently in _bb_p: _bb_total <exit code or empty> <branch or empty>
+_bb_total() {
+  _bb_w "$_bb_p"; _bb_t=$((_bb_w + 3))
+  if [ -n "$1" ]; then _bb_w "$1"; _bb_t=$((_bb_t + _bb_w + 1)); fi
+  if [ -n "$2" ]; then _bb_w "$2"; _bb_t=$((_bb_t + _bb_w + 3)); fi
+}
+
+# ${|...} is mksh's value substitution: it runs in the current shell (no fork, about 0.3 ms) and substitutes
+# $REPLY. It is evaluated once per new prompt, not on every redraw while typing.
+_bb_prompt() {
+  typeset code=$1 cols=${COLUMNS:-80} budget lv tail
+  # Probe the mode again: `set +U` / `set -U` typed at the prompt switches it at runtime. Without this the
+  # prompt kept believing it was in UTF mode, and ${seg:0:1} cut a character in half (device, 861).
+  _bb_utf=1
+  _bb_probe='中'
+  if [ "${#_bb_probe}" -ne 1 ]; then _bb_utf=0; fi
+  unset _bb_probe
+  if [ "$code" = 0 ]; then code=''; fi
+  (( budget = cols - 20 )); (( budget < 14 )) && budget=14
+  _bb_repo
+  for lv in 0 1 2; do
+    _bb_path $lv
+    _bb_total "$code" "$_bb_branch"
+    if [ $_bb_t -le $budget ]; then _bb_emit "$code" "$_bb_branch" "$_bb_pc"; return 0; fi
+  done
+  for lv in 0 1 2; do
+    _bb_path $lv
+    _bb_total "$code" ''
+    if [ $_bb_t -le $budget ]; then _bb_emit "$code" '' "$_bb_pc"; return 0; fi
+  done
+  _bb_path 3
+  _bb_total "$code" ''
+  if [ $_bb_t -le $budget ]; then _bb_emit "$code" '' "$_bb_pc"; return 0; fi
+  _bb_total '' ''
+  if [ $_bb_t -le $budget ]; then _bb_emit '' '' "$_bb_pc"; return 0; fi
+  tail=$(( budget - 7 ))
+  if [ $tail -lt 1 ]; then tail=1; fi
+  _bb_path 4 $tail
+  _bb_emit '' '' "$_bb_pc"
+}
+
+PS1='${|_bb_prompt $?;}'

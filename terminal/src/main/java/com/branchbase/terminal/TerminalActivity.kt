@@ -61,10 +61,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.branchbase.uikit.PageHeaderCards
 import com.branchbase.uikit.theme.BranchbaseTheme
 import com.branchbase.uikit.theme.ThemeMode
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.connectbot.terminal.Terminal
 
 /** 终端上方留给第 0 行起点手柄的高度；留白里的触摸按 [TerminalStripForward] 转发给网格。 */
 private val TerminalTopInset = 24.dp
+
+/** 顶栏副标题给路径标签的列数（竖屏小卡里大约放得下这么多）。 */
+private const val TopBarBudget = 28
 
 /**
  * 终端页：全屏盖在首页之上（独立页面，不进 App 的页栈）。
@@ -223,6 +228,11 @@ private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit, onStrip:
         ?: states.lastOrNull()
     val session = current?.session
 
+    // 活着的会话：副标题是它此刻所在的目录（与终端提示符同一套缩写规则，见 [TerminalPathPrompt]）。
+    val home = remember(context) { File(context.filesDir, "home").path }
+    val cwd by remember(session) { session?.cwd ?: MutableStateFlow<String?>(null) }.collectAsState()
+    val location = remember(cwd, home) { cwd?.let { TerminalPathPrompt.location(it, home, TopBarBudget).text } }
+
     // 通知权限（API 33+）：第一次打开终端时问一次；拒绝过就不再问，浮窗里留「开启通知」。
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsAllowed = granted
@@ -273,7 +283,7 @@ private fun TerminalPage(requestedSessionId: Long, onClose: () -> Unit, onStrip:
                     subtitle = when {
                         failure != null -> failure
                         end != null -> terminalEndText(context, end)
-                        else -> null
+                        else -> location
                     },
                     onBack = onClose,
                     backLabel = stringResource(R.string.terminal_close),

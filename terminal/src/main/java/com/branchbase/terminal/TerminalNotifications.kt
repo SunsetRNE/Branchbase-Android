@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 
 /**
  * 终端会话的通知：每条活着的会话一条常驻通知（点开回到终端、带「结束会话」），
@@ -46,7 +47,7 @@ internal object TerminalNotifications {
         ensureChannel(context)
         return builder(context)
             .setContentTitle(session.title)
-            .setContentText(context.getString(R.string.terminal_notification_running))
+            .setContentText(sessionLocation(context, session) ?: context.getString(R.string.terminal_notification_running))
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(false)
@@ -123,6 +124,18 @@ internal object TerminalNotifications {
     private fun builder(context: Context): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_terminal_notification)
+
+    /**
+     * 通知正文：会话此刻所在的目录（与终端提示符同一套缩写规则，见 [TerminalPathPrompt]）。
+     * 还没有读到工作目录时返回 `null`，调用方退回「运行中」。
+     */
+    private fun sessionLocation(context: Context, session: TerminalSession): String? {
+        val cwd = session.cwd.value ?: return null
+        return TerminalPathPrompt.location(cwd, File(context.filesDir, "home").path, NOTIFICATION_BUDGET).text
+    }
+
+    /** 通知正文给的列数：折叠成一行时大约放得下这么多。 */
+    private const val NOTIFICATION_BUDGET = 32
 
     /** API 33+ 要运行时权限；没给时通知发不出去（前台服务照常跑，系统在「运行中的应用」里仍能看到）。 */
     private fun canPost(context: Context): Boolean =

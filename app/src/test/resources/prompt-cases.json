@@ -1,0 +1,276 @@
+{
+  "comment": "终端提示符的共享用例：terminal/src/main/assets/terminal_mkshrc（shell 侧）与 TerminalPathPrompt（Kotlin 侧）都按它逐条对齐。cwd / repo 里的 ~ 是家目录。",
+  "tree": [
+    {
+      "dir": "workspace/branchbase/termlib/src/main/java"
+    },
+    {
+      "file": "workspace/branchbase/.git/HEAD",
+      "text": "ref: refs/heads/main\n"
+    },
+    {
+      "dir": "a/b/c/d/e"
+    },
+    {
+      "dir": "文档/项目"
+    },
+    {
+      "dir": "文档/项目/需求/设计/评审/终稿"
+    },
+    {
+      "file": "r2/.git/HEAD",
+      "text": "ref: refs/heads/feature/x\n"
+    },
+    {
+      "file": "wt/.git",
+      "text": "gitdir: ../r2/.git/worktrees/wt\n"
+    },
+    {
+      "file": "r2/.git/worktrees/wt/HEAD",
+      "text": "ref: refs/heads/wt-branch\n"
+    },
+    {
+      "file": "detached/.git/HEAD",
+      "text": "0123456789abcdef0123456789abcdef01234567\n"
+    },
+    {
+      "dir": "spaced name"
+    },
+    {
+      "dir": "long-segment-name-here"
+    }
+  ],
+  "cases": [
+    {
+      "name": "家目录",
+      "cwd": "~",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~ $ "
+    },
+    {
+      "name": "仓库根",
+      "cwd": "~/workspace/branchbase",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/w/branchbase (main) $ "
+    },
+    {
+      "name": "仓库里五层深",
+      "cwd": "~/workspace/branchbase/termlib/src/main/java",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": ".../java $ "
+    },
+    {
+      "name": "五层深，Ctrl+C",
+      "cwd": "~/workspace/branchbase/termlib/src/main/java",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 130,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "130 .../java $ "
+    },
+    {
+      "name": "非仓库四层",
+      "cwd": "~/a/b/c/d/e",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/a/b/c/d/e $ "
+    },
+    {
+      "name": "仓库里两层",
+      "cwd": "~/workspace/branchbase/termlib/src",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/w/branchbase/t/src $ "
+    },
+    {
+      "name": "中文目录",
+      "cwd": "~/文档/项目",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/文档/项目 $ "
+    },
+    {
+      "name": "深中文路径",
+      "cwd": "~/文档/项目/需求/设计/评审/终稿",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/文/项/需/设/评/终稿 $ "
+    },
+    {
+      "name": "分支名带斜杠",
+      "cwd": "~/r2",
+      "repo": "~/r2",
+      "branch": "feature/x",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/r2 (feature/x) $ "
+    },
+    {
+      "name": "工作树",
+      "cwd": "~/wt",
+      "repo": "~/wt",
+      "branch": "wt-branch",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/wt (wt-branch) $ "
+    },
+    {
+      "name": "游离 HEAD",
+      "cwd": "~/detached",
+      "repo": "~/detached",
+      "branch": "01234567",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/detached (01234567) $ "
+    },
+    {
+      "name": "带空格",
+      "cwd": "~/spaced name",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "~/spaced name $ "
+    },
+    {
+      "name": "家目录之外",
+      "cwd": "/system/bin",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "/system/bin $ "
+    },
+    {
+      "name": "30 列",
+      "cwd": "~/workspace/branchbase",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 30,
+      "utf": true,
+      "color": true,
+      "expect": ".../nchbase $ "
+    },
+    {
+      "name": "80 列",
+      "cwd": "~/workspace/branchbase/termlib/src/main/java",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 80,
+      "utf": true,
+      "color": true,
+      "expect": "~/workspace/branchbase/termlib/src/main/java (main) $ "
+    },
+    {
+      "name": "长末段，30 列",
+      "cwd": "~/long-segment-name-here",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 30,
+      "utf": true,
+      "color": true,
+      "expect": ".../me-here $ "
+    },
+    {
+      "name": "NO_COLOR",
+      "cwd": "~/workspace/branchbase/termlib/src/main/java",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 130,
+      "cols": 45,
+      "utf": true,
+      "color": false,
+      "expect": "130 .../java $ "
+    },
+    {
+      "name": "TERM=dumb",
+      "cwd": "~/workspace/branchbase",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 45,
+      "utf": true,
+      "color": false,
+      "expect": "~/w/branchbase (main) $ "
+    },
+    {
+      "name": "退出码 1",
+      "cwd": "~",
+      "repo": null,
+      "branch": null,
+      "code": 1,
+      "cols": 45,
+      "utf": true,
+      "color": true,
+      "expect": "1 ~ $ "
+    },
+    {
+      "name": "中文目录，非 UTF 模式",
+      "cwd": "~/文档/项目",
+      "repo": null,
+      "branch": null,
+      "code": 0,
+      "cols": 45,
+      "utf": false,
+      "color": true,
+      "expect": "~/?/? $ "
+    },
+    {
+      "name": "仓库根，非 UTF 模式",
+      "cwd": "~/workspace/branchbase",
+      "repo": "~/workspace/branchbase",
+      "branch": "main",
+      "code": 0,
+      "cols": 45,
+      "utf": false,
+      "color": true,
+      "expect": "~/w/branchbase (main) $ "
+    }
+  ]
+}

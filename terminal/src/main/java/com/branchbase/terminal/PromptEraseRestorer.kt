@@ -52,8 +52,10 @@ package com.branchbase.terminal
  *    mksh 的 Ctrl-U 之类编辑动作发出的也是「回车 + 空格 + 退格」，但那是要把输入清掉，补画就错了；
  * 2. 擦除之后 [CONFIRM_MS] 毫秒内又有输出就作废 —— 那是进度条之类的正常擦除，后面紧跟着新内容；
  *    由调用方（读线程）用 `poll` 的超时来确认，见 `TerminalSession.readLoop`；
- * 3. 只补画「整行放得进当前列数、擦除用的空格数也不超过列数」的行（两者都不会折行）。
- *    放不下就不补，维持原样：下一次按键时 shell 自己会重画。
+ * 3. 只补画「整行放得进当前列数、擦除用的空格数也不超过列数」的行（两者都不会折行），且行里没有退格、制表符这类
+ *    会让宽度算不准的控制字符。放不下就不补，维持原样：下一次按键时 shell 自己会重画。
+ *
+ * 宽度都按**可见列数**算（[visibleWidth]）：861 起提示符带颜色转义（见 `terminal_mkshrc`），字节数远大于列数。
  *
  * 纯 Kotlin、无 Android 依赖，只在读线程里用，不做同步。
  */
@@ -224,8 +226,10 @@ class PromptEraseRestorer {
         val stale = lineBefore
         if (stale.isEmpty()) return null
         // [previousLine] 是重画之前这一行里的内容；[line] 的前 [lineLength] 字节是重画的那截。
-        if (previousOverflow || previousLine.size >= columns) return null
-        if (lineOverflow || lineLength >= columns) return null
+        // 宽度按可见列数算：提示符带颜色转义后字节数远大于列数（见 [visibleWidth]）；
+        // 行里有退格这类控制字符时宽度算不准（见 [measurable]），不删。
+        if (previousOverflow || !measurable(previousLine) || visibleWidth(previousLine) >= columns) return null
+        if (lineOverflow || !measurable(line, lineLength) || visibleWidth(line, lineLength) >= columns) return null
         if (lineLength < stale.size || !startsWith(line, stale)) return null
         return REMOVE_ABOVE.copyOf()
     }
@@ -235,7 +239,7 @@ class PromptEraseRestorer {
      * 上一行已经是同一条时不补画（返回 `null`，见类说明的「上一行那条多余的提示符」）。
      */
     private fun restore(line: ByteArray, columns: Int): ByteArray? {
-        if (line.size <= columns - PROMPT_TOO_WIDE_MARGIN) return line
+        if (visibleWidth(line) <= columns - PROMPT_TOO_WIDE_MARGIN) return line
         if (line.contentEquals(lineBefore)) return null
         return line + CRLF
     }
@@ -255,7 +259,8 @@ class PromptEraseRestorer {
             (bytes[bytes.size - 1].toInt() and 0xff) == LF
 
     private fun canRestore(columns: Int, eraseWidth: Int): Boolean =
-        previousLine.isNotEmpty() && !previousOverflow && previousLine.size <= columns && eraseWidth <= columns
+        previousLine.isNotEmpty() && !previousOverflow && measurable(previousLine) &&
+            visibleWidth(previousLine) <= columns && eraseWidth <= columns
 
     private fun append(byte: Int) {
         if (lineOverflow) return
@@ -275,9 +280,104 @@ class PromptEraseRestorer {
 
         /**
          * 提示符宽度超过 `列数 − 这个数` 时 mksh 把提示符挤掉（`edit.c` 的 `x_init_prompt`：`x_cols − 3 − MIN_EDIT_SPACE`，
-         * `MIN_EDIT_SPACE` 是 7）。终端页的提示符 47 列，竖屏 55 列，所以竖屏下每次改列数都是这种情形。
+         * `MIN_EDIT_SPACE` 是 7）。现在的提示符按 `列数 − 20` 缩写（见 `terminal_mkshrc`），正常宽度下不会触发；
+         * 只有列数很小（缩写后仍超过 `列数 − 10`）时才会。
          */
         private const val PROMPT_TOO_WIDE_MARGIN = 10
+
+        private const val ESC = 0x1b
+
+        /**
+         * [bytes] 的前 [length] 个字节在屏幕上占几列。
+         *
+         * 跳过转义序列（CSI / OSC / 其余 `ESC` 序列）、mksh 的不打印分隔符（`^A`）与控制字符；
+         * 非 ASCII 字符按 2 列算 —— 与 `terminal_mkshrc` 的 `_bb_w`、`TerminalPathPrompt.displayWidth` 同口径。
+         * （mksh 自己算提示符宽度时也是这么算的：颜色转义被分隔符包住不计列，UTF 模式下中文算 2 列。）
+         */
+        fun visibleWidth(bytes: ByteArray, length: Int = bytes.size): Int {
+            var width = 0
+            var index = 0
+            while (index < length) {
+                val byte = bytes[index].toInt() and 0xff
+                when {
+                    byte == ESC -> index = skipEscape(bytes, index, length)
+                    byte < 0x20 || byte == 0x7f -> index++
+                    byte < 0x80 -> {
+                        width++
+                        index++
+                    }
+                    else -> {
+                        width += 2
+                        index += utf8Length(bytes, index, length)
+                    }
+                }
+            }
+            return width
+        }
+
+        /** 从 [start]（一个 `ESC`）起跳过整个转义序列，返回序列之后的下标。 */
+        private fun skipEscape(bytes: ByteArray, start: Int, limit: Int): Int {
+            var index = start + 1
+            if (index >= limit) return limit
+            when (bytes[index].toInt() and 0xff) {
+                '['.code -> {
+                    // CSI：参数字节（0x30–0x3f）与中间字节（0x20–0x2f）之后跟一个终字节（0x40–0x7e）。
+                    index++
+                    while (index < limit) {
+                        val byte = bytes[index].toInt() and 0xff
+                        index++
+                        if (byte in 0x40..0x7e) break
+                    }
+                }
+                ']'.code -> {
+                    // OSC：到 BEL 或 ST（`ESC \`）为止。
+                    index++
+                    while (index < limit) {
+                        val byte = bytes[index].toInt() and 0xff
+                        if (byte == 0x07) return index + 1
+                        if (byte == ESC && index + 1 < limit && (bytes[index + 1].toInt() and 0xff) == '\\'.code) return index + 2
+                        index++
+                    }
+                }
+                else -> {
+                    // 其余：`ESC` + 中间字节（0x20–0x2f）* + 终字节（0x30–0x7e），如 `ESC ( B`。
+                    while (index < limit && (bytes[index].toInt() and 0xff) in 0x20..0x2f) index++
+                    if (index < limit) index++
+                }
+            }
+            return index
+        }
+
+        /**
+         * [bytes] 的前 [length] 个字节里有没有让「可见宽度」算不准的控制字符（退格、制表符等；ESC 开头的转义序列不算）。
+         *
+         * 有的话这一行既不补画、也不拿来判断「重画的那截」—— 宁可漏补，不可错补。
+         * 典型情形：补画后没调 [onRestored]，行跟踪记的就是「空格 + 退格」那段擦除序列本身 ——
+         * 按可见宽度它只有几十个空格、放得进列数，不挡一下就会把那段序列当成一行补回去。
+         */
+        private fun measurable(bytes: ByteArray, length: Int = bytes.size): Boolean {
+            for (index in 0 until length) {
+                val byte = bytes[index].toInt() and 0xff
+                if ((byte < 0x20 && byte != ESC) || byte == 0x7f) return false
+            }
+            return true
+        }
+
+        /** 从 [start] 起的 UTF-8 字符占几个字节（2..4）；不是合法的多字节序列时返回 1。 */
+        private fun utf8Length(bytes: ByteArray, start: Int, limit: Int): Int {
+            val lead = bytes[start].toInt() and 0xff
+            val needed = when {
+                lead and 0xe0 == 0xc0 -> 2
+                lead and 0xf0 == 0xe0 -> 3
+                lead and 0xf8 == 0xf0 -> 4
+                else -> return 1
+            }
+            if (start + needed > limit) return 1
+            for (offset in 1 until needed) {
+                if ((bytes[start + offset].toInt() and 0xc0) != 0x80) return 1
+            }
+            return needed
+        }
 
         /**
          * 删掉光标上一行：光标上移一行（`CSI A`）→ 擦空该行（`CSI 2 K`）→ 删除该行（`CSI M`），下面的行整体上移一行、

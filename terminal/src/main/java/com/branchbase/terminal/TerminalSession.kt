@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
+import android.system.Os
 import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
@@ -55,6 +56,8 @@ class TerminalSession private constructor(
     private val wakeReadFd: Int,
     private val wakeWriteFd: Int,
     private val appContext: Context,
+    /** shell 的 `$HOME`（子进程环境里给的那一条；[refreshCwd] 用它认出家目录）。 */
+    private val home: String,
     /** 收尾完成（fd 已关、进程已回收）后回调一次，在读线程上。 */
     private val onEnded: (TerminalSession) -> Unit,
 ) {
@@ -109,6 +112,11 @@ class TerminalSession private constructor(
 
     /** shell 已结束时是退出码（被信号杀死为负的信号号），还在跑时是 `null`。 */
     val exitCode: StateFlow<Int?> = _exitCode.asStateFlow()
+
+    private val _cwd = MutableStateFlow<String?>(null)
+
+    /** shell 此刻的工作目录（[refreshCwd] 读 `/proc/<pid>/cwd` 得来）；读不到时为 `null`。 */
+    val cwd: StateFlow<String?> = _cwd.asStateFlow()
 
     init {
         Thread(::readLoop, "terminal-reader").apply { isDaemon = true }.start()
@@ -271,6 +279,28 @@ class TerminalSession private constructor(
     }
 
     /**
+     * 重新读一次 shell 的工作目录（`/proc/<pid>/cwd` 这个符号链接）；有变化才发新值。任意线程可调。
+     *
+     * 读到的路径先换成以 shell 的 `$HOME` 为前缀的写法（[TerminalPathPrompt.underHome]）：内核报告的可能是
+     * 同一个目录的另一种写法（`/data/data/<包>/…` 与 `/data/user/0/<包>/…`），不换的话浮窗 / 通知 / 顶栏
+     * 认不出家目录，显示不出 `~`。
+     *
+     * 会话结束后进程被回收就读不到了，所以只在还活着时调用 —— 结束后的浮窗 / 通知保留最后一次读到的目录。
+     */
+    fun refreshCwd() {
+        val raw = runCatching { Os.readlink("/proc/$pid/cwd") }.getOrNull() ?: return
+        val path = TerminalPathPrompt.underHome(raw, home, ::sameDirectory)
+        if (path != _cwd.value) _cwd.value = path
+    }
+
+    /** 两个路径是不是同一个目录（比 `stat` 的设备号与 inode；读不到就算不是）。 */
+    private fun sameDirectory(a: String, b: String): Boolean = runCatching {
+        val first = Os.stat(a)
+        val second = Os.stat(b)
+        first.st_dev == second.st_dev && first.st_ino == second.st_ino
+    }.getOrDefault(false)
+
+    /**
      * shell 前面有没有命令在跑（`/proc/<pid>/stat` 的前台进程组不是 shell 自己）。
      *
      * @return `true` 有；`false` 没有；`null` 读不到（空闲判定按「不结束」处理，见 [TerminalIdlePolicy]）。
@@ -311,6 +341,10 @@ class TerminalSession private constructor(
             val app = context.applicationContext
             val home = File(app.filesDir, "home").apply { mkdirs() }
             val tmp = File(app.cacheDir, "tmp").apply { mkdirs() }
+            // 提示符的 rc：写不进去就不给 ENV（会话照常可用，只是提示符还是系统默认的）。
+            val rc = runCatching { TerminalPromptScripts.install(app, home) }
+                .onFailure { Log.w(TAG, "提示符 rc 写不进去：${it.javaClass.simpleName}") }
+                .getOrNull()
 
             var session: TerminalSession? = null
             val emulator = TerminalEmulatorFactory.create(
@@ -332,7 +366,7 @@ class TerminalSession private constructor(
                     cmd = SHELL,
                     cwd = home.path,
                     args = arrayOf("sh"),
-                    envVars = environment(home, tmp, TerminalBridgeServer.socketPath(app)).toTypedArray(),
+                    envVars = environment(home, tmp, TerminalBridgeServer.socketPath(app), rc).toTypedArray(),
                     pidOut = pidOut,
                     rows = INITIAL_ROWS,
                     cols = INITIAL_COLS,
@@ -346,9 +380,10 @@ class TerminalSession private constructor(
                     .onFailure { Log.w(TAG, "启动失败后关闭唤醒管道写端失败", it) }
                 throw e
             }
-            return TerminalSession(id, title, emulator, masterFd, pidOut[0], wake[0], wake[1], app, onEnded)
+            return TerminalSession(id, title, emulator, masterFd, pidOut[0], wake[0], wake[1], app, home.path, onEnded)
                 .also {
                     session = it
+                    it.refreshCwd()
                     Log.d(TAG, "会话启动 pid=${pidOut[0]} masterFd=$masterFd")
                 }
         }
@@ -360,8 +395,9 @@ class TerminalSession private constructor(
          * `ANDROID_*` 给系统工具（`app_process` 之类）认路用。
          * `FPATH` 让 mksh 自动装载能力桥的命令函数，`BRANCHBASE_BRIDGE` 是桥的 socket 路径（见 [TerminalBridge]）。
          * 数据目录不可执行，所以桥命令不走 `PATH`（直接执行会被 SELinux 拒，见 [TerminalBridgeScripts]）。
+         * `ENV` 让**交互式** mksh 读提示符的 rc（见 [TerminalPromptScripts]）；rc 没装上时不给这条。
          */
-        private fun environment(home: File, tmp: File, bridgeSocket: String): List<String> = listOf(
+        private fun environment(home: File, tmp: File, bridgeSocket: String, rc: File?): List<String> = listOfNotNull(
             "HOME=${home.path}",
             "PWD=${home.path}",
             "PATH=/system/bin:/system/xbin",
@@ -375,6 +411,7 @@ class TerminalSession private constructor(
             "ANDROID_DATA=/data",
             "ANDROID_STORAGE=/storage",
             "EXTERNAL_STORAGE=/storage/emulated/0",
+            rc?.let { "ENV=${it.path}" },
         )
     }
 }
