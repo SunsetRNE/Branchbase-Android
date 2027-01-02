@@ -6,7 +6,7 @@
 > 本文件是设计与进度的唯一真源。
 >
 > 真源 / 引用者：`terminal/`（模块）、`core/src/pty/`（原生）、
-> `terminal/src/main/assets/terminal_mkshrc`（提示符的 rc）、
+> `terminal/src/main/assets/terminal_mkshrc`（提示符的 rc）、`docs/manual/terminal/`（指令 / 环境 / 对照三份手册，网页由 `tools/manual/render.py` 渲染）、
 > `app/src/main/java/com/branchbase/ui/home/HomeScreen.kt` 的 `openTerminal`（入口）、
 > `app/build.gradle.kts` 的 `terminalInRelease`（通道开关）与 `src/terminal/java`（任务页与能力桥的接线源集）、
 > `app/src/test/java/com/branchbase/terminal/`（钉子：JNI 签名 / 提示符补画 / 按键行排布与键码 / 粘滞修饰键 /
@@ -44,7 +44,7 @@
 | 项 | 裁决 |
 |---|---|
 | 路径提示符 | 段顺序、预算、让路顺序、颜色语义、「同一段路径四处同一套规则」按 §5.10 的约定实现（用户确认「理解正确」） |
-| 手册 | 拆成三份（指令 / 环境 / 对照），各挂一份网页 |
+| 手册 | 拆成三份（指令 / 环境 / 对照），各挂一份网页（GitHub Pages 的 `site/terminal/`；`docs/manual/terminal/` 的 Markdown 经 `tools/manual/render.py` 在发布前渲染）；§10 的稳定面口径按建议采纳 |
 | 能力补全 | 先做 A 档（toast / vibrate / share / battery / device / net / download / go / notify 扩展 / task view·wait / 议题与 PR 的评论和文件列表），A 档稳定后再做 B 档与 root（L4 特权模式） |
 
 ## 3. 安卓约束（真机探针）
@@ -84,7 +84,7 @@
 | 2 | 前台服务（切后台继续跑）/ 多会话 / 任务页集成 / 空闲自动结束 | 完成（851，852 修首页列表）；真机复验已做（§6），只剩通知栏上的「结束会话」动作与点通知没验 |
 | 2c | 字体档位与主题跟随 App 设置、粗斜体合成 | 未开工（用户 2026-12-31：跟着批次 2、3 一起做；两批都已完成，这一项还没做） |
 | 2d | termlib fork 校准第 0 行起点手柄（0.6.0 裁掉网格外的圆盘），并把 fork 源码搬进仓库成 `:termlib` 模块 | 完成（860） |
-| 3 | App 能力桥首批命令 + `--json`（只读 + 本机动作） | 完成（854），真机已验，见 §5.8；指令手册草稿 `terminal-bridge-commands.md` 未入库 |
+| 3 | App 能力桥首批命令 + `--json`（只读 + 本机动作） | 完成（854），真机已验，见 §5.8；指令手册 `../manual/terminal/commands.md` |
 | 4 | 随包工具 + `pkg` 手动安装（linker64 + preload） | 未开工 |
 | 5 | 特权模式 | 未开工 |
 | 6 | 脚本化 / 钩子 / 自动化 | 未开工 |

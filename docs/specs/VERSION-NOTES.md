@@ -576,6 +576,31 @@ App 被 cached app freezer 冻住。现在把测量搬进 App 自己：
      转回竖屏后那条长提示符由 mksh 自己横向滚动，再下一条恢复缩写。三段都没有崩溃或报错日志。
    - 没验到的：4 字节字符（emoji）路径；符号链接目录（两处的路径写法可能不同）；真软键盘下转屏后的输入（用户 2026-12-31 已确认正常）。
 
+⑱ **终端手册拆成三份（指令 / 环境 / 对照）并挂上 GitHub Pages**（2027-01-02，versionCode 862，用户裁决「手册拆为三部分……各挂一份网页」「Pages？可以」「§10 采纳现有四条」）：
+   `versionCode` 861 → 862。
+   为什么：手册草稿只有首批七条命令的用法，环境与对照两章完全没写；状态行还写着「尚未推送、对外口径未定」，§10 的稳定面只是建议。
+   用户裁决：拆成指令 / 环境 / 对照三份，各挂一份网页；GitHub Packages 挂不了网页，按 GitHub Pages 做；§10 按现有四条采纳为对外口径。
+   改了什么：
+   - `docs/manual/terminal/commands.md`（指令）：由草稿 `docs/specs/terminal-bridge-commands.md` 更新而来 —— 状态行、§10 改为对外口径、相对链接；草稿删除。
+   - `docs/manual/terminal/environment.md`（环境）：shell 与十四条环境变量 / 应用 uid 下能用与不能用的命令 / 提示符约定与用的字符
+     （含 mksh 对符号宽度的实测：`→` `❯` `⎇` `✓` `│` 各算 2 列、`…` 算 1 列、emoji 算 4 列，所以只用 ASCII 与中文）/ 按键行与选区 /
+     会话、后台与耗电管理 / 能力桥怎么接上。
+   - `docs/manual/terminal/comparison.md`（对照）：与 Termux、root 类应用的总体对照 / 为什么不做包管理 /
+     Termux:API 逐条对照（按 termux-api-package 仓库 `scripts/` 的 57 个脚本逐条标「有 / A 档 / B 档 / 不做 / 未裁决」）/ 已裁决的能力分档。
+   - 网页：`tools/manual/render.py` 用 pandoc 把三份 Markdown 渲染成 `site/terminal/*.html`，`pages.yml` 在上传前跑它
+     （触发路径加上 `docs/manual/**` 与 `tools/manual/**`）；渲染产物不提交（`.gitignore` 忽略），样式 `site/terminal/manual.css`
+     沿用落地页的配色与字体，模板 `tools/manual/template.html`。
+   - 钉子：`TerminalManualCommandsTest`（1 条）—— 手册 §4 的命令一览必须与 `bridge help --json` 逐条一致；
+     反向验过（手册里改错一个选项名，测试变红；还原后变绿）。
+   - 文档索引：`docs/README.md` §五 换成三份手册；`terminal-design.md` 的 §2.2、§4 批次表与真源行同步。
+   验证：
+   - 门禁：全量单测 277 个测试类 2179 条 0 失败 0 错误 1 跳过（比 861 多一个测试类、一条，即手册钉子）；出包通过（versionCode 862）。
+   - 钉子反向验证：手册里把 `repo list [--limit N]` 改成 `[--limit M]`，`TerminalManualCommandsTest` 变红；还原后变绿。
+   - 网页：本地渲染三份，用无头 Chromium 截过桌面（1280 宽）与窄屏（390 宽）的版式 —— 顶栏三枚标签、目录、说明框、代码块、
+     表格（宽表横向滚动）都正常；窄屏下顶栏与说明框里的长路径原先会挤坏，已改样式修掉。
+   - 对照表的覆盖用脚本核过：表里 60 条 = termux-api-package 的 57 个脚本 + 3 个 termux-tools 命令，无遗漏、无多余。
+   - 没做的：落地页 `site/index.html` 没加手册入口（用户没要求）；手册网页要等推送后 Pages 工作流跑完才上线。
+
 ### 2.3.5
 
 测试版：本地仓库列表从个人页子页拆成主界面的独立页面（versionCode 724）。「仓库」Tab 顶栏右上角加了「本地仓库」的图标入口（versionCode 725）。文本编辑器功能清单 §6 六条裁决回写（versionCode 726）。清单其余各条裁决与菜单、符号栏的自定义设计（versionCode 727）。文本编辑器换内核：Sora 出、EditText 进，语法高亮随之下线（versionCode 728）。文本编辑器撤销 / 重做（versionCode 729）。文本编辑器当前行高亮（versionCode 730）。文本编辑器行列与编码副栏（versionCode 731）。文本编辑器自动换行开关（versionCode 732）。文本编辑器行操作 9 项与工具弹窗（versionCode 733）。文本编辑器符号栏两档与拖动（versionCode 734）。文本编辑器自动缩进与 Tab（versionCode 735）。文本编辑器修「一点编辑就闪退」（versionCode 736）。文本编辑器再修「一点编辑就闪退」（光标颜色，versionCode 737）。文本编辑器三修「一点编辑就闪退」（选区手柄颜色，versionCode 738）。文件页 Git 侧栏退场（versionCode 739）。文件页打开即编辑、头部拆除、返回改预测性返回（versionCode 740）。文件页工具顶栏与「更多」列表（versionCode 741）。文件页工具顶栏与动作那排平齐（versionCode 742）。符号栏标签名字居中并随栏收起（versionCode 743）。编辑器自动换行按视口折行（versionCode 744）。编辑器折行处两端画箭头、续拍缩进（versionCode 745）。编辑器续拍不画行号、拍尾箭头不再压字（versionCode 746）。编辑器换行档滚动不再逐帧量文字（versionCode 747）。编辑器换行档斜着划不再被横向滚动容器抢走（versionCode 748）。编辑器不换行档按先往哪边挪定手势归属（versionCode 749）。文本编辑器 M2 排期回写清单（versionCode 750）。文本编辑器统计（versionCode 751）。文本编辑器转到指定行（versionCode 752）。文本编辑器搜索 · 查找（versionCode 753）。文本编辑器搜索 · 搜索条（versionCode 754）。文本编辑器搜索 · 替换（versionCode 755）。文本编辑器重新加载（versionCode 756）。文本编辑器换行符（versionCode 757）。文本编辑器读入按字节加编码识别（versionCode 758）。文本编辑器指定编码重新加载（versionCode 759）。文本编辑器指定保存的编码（versionCode 760）。文本编辑器设置页骨架与落盘（versionCode 761）。文本编辑器字体大小、行距与显示行号（versionCode 762）。文本编辑器显示缩进参考线（versionCode 763）。文本编辑器自动换行不断词核过 AOSP、不用做（versionCode 764）。文本编辑器快捷功能栏开关与语法文件管理占位（versionCode 765）。文本编辑器高亮引擎选型与排期回写清单（versionCode 766）。文本编辑器高亮引擎 · 语法加载与规则模型（versionCode 767）。
@@ -7344,8 +7369,9 @@ the content already verified locally; B4b / B4c shift to 448 / 449.
 
 ---
 
-## 三、`versionCode` 流水（当前：861 → 424）
+## 三、`versionCode` 流水（当前：862 → 424）
 
+- **862**：**终端手册拆成三份（指令 / 环境 / 对照）并挂上 GitHub Pages** —— 指令手册由草稿更新（§10 的稳定面按建议采纳为对外口径），新增环境与对照两篇；`tools/manual/render.py` 在 Pages 发布前把三份 Markdown 渲染成 `site/terminal/*.html`（产物不提交），`TerminalManualCommandsTest` 钉住「命令一览与 `bridge help --json` 逐条一致」。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑱。
 - **861**：**终端路径提示符：段、预算、让路顺序与语义色，四处同一套规则（实验性）** —— 提示符从系统 mkshrc 的默认串换成应用自己的 rc（`terminal/src/main/assets/terminal_mkshrc`，经 `ENV` 交给交互式 mksh）：退出码（仅失败时）→ 路径 → 分支（仅仓库里）→ `$`，预算「列数 − 20」，放不下时依次缩中间段、仓库根之前换 `...`、去分支、只留末段、去退出码、截断末段；颜色只表意。Kotlin 侧 `TerminalPathPrompt` 按同一份 21 条用例对齐，会话浮窗、通知正文、顶栏副标题用同一套规则；补画器的宽度判断改成可见宽度。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑰。
 - **860**：**终端模拟器源码进仓为 `:termlib` 模块，第 0 行起点手柄圆盘不再被裁掉** —— termlib 0.6.0 的内容层无条件 `clipToBounds()`，把画在行顶上方的起点手柄圆盘裁掉了（拖动仍有效）；fork（`SunsetRNE/termlib`，`fd062e369`）把手柄 Canvas 挪到不裁剪的外层，仓内新增 `:termlib` 源码模块（249 个文件，与 fork `c960a7978` 逐文件一致），`:terminal` 的依赖从 Maven 坐标改成 `project(":termlib")`。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑯。
 - **859**：**终端输出闸门移除：termlib 0.6.0 下读线程直接喂模拟器** —— 848 的闸门（`OutputGate` + 主 Looper Printer + `FeedChunkSizer`）是为 termlib 0.1.0 的非线程安全模拟器加的，856 升到 0.6.0 后前提不成立（写入 / 改尺寸 / 快照在同一把锁下）；对照实验里关闸门画面同样完整、帧更快，关触摸转发则留白里的拖动失效，所以删闸门、留转发。真机灌屏 / 压力 / 按键行 / 手柄 / 能力桥全过。**只 +1**：不动 `versionName`。见 §二 2.3.7 ⑮。

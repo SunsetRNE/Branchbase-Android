@@ -116,3 +116,6 @@ __pycache__/
 /design/arch-viz/refs/
 /design/home-redesign/references/
 /design/side-rail/references/
+
+# 终端手册网页的渲染产物（tools/manual/render.py 在发布前生成，不入库）
+/site/terminal/*.html

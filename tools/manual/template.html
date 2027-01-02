@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  终端手册网页的 pandoc 模板（由 tools/manual/render.py 用；渲染产物不提交）。
+  样式在 site/terminal/manual.css，沿用落地页 site/index.html 的配色与字体。
+-->
+<html lang="$lang$">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#ffffff" />
+<title>$title$ — Branchbase</title>
+<meta name="description" content="Branchbase 终端（实验性）的$title$：只在 Beta 类包里有。" />
+<link rel="stylesheet" href="manual.css" />
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../">Branchbase</a>
+  <span class="kind">终端手册</span>
+  <nav class="tabs" aria-label="终端手册">
+    <a href="commands.html"$if(nav_commands)$ class="$nav_commands$"$endif$>指令</a>
+    <a href="environment.html"$if(nav_environment)$ class="$nav_environment$"$endif$>环境</a>
+    <a href="comparison.html"$if(nav_comparison)$ class="$nav_comparison$"$endif$>对照</a>
+  </nav>
+</header>
+<div class="wrap">
+  <aside class="toc"><h2>目录</h2>$toc$</aside>
+  <main class="doc">
+$body$
+  </main>
+</div>
+<footer class="foot">
+  实验性功能，只在 Beta 类包里；内容以仓库里的 Markdown 为准。
+</footer>
+</body>
+</html>
