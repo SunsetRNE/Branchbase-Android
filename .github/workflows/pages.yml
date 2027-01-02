@@ -42,9 +42,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # 终端手册：Markdown → site/terminal/*.html（runner 自带 pandoc 与 python3）
+      # 终端手册：Markdown → site/terminal/*.html
+      # runner 的镜像里没有 pandoc（2027-01-02：ubuntu-26.04 镜像上这一步以「找不到 pandoc」退出），按需用 apt 装。
       - name: Render terminal manual pages
-        run: python3 tools/manual/render.py
+        run: |
+          if ! command -v pandoc >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends pandoc
+          fi
+          python3 tools/manual/render.py
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
